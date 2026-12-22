@@ -189,8 +189,14 @@ class AccountsPage(TabPage):
             balance = a.balance if a.balance is not None else None
             if balance is not None and acct.is_liability:
                 balance = -balance
+            if acct.id in snapshot.left_out:
+                status = (
+                    "waiting: is this joint?"
+                    if snapshot.left_out[acct.id] == "waiting"
+                    else "joint, counted once"
+                )
             cells = [
-                _item(acct.name, False),
+                _item(snapshot.mark(acct) + acct.name, False),
                 _item(acct.institution, False, True),
                 _item(a.type_label, False),
                 _item(source, False, True),

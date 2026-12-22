@@ -113,6 +113,7 @@ class HoldingsTabs(TabPage):
                 "or add one by hand on Accounts."
             )
         if index == 0:
+            self.holdings.mark = snapshot.mark
             self.holdings.show_data(data, hide, snapshot.generated_at)
         elif index == 1:
             self.whatif.show_data(data, hide)

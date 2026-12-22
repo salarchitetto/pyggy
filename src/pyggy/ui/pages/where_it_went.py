@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import calendar
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -325,7 +325,7 @@ class WhereItWentPage(TabPage):
                 _item(f"{calendar.month_abbr[r.txn.posted.month]} {r.txn.posted.day}", False),
                 _item(r.txn.merchant or r.txn.description.title(), False),
                 _item(r.txn.category or r.kind_label, False),
-                _item(r.account_name, False, True),
+                _item(self._marked(r), False, True),
                 _item(status, False, True),
                 _item(fmt.money(r.txn.amount, hidden=hide, cents=True)),
             ]
@@ -400,3 +400,10 @@ class WhereItWentPage(TabPage):
             for col, text in enumerate(cells):
                 self.large.setItem(r, col, _item(text, col > 1))
         _fit(self.large, len(v.large), stretch=1)
+
+    def _marked(self, row: Any) -> str:
+        snap = self.snapshot
+        if snap is None:
+            return str(row.account_name)
+        acct = next((a.account for a in snap.accounts if a.account.id == row.txn.account_id), None)
+        return (snap.mark(acct) if acct else "") + str(row.account_name)

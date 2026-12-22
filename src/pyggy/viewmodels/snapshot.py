@@ -28,6 +28,7 @@ from pyggy.storage.db import Database
 from pyggy.storage.repos import accounts as account_repo
 from pyggy.storage.repos import ledger, planning, snapshots
 from pyggy.storage.repos.accounts import Connection
+from pyggy.viewmodels import format as fmt
 from pyggy.viewmodels.finances import FinancesView, build_finances
 from pyggy.viewmodels.home import HomeData, build_home
 from pyggy.viewmodels.investing import (
@@ -128,6 +129,17 @@ class AppSnapshot:
         if (self.profile or {}).get("has_kids") == "Yes":
             names.add("Kids")
         return sorted(names)
+
+    @property
+    def two_people(self) -> bool:
+        """Show whose each account is once a second person has accounts (or joint ones)."""
+        return any(r.account.owner.value != "person1" for r in self.accounts) or bool(self.left_out)
+
+    def mark(self, account: Any) -> str:
+        """An owner mark to put before an account's name ("" with one person)."""
+        if not self.two_people:
+            return ""
+        return fmt.owner_mark(account.owner, self.profile) + "  "
 
     @property
     def data_as_of(self) -> Provenance:

@@ -106,7 +106,6 @@ def _row(left: str, right: str = "", *, bold: bool = False, muted_mid: str = "")
     lay.addWidget(a, 1)
     if muted_mid:
         mid = label(muted_mid, muted=True)
-        _shrinkable(mid)
         lay.addWidget(mid)
     b = label(right)
     b.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)

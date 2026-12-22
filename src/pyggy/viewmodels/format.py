@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
 
 HIDDEN = "•••••"
 
@@ -127,3 +129,28 @@ def thousands_cents(value: Decimal | None, *, hidden: bool = False) -> str:
         return HIDDEN
     rounded = value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     return f"−{abs(rounded):,.2f}" if rounded < 0 else f"{rounded:,.2f}"
+
+
+def _circled(letter: str) -> str:
+    """A letter in a circle (Ⓐ to Ⓩ); other characters stay as they are."""
+    up = letter.upper()[:1]
+    return chr(0x24B6 + ord(up) - ord("A")) if "A" <= up <= "Z" else f"({up})"
+
+
+def first_names(profile: Mapping[str, Any] | None) -> dict[int, str]:
+    p = profile or {}
+    partner = p.get("partner") if isinstance(p.get("partner"), dict) else {}
+    return {
+        1: (str(p.get("name") or "").split() or ["You"])[0],
+        2: (str((partner or {}).get("name") or "").split() or ["Partner"])[0],
+    }
+
+
+def owner_mark(owner: Any, profile: Mapping[str, Any] | None) -> str:
+    """Whose it is, never by colour alone: an initial in a circle for one person, both
+    circles plus the word "joint" for a joint account (canvas "Two people")."""
+    names = first_names(profile)
+    value = getattr(owner, "value", str(owner))
+    if value == "joint":
+        return f"{_circled(names[1])}{_circled(names[2])} joint"
+    return _circled(names[2] if value == "person2" else names[1])

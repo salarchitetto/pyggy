@@ -71,6 +71,8 @@ class MainWindow(QMainWindow):
         self.ui_state = UiState()
         self.hosts: dict[str, TabHost] = {}
         self.sub_current: str | None = None  # a sub-page (Net worth, Invested, Your profile)
+        self.by_person: dict[int, AppSnapshot] = {}  # two people: each person's view
+        self.person_names: dict[int, str] = {}
         self.snapshot_listeners: list[Callable[[AppSnapshot], None]] = []
         self._refreshing = False
         self._pending_refresh = False
@@ -134,6 +136,12 @@ class MainWindow(QMainWindow):
         self.hide_button = QPushButton("Hide amounts")
         self.sync_button = QPushButton("Sync now")
         bar.addWidget(self.tab_title)
+        from pyggy.ui.widgets import SegmentedSwitch
+
+        self.people_switch = SegmentedSwitch(["Together"])  # Together / each person
+        self.people_switch.changed.connect(self._person_changed)
+        self.people_switch.hide()
+        bar.addWidget(self.people_switch)
         self.header_slot = QHBoxLayout()  # a tab's own switch (e.g. Holdings / What if)
         self.header_slot.setContentsMargins(14, 0, 0, 0)
         bar.addLayout(self.header_slot)
@@ -444,6 +452,7 @@ class MainWindow(QMainWindow):
             self.stack.addWidget(host)
         self.sub_current = sub_id
         self.tab_title.setText(spec.title)
+        self.people_switch.setVisible(bool(self.by_person) and sub_id not in self.SETUP_TABS)
         while self.header_slot.count():
             slot_item = self.header_slot.takeAt(0)
             slot_widget = slot_item.widget() if slot_item is not None else None
@@ -456,7 +465,7 @@ class MainWindow(QMainWindow):
         back.clicked.connect(self.close_sub)
         self.header_slot.addWidget(back)
         if self.snapshot is not None:
-            host.show_snapshot(self.snapshot, self.ui_state)
+            host.show_snapshot(self.snapshot_for(host.spec.id), self.ui_state)
             self.stack.setCurrentWidget(host)
         else:
             self.stack.setCurrentWidget(self.loading)
@@ -472,6 +481,48 @@ class MainWindow(QMainWindow):
         else:
             self._show_row(self.sidebar.currentRow())
 
+    # -- two people: Together / one person --------------------------------------------------
+    SETUP_TABS = frozenset({"accounts", "connections", "profile", "settings", "your-profile"})
+
+    def view_person(self) -> int | None:
+        """The chosen view: None for Together (the default), or 1 / 2."""
+        saved = str(self.prefs.value("view_person", "") or "")
+        number = int(saved) if saved.isdigit() else None
+        return number if number in self.by_person else None
+
+    def snapshot_for(self, tab_id: str | None) -> AppSnapshot:
+        """Money tabs follow the switch; setup tabs always show Together."""
+        if self.snapshot is None:
+            raise RuntimeError("no snapshot yet")
+        person = self.view_person()
+        if person is None or tab_id in self.SETUP_TABS:
+            return self.snapshot
+        return self.by_person.get(person, self.snapshot)
+
+    def _update_people_switch(self) -> None:
+        """Shown only when a second person has linked accounts or owns one; keeps its
+        choice from tab to tab."""
+        if not self.by_person:
+            self.people_switch.hide()
+            return
+        names = ["Together"] + [
+            (self.person_names.get(n) or f"Person {n}").split()[0] for n in (1, 2)
+        ]
+        current = [b.text() for b in self.people_switch.group.buttons()]
+        if current != names:
+            self.people_switch.blockSignals(True)
+            self.people_switch.set_items(names)
+            self.people_switch.blockSignals(False)
+        person = self.view_person()
+        self.people_switch.blockSignals(True)
+        self.people_switch.set_current(0 if person is None else person)
+        self.people_switch.blockSignals(False)
+        self.people_switch.setVisible(self.current_tab_id() not in self.SETUP_TABS)
+
+    def _person_changed(self, index: int) -> None:
+        self.prefs.setValue("view_person", "" if index == 0 else str(index))
+        self._render_all()
+
     def _show_row(self, row: int) -> None:
         self.sub_current = None
         item = self.sidebar.item(row)
@@ -485,6 +536,7 @@ class MainWindow(QMainWindow):
             self.hosts[tab_id] = host
             self.stack.addWidget(host)
         self.tab_title.setText(host.spec.title.replace(" (temporary)", ""))
+        self.people_switch.setVisible(bool(self.by_person) and tab_id not in self.SETUP_TABS)
         if self.snapshot is not None:
             self._show_signin(self.snapshot)
         while self.header_slot.count():
@@ -493,7 +545,7 @@ class MainWindow(QMainWindow):
             if slot_widget is not None:
                 slot_widget.setParent(None)
         if self.snapshot is not None:
-            host.show_snapshot(self.snapshot, self.ui_state)
+            host.show_snapshot(self.snapshot_for(host.spec.id), self.ui_state)
             self.stack.setCurrentWidget(host)
         else:
             self.stack.setCurrentWidget(self.loading)
@@ -506,16 +558,18 @@ class MainWindow(QMainWindow):
         """Settings > Replay opening: run the current tab's count-up and line draw again."""
         current = self.current_tab_id()
         if self.snapshot is not None and current in self.hosts:
-            self.hosts[current].show_snapshot(self.snapshot, self.ui_state)
+            self.hosts[current].show_snapshot(self.snapshot_for(current), self.ui_state)
 
     def _render_all(self) -> None:
         if self.snapshot is None:
             return
         for tab_id, host in self.hosts.items():
             if tab_id in {s.id for s in self.visible_specs()}:
-                host.show_snapshot(self.snapshot, self.ui_state)
+                host.show_snapshot(self.snapshot_for(host.spec.id), self.ui_state)
         if self.sub_current in self.hosts:
-            self.hosts[self.sub_current].show_snapshot(self.snapshot, self.ui_state)
+            self.hosts[self.sub_current].show_snapshot(
+                self.snapshot_for(self.sub_current), self.ui_state
+            )
         current = self.current_tab_id()
         if current in self.hosts:
             self.stack.setCurrentWidget(self.hosts[current])
@@ -556,6 +610,8 @@ class MainWindow(QMainWindow):
         first = self.snapshot is None
         homes_before = self.homes()
         self.snapshot = result.snapshot
+        self.by_person, self.person_names = dict(result.by_person), dict(result.names)
+        self._update_people_switch()
         if self.homes() != homes_before:
             self._rebuild_sidebar()
         self.sync_banner.hide()

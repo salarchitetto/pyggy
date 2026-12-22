@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from decimal import Decimal, InvalidOperation
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QModelIndex, QPersistentModelIndex, QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QPainter
@@ -116,6 +116,7 @@ class HoldingsView(QWidget):
 
     def __init__(self, window: MainWindow, on_test: Callable[[dict[str, Decimal]], None]) -> None:
         super().__init__()
+        self.mark: Any = lambda _account: ""  # owner marks, set when two people
         self.window_ref = window
         self.on_test = on_test
         self.tests: dict[str, Decimal] = {}
@@ -238,7 +239,7 @@ class HoldingsView(QWidget):
         for r, p in enumerate(positions):
             cells = [
                 _item(p.name, False),
-                _item(p.account.name, False, True),
+                _item(self.mark(p.account) + p.account.name, False, True),
                 _item("–" if p.security.type == "balance" else f"{p.shares:,.3f}"),
                 _item(
                     "–"
