@@ -48,10 +48,14 @@ class WhereItWentPage(TabPage):
         self.summary = Summary()
         lay.addWidget(self.summary)
         self.stack = QStackedWidget()
-        self.switch = SegmentedSwitch(["This month", "Against last year"])
+        self.switch = SegmentedSwitch(["This month", "Against last year", "Real spending"])
         self.switch.changed.connect(self._switch)
         self.stack.addWidget(self._month_view())
         self.stack.addWidget(self._year_view())
+        from pyggy.ui.real_spending import RealSpendingCard
+
+        self.real = RealSpendingCard(window)
+        self.stack.addWidget(self.real)
         lay.addWidget(self.stack)
         lay.addStretch()
 
@@ -191,6 +195,17 @@ class WhereItWentPage(TabPage):
         if v is None or self.snapshot is None:
             return
         hide = self.ui.hide_amounts
+        if self.stack.currentIndex() == 2:
+            ro = self.snapshot.recurring_owed
+            if ro is not None:
+                back = ro.before - ro.after
+                self.summary.setText(
+                    f"Before paybacks you spent {fmt.money(ro.before, hidden=hide)} this month; "
+                    f"after, {fmt.money(ro.after, hidden=hide)}."
+                    + (f" {fmt.money(back, hidden=hide)} came back to you." if back else "")
+                )
+            self.real.show_view(self.snapshot, hide)
+            return
         if self.stack.currentIndex() == 0:
             self.summary.setText(where_summary(v, hide))
             self._render_month(v, hide)

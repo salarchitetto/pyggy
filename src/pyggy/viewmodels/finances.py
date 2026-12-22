@@ -285,7 +285,7 @@ def build_finances(
     )
     rows = group_small(category_budgets(this_month, history, user_budgets, typical))
     budget_total = sum((r.budget for r in rows), ZERO)
-    pace = month_pace(today, this_month.gross, budget_total, posted)
+    pace = month_pace(today, this_month.real, budget_total, posted)  # after paybacks
 
     by_id = {a.id: a for a in accounts}
     bills = find_bills(posted, by_id, today)

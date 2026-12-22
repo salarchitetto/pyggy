@@ -40,6 +40,7 @@ from pyggy.viewmodels.labels import ACCOUNT_TYPE_LABELS, KIND_LABELS, SOURCE_LAB
 from pyggy.viewmodels.money_profile import build_money_profile
 from pyggy.viewmodels.planner import PlannerData, build_planner
 from pyggy.viewmodels.property import PropertyData, build_property
+from pyggy.viewmodels.recurring_owed import RecurringOwedView, build_recurring_owed
 from pyggy.viewmodels.this_month import ThisMonthView, build_this_month
 from pyggy.viewmodels.today import TodayView, build_today
 
@@ -113,6 +114,7 @@ class AppSnapshot:
     goes_back_to: dict[str, date | None] = field(default_factory=dict)  # by account id
     money: Profile | None = None  # the one profile every tab reads (finance_core.profile)
     answers_log: tuple[tuple[str, Any, str], ...] = ()  # (question, answer, changed at)
+    recurring_owed: RecurringOwedView | None = None  # This month: Recurring and owed
 
     @property
     def category_names(self) -> list[str]:
@@ -346,6 +348,7 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
         last_backup=_last_backup_text(db),
         money=money,
         answers_log=tuple(planning.answer_history(db)),
+        recurring_owed=_recurring_owed(db, now, classification.posted, by_id, spending),
         goes_back_to={a: c.earliest for a, c in history_service.coverage(db).items()},
         assumptions=planning.get_setting(db, "assumptions", {}) or {},
         countries=tuple(planning.get_setting(db, "countries", []) or []),
@@ -593,3 +596,33 @@ def _last_backup_text(db: Database) -> str | None:
         return f"{when:%b} {when.day}, {when:%I:%M %p}".replace(" 0", " ")
     old = planning.get_setting(db, "last_backup")
     return str(old) if old else None
+
+
+def _recurring_owed(
+    db: Database,
+    now: datetime,
+    posted: Any,
+    by_id: Any,
+    spending: Any,
+) -> RecurringOwedView:
+    from finance_core.models import KindSource
+    from pyggy.storage.repos import owed as owed_repo
+
+    today = now.astimezone().date()
+    profile = planning.get_setting(db, "profile", {}) or {}
+    partner = profile.get("partner") if isinstance(profile.get("partner"), dict) else {}
+    pooled = bool((partner or {}).get("pooled")) or profile.get("split") == "We pool everything"
+    return build_recurring_owed(
+        today=today,
+        posted=posted,
+        accounts=by_id,
+        answered={
+            t.id: t.kind
+            for t in posted
+            if t.kind_source in (KindSource.USER, KindSource.RULE) and t.kind is not None
+        },
+        owed=owed_repo.list_owed(db),
+        spending=spending.get(Month.of(today)),
+        pooled=pooled,
+        partner_name=str((partner or {}).get("name") or ""),
+    )

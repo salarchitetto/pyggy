@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import calendar
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from PySide6.QtWidgets import QHBoxLayout, QTableWidgetItem
 
@@ -25,9 +25,27 @@ if TYPE_CHECKING:
 class ThisMonthPage(TabPage):
     def __init__(self, window: MainWindow) -> None:
         super().__init__(window)
-        lay = scroll_body(self)
+        outer = scroll_body(self)
         self.summary = Summary()
-        lay.addWidget(self.summary)
+        outer.addWidget(self.summary)
+        from PySide6.QtWidgets import QStackedWidget, QVBoxLayout, QWidget
+
+        from pyggy.ui.real_spending import RecurringOwed
+        from pyggy.ui.widgets import SegmentedSwitch
+
+        self.views = QStackedWidget()
+        budget_page = QWidget()
+        lay = QVBoxLayout(budget_page)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(8)
+        self.views.addWidget(budget_page)
+        self.recurring = RecurringOwed(window)
+        self.views.addWidget(self.recurring)
+        outer.addWidget(self.views)
+        outer.addStretch()
+        self.switch = SegmentedSwitch(["Budget", "Recurring and owed"])
+        self.switch.changed.connect(self._switch)
+        self._last: tuple[AppSnapshot, UiState] | None = None
         tiles = QHBoxLayout()
         tiles.setSpacing(8)
         self.t_left = Tile("hero", "Budget left", lead=True)
@@ -57,7 +75,7 @@ class ThisMonthPage(TabPage):
         self.cats.setItemDelegateForColumn(4, PillDelegate(self.cats))
         self.chart_card.body.addWidget(self.cats)
         self.chart_card.body.addWidget(
-            label("Line marks the budget. Before repayments.", muted=True)
+            label("Line marks the budget. After money paid back to you.", muted=True)
         )
         self.fc = Card("Checking, next 30 days")
         self.fc.add_header_widget(label("Before everyday spending", muted=True))
@@ -68,9 +86,31 @@ class ThisMonthPage(TabPage):
         row.addWidget(self.chart_card, 3)
         row.addWidget(self.fc, 2)
         lay.addLayout(row)
-        lay.addStretch()
+
+    def header_widget(self) -> Any:
+        return self.switch
+
+    def _switch(self, index: int) -> None:
+        self.views.setCurrentIndex(index)
+        if self._last is not None:
+            self.show_snapshot(*self._last)
 
     def show_snapshot(self, snapshot: AppSnapshot, ui: UiState) -> None:
+        self._last = (snapshot, ui)
+        if self.views.currentIndex() == 1:
+            self.recurring.show_view(snapshot, ui.hide_amounts)
+            v = snapshot.recurring_owed
+            if v is not None:
+                self.summary.setText(
+                    f"{len([r for r in v.recurring if r.status != 'stopped'])} charges repeat, "
+                    f"about {fmt.money(v.each_month, hidden=ui.hide_amounts)} a month. "
+                    + (
+                        f"{len([o for o in v.owed if o.owed.paid_at is None])} people owe you."
+                        if any(o.owed.paid_at is None for o in v.owed)
+                        else "Nobody owes you anything."
+                    )
+                )
+            return
         view = snapshot.this_month
         if view is None:
             return
@@ -90,7 +130,7 @@ class ThisMonthPage(TabPage):
         )
         self.t_spent.set(
             fmt.money(f.spent, hidden=hide),
-            f"of {fmt.money(f.budget, hidden=hide)} budget, before repayments",
+            f"of {fmt.money(f.budget, hidden=hide)} budget, after paybacks",
             when,
             hidden=hide,
         )

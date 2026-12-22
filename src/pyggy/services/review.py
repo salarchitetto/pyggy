@@ -54,3 +54,46 @@ def apply_answer(db: Database, answer: Answer, txn: Transaction) -> Rule | None:
 
 def undo_answer(db: Database, transaction_id: str) -> None:
     ledger.clear_override(db, transaction_id)
+
+
+def same_sender_and_amount(txn: Transaction, others: list[Transaction]) -> list[Transaction]:
+    """Earlier money in from the same sender for the same amount (Real spending remembers
+    each answer by sender and amount, and asks before applying it to these)."""
+    key = suggested_match_text(txn).lower()
+    return [
+        t
+        for t in others
+        if t.id != txn.id
+        and t.amount == txn.amount
+        and t.posted < txn.posted
+        and suggested_match_text(t).lower() == key
+    ]
+
+
+def answer_money_in(
+    db: Database,
+    txn: Transaction,
+    kind: TxnKind,
+    category: str | None = None,
+    also: list[Transaction] | None = None,
+) -> None:
+    """Save the person's choice, remember it for the next ones from this sender and amount,
+    and (when they said yes) apply it to the earlier ones too."""
+    pattern = suggested_match_text(txn)
+    with db.transaction():
+        for t in [txn, *(also or [])]:
+            ledger.set_override(db, ledger.Override(t.id, kind, category))
+        if len(pattern) >= 3:
+            ledger.save_rule(
+                db,
+                Rule(
+                    id=f"rule-{uuid.uuid4().hex[:12]}",
+                    kind=kind,
+                    category=category,
+                    description_contains=pattern,
+                    direction=Direction.IN if txn.amount > 0 else Direction.OUT,
+                    min_amount=abs(txn.amount),
+                    max_amount=abs(txn.amount),
+                    priority=10,
+                ),
+            )

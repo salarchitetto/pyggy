@@ -53,3 +53,48 @@ def test_typed_normal_wins_on_every_tab():
         db.close()
     finally:
         ctx.close()
+
+
+def test_marking_a_payback_changes_the_same_total_everywhere():
+    from finance_core.models import TxnKind
+    from pyggy.services.review import answer_money_in
+    from pyggy.viewmodels.where_it_went import build_where
+
+    ctx = open_demo_context()
+    try:
+        from pyggy.services.review import undo_answer
+
+        db = ctx.open_db()
+        first = _snap(db)
+        row = next(r for r in first.recurring_owed.money_in if "SAM" in r.txn.description)
+        from pyggy.storage.repos import ledger
+
+        undo_answer(db, row.txn.id)  # the sample household answered it already...
+        for rule in ledger.list_rules(db):  # ...and remembered it
+            if rule.kind is TxnKind.FRIEND_REPAYMENT:
+                ledger.delete_rule(db, rule.id)
+        before = _snap(db)
+        row = next(r for r in before.recurring_owed.money_in if "SAM" in r.txn.description)
+        assert row.chosen is None  # only a guess so far: nothing counts yet
+        answer_money_in(db, row.txn, TxnKind.FRIEND_REPAYMENT)
+        after = _snap(db)
+        drop = row.txn.amount
+        m0, m1 = before.money.months[-1], after.money.months[-1]
+        assert m0.spending - m1.spending == drop
+        assert before.finances.spent - after.finances.spent == drop
+        assert before.recurring_owed.after - after.recurring_owed.after == drop
+
+        def where(s):
+            accounts = {r.account.id: r.account for r in s.accounts}
+            return build_where(
+                today=s.finances.today,
+                posted=[r.txn for r in s.transactions if not r.txn.pending],
+                accounts=accounts,
+                review_count=0,
+                profile=s.money,
+            ).spent
+
+        assert where(before) - where(after) == drop
+        db.close()
+    finally:
+        ctx.close()

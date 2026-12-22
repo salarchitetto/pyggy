@@ -24,6 +24,7 @@ BILL_KINDS = frozenset(
 )
 MONTHLY = (25, 35)
 YEARLY = (350, 380)
+QUARTERLY = (80, 100)
 
 
 def payee_key(txn: Transaction) -> str:
@@ -40,7 +41,7 @@ class Bill:
     name: str
     next_due: date
     amount: Decimal  # latest payment (positive)
-    cadence: str  # "monthly" or "yearly"
+    cadence: str  # "monthly", "quarterly" or "yearly"
     account_id: str
     last_paid: date
     stopped: bool  # a regular bill that has missed its usual date by a wide margin
@@ -122,6 +123,8 @@ def find_bills(
         typical = median(gaps)
         if MONTHLY[0] <= typical <= MONTHLY[1]:
             cadence = "monthly"
+        elif QUARTERLY[0] <= typical <= QUARTERLY[1]:
+            cadence = "quarterly"
         elif YEARLY[0] <= typical <= YEARLY[1]:
             cadence = "yearly"
         else:
@@ -149,3 +152,13 @@ def find_bills(
 def due_within(bills: Sequence[Bill], today: date, days: int = 30) -> list[Bill]:
     end = today + timedelta(days=days)
     return [b for b in bills if not b.stopped and today < b.next_due <= end]
+
+
+def monthly_equivalent(bills: Sequence[Bill]) -> Decimal:
+    """ "Repeats each month": yearly and quarterly charges spread across months; stopped
+    ones left out."""
+    per = {"monthly": Decimal(1), "quarterly": Decimal(3), "yearly": Decimal(12)}
+    return sum(
+        (b.amount / per[b.cadence] for b in bills if not b.stopped and b.cadence in per),
+        Decimal(0),
+    ).quantize(Decimal("0.01"))

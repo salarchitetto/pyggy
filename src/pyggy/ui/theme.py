@@ -297,6 +297,9 @@ QPushButton#householdLink:hover {{ color: {c["ink"]}; text-decoration: underline
 QPushButton#backLink {{ border: none; background: transparent; color: {c["inv"]};
     padding: 4px 6px; }}
 QPushButton#backLink:hover {{ text-decoration: underline; }}
+QPushButton[guess="true"] {{ border: 1px dashed {c["inv"]}; }}
+QPushButton:checkable:checked {{ background: {c["sel"]}; border-color: {c["inv"]};
+    color: {c["ink"]}; }}
 QPushButton[segment="true"] {{ border-radius: 0; border: none; background: transparent;
     color: {c["muted"]}; font-weight: 500; padding: 0 14px; }}
 QPushButton[segment="true"]:checked {{ background: transparent; color: {c["ink"]};

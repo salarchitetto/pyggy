@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from finance_core.dates import Month
-from finance_core.models import Account, Transaction, TxnKind
+from finance_core.models import Account, KindSource, Transaction, TxnKind
 
 RENT_CATEGORY = "Rent"
 UNCATEGORIZED = "Uncategorized"
@@ -81,6 +81,12 @@ def monthly_spending(
         if account is None:
             continue
         month = Month.of(txn.posted)
+        if (
+            txn.kind in (TxnKind.FRIEND_REPAYMENT, TxnKind.PARTNER_RENT_SHARE)
+            and txn.kind_source is not None
+            and txn.kind_source not in (KindSource.USER, KindSource.RULE)
+        ):
+            continue  # Pyggy's guess only: nothing counts until the person chooses
         if txn.kind is TxnKind.FRIEND_REPAYMENT:
             friends[month] += txn.amount
             purchase = by_id.get((payback_matches or {}).get(txn.id, ""))
