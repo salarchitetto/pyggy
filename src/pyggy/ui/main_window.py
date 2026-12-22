@@ -179,7 +179,11 @@ class MainWindow(QMainWindow):
         layout.setSpacing(0)
         layout.addWidget(self.side_panel)
         layout.addWidget(main, 1)
-        self.setCentralWidget(central)
+        self.root_stack = QStackedWidget()  # the app, or Setup filling the whole window
+        self.root_stack.addWidget(central)
+        self._app_view = central
+        self.setup_view: QWidget | None = None
+        self.setCentralWidget(self.root_stack)
 
         self._notice_timer = QTimer(self)
         self._notice_timer.setSingleShot(True)
@@ -324,12 +328,21 @@ class MainWindow(QMainWindow):
             or not self.isVisible()
         ):
             return
-        from pyggy.ui.first_run import FirstRunDialog
+        self.show_setup("link")
 
-        self.prefs.setValue("first_run_done", True)
-        dialog = FirstRunDialog(self)
-        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        dialog.open()
+    def show_setup(self, at: str = "link") -> None:
+        """Setup fills the window (canvas): link accounts, check them, questions, finished."""
+        from pyggy.ui.setup import SetupView
+
+        if self.setup_view is None:
+            self.setup_view = SetupView(self, self.hide_setup)
+            self.root_stack.addWidget(self.setup_view)
+        self.setup_view.start(at)  # type: ignore[attr-defined]
+        self.root_stack.setCurrentWidget(self.setup_view)
+
+    def hide_setup(self) -> None:
+        self.root_stack.setCurrentWidget(self._app_view)
+        self.go_to("today")
 
     def page_for(self, tab_id: str) -> TabPage:
         """The page for a tab, built if needed (used by First run to reuse page actions)."""

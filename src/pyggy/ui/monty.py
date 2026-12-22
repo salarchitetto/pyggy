@@ -473,7 +473,7 @@ class Monty(QWidget):
 
     def celebrate(self, seconds: float = 3.4) -> None:
         self.mood, self._mood_at = "joy", self.now()
-        QTimer.singleShot(int(seconds * 1000), lambda: self.set_mood("idle"))
+        QTimer.singleShot(int(seconds * 1000), self, lambda: self.set_mood("idle"))  # dies with him
 
     def set_mood(self, mood: str) -> None:
         self.mood, self._mood_at = mood, self.now()

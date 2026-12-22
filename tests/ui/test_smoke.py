@@ -208,3 +208,55 @@ def test_wrong_password_is_refused(qtbot, tmp_path, monkeypatch):
     win.password.setText("right password")
     win._try_unlock()
     assert got
+
+
+def test_setup_saves_each_page(window, qtbot):
+    window.show_setup("questions")
+    sv = window.setup_view
+    assert sv.step == 2 and len(sv._pages()) == 5
+    sv.length.set_current(1)
+    sv._length_changed(1)
+    assert len(sv._pages()) == 6
+    sv._length_changed(0)
+    sv.widgets["who"]._click("Just me")
+    sv.widgets["kids"]._click("Yes")
+    assert "kid_ages" in sv.widgets  # follow-ups appear when they apply
+    sv.widgets["kid_ages"]._add()
+    sv._next()  # saves page 1
+    qtbot.waitUntil(
+        lambda: (window.snapshot.profile or {}).get("household") == "Just me", timeout=10000
+    )
+    assert [k["age"] for k in window.snapshot.profile["kids"]] == [5]
+    window.hide_setup()
+    assert window.current_tab_id() == "today"
+
+
+def test_town_list_paste_and_duplicates(qtbot):
+    from pyggy.ui.question_widgets import ListAnswer
+    from pyggy.viewmodels.questions import BY_ID
+
+    w = ListAnswer(
+        BY_ID["towns"],
+        [],
+        towns=True,
+        suggestions=[("Springfield", "NJ"), ("Springfield", "IL"), ("Pinmere", "NJ")],
+        default_state=lambda: "NJ",
+        ask_state=lambda town, states: "IL",
+    )
+    qtbot.addWidget(w)
+    w.add_many("Pinmere, Springfield, Pinmere, NJ, Newtown, PA")
+    assert w.value() == [
+        {"name": "Pinmere", "state": "NJ"},
+        {"name": "Springfield", "state": "IL"},  # asked which state
+        {"name": "Newtown", "state": "PA"},
+    ]
+
+
+def test_rent_and_own_cannot_both_be_picked(qtbot):
+    from pyggy.ui.question_widgets import ChoiceAnswer
+    from pyggy.viewmodels.questions import BY_ID, OWN_HOME, RENT
+
+    w = ChoiceAnswer(BY_ID["own"], [RENT], multi=True)
+    qtbot.addWidget(w)
+    w._click(OWN_HOME)
+    assert w.value() == [OWN_HOME]

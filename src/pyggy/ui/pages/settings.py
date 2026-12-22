@@ -6,7 +6,6 @@ from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -368,11 +367,7 @@ class SettingsPage(TabPage):
         self.window_ref.notify("Pyggy will start at login." if on else "Start at login is off.")
 
     def _interview(self) -> None:
-        from pyggy.ui.first_run import FirstRunDialog
-
-        dialog = FirstRunDialog(self.window_ref, start_step=3)
-        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        dialog.open()
+        self.window_ref.show_setup("questions")
 
     def _save_assumptions(self) -> None:
         values = {}

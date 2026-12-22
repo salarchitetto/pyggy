@@ -269,3 +269,19 @@ The user accepted recommendations 1–20 with the changes below, and added 21–
   only after checking its official tax site, and each row shows its date (user OK'd).
 - **College in Retirement** is counted once the person enters an amount or a monthly figure;
   until then a note says it isn't included. Childcare counts straight away (user OK'd).
+- **Questions are data** (`viewmodels/questions.py`): id, page, type, default, follow-ups,
+  and what each answer changes.
+  - Short is 9 questions and Full is 19, over up to six pages. Follow-ups don't count toward
+    those numbers.
+  - Fields start blank except talk, which starts at Politely.
+  - Setup runs inside the app window: link accounts, check them, questions, finished, Today.
+    Answers are saved after each page, and "Redo the interview" reopens the pages filled in.
+  - With no linked accounts, pay and spending start empty and nothing says they were worked
+    out from accounts.
+  - Children are stored as ages with a date, never names. Childcare's end date defaults to
+    September of the year the youngest turns 5. College adds one goal per child from the year
+    they turn 18, with no cost built in.
+  - Towns are stored with their state, in one list shared with Settings and By town. Pyggy asks
+    which state when a name matches more than one; pasted lists and duplicates are handled.
+  - "No, I rent" and "The home I live in" exclude each other.
+  - The old first-run wizard is gone.
