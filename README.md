@@ -22,9 +22,20 @@ Try it with a made-up household (nothing is sent anywhere): `uv run pyggy --demo
 
 pyggy has **no server and no accounts**. It never proxies your data through anything we run.
 To pull in live data, **you create your own free account with each service and paste your own
-key into pyggy** (**Connections** tab). Keys are kept in your operating system's password store
-(Secret Service on Linux). They are never written to the database, a config file or a log, and
-they're left out of exports.
+key into pyggy** (**Connections** tab).
+
+Your keys never leave your computer and are only ever stored in your operating system's own
+protected password store:
+
+- **Linux:** Secret Service (GNOME Keyring, KWallet or KeePassXC), unlocked when you log in.
+- **macOS:** your login Keychain, not synced to iCloud.
+- **Windows:** Credential Manager, saved for this computer only (never roamed to other
+  machines), protected by Windows under your login.
+
+pyggy refuses plain-text or file-based keyring backends. If no protected store is available, it
+keeps keys in memory for that session only. Keys are never written to the database, a config
+file, a log, a backup or an export, and they're removed from any error message. See
+[SECURITY.md](SECURITY.md).
 
 Every connection is optional. Without any keys you can still import your bank's CSV or OFX/QFX
 files, and type in balances, prices and homes yourself.

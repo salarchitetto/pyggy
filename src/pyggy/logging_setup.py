@@ -8,13 +8,18 @@ from logging.handlers import RotatingFileHandler
 from types import TracebackType
 
 from pyggy import paths
+from pyggy.redact import RedactingFilter
 
 
 def setup_logging() -> None:
-    handler = RotatingFileHandler(
-        paths.data_dir() / "pyggy.log", maxBytes=1_000_000, backupCount=3, encoding="utf-8"
-    )
+    log_file = paths.data_dir() / "pyggy.log"
+    handler = RotatingFileHandler(log_file, maxBytes=1_000_000, backupCount=3, encoding="utf-8")
+    paths.make_private(log_file)
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    handler.addFilter(RedactingFilter())
+    # httpx logs every request URL at INFO, and some services put the key in the URL.
+    for noisy in ("httpx", "httpcore", "urllib3", "keyring"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
     root = logging.getLogger()
     root.setLevel(logging.INFO)
     root.addHandler(handler)

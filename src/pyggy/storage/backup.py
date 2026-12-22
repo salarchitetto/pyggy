@@ -5,7 +5,10 @@ passphrase with PBKDF2-HMAC-SHA512. The backup holds a full copy of the data plu
 
 - ``backup_meta``: app and schema version, and when the backup was made;
 - ``backup_secrets``: the Plaid access tokens (always, so the new computer needs no
-  re-linking and uses no Plaid login slots) and, if the user opts in, the API keys.
+  re-linking and uses no Plaid login slots).
+
+API keys (Plaid client ID and secrets, RentCast, Tiingo, FRED) are never exported: they
+live only in the OS keychain, and on a new computer you paste them again.
 
 The database key itself is never exported. Restoring creates a new key on the new computer.
 """
@@ -41,10 +44,8 @@ class BackupInfo:
     secret_count: int
 
 
-def _secrets_to_export(store: SecretStore, include_api_keys: bool) -> dict[str, str]:
-    wanted = [n for n in store.names() if n.startswith(TOKEN_PREFIX)]
-    if include_api_keys:
-        wanted += [n for n in store.names() if n in API_KEY_NAMES]
+def _secrets_to_export(store: SecretStore) -> dict[str, str]:
+    wanted = [n for n in store.names() if n.startswith(TOKEN_PREFIX) and n not in API_KEY_NAMES]
     result = {}
     for name in wanted:
         value = store.get(name)
@@ -58,14 +59,12 @@ def export_backup(
     destination: Path,
     passphrase: str,
     store: SecretStore,
-    *,
-    include_api_keys: bool = False,
 ) -> BackupInfo:
     if len(passphrase) < MIN_PASSPHRASE_LENGTH:
         raise ValueError(f"use a passphrase of at least {MIN_PASSPHRASE_LENGTH} characters")
     if destination.exists():
         raise FileExistsError(destination)
-    secrets = _secrets_to_export(store, include_api_keys)
+    secrets = _secrets_to_export(store)
     created = utcnow()
     schema = current_version(db.conn)
     tmp = destination.with_name(destination.name + ".partial")
@@ -89,6 +88,9 @@ def export_backup(
     finally:
         db.execute("DETACH DATABASE backup")
     os.replace(tmp, destination)
+    from pyggy.paths import make_private
+
+    make_private(Path(destination))
     return BackupInfo(created, __version__, schema, len(secrets))
 
 

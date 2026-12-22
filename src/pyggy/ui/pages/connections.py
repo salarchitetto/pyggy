@@ -417,9 +417,8 @@ class ConnectionsPage(TabPage):
                 "Mac, Credential Manager on Windows. Never in a plain file.",
             ),
             (
-                "Out of exports and logs",
-                "Backups include them only if you tick the box. On a "
-                "new computer, you paste them again.",
+                "Out of backups, exports and logs",
+                "They never leave this computer. On a new computer, you paste them again.",
             ),
             ("Hidden once saved", "You’ll only see the last four characters."),
         ):

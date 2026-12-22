@@ -12,6 +12,9 @@ USER_AGENT = "pyggy-desktop"
 
 class ApiError(RuntimeError):
     def __init__(self, service: str, status: int, message: str) -> None:
+        from pyggy.redact import redact
+
+        message = redact(message)
         super().__init__(
             f"{service}: {message}"
             if status == 0

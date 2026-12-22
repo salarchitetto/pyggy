@@ -431,19 +431,10 @@ class SettingsPage(TabPage):
         )
         if not passphrase:
             return
-        include_keys = (
-            QMessageBox.question(
-                self,
-                "Include API keys?",
-                "Also include your API keys (Plaid, Tiingo, FRED)? Plaid bank connections are "
-                "always included, so you won't need to re-link banks.",
-            )
-            == QMessageBox.StandardButton.Yes
-        )
         store = self.window_ref.ctx.secrets
 
         def work(db: Database) -> str:
-            info = export_backup(db, dest, passphrase, store, include_api_keys=include_keys)
+            info = export_backup(db, dest, passphrase, store)
             from pyggy.storage.repos import planning as _planning
 
             _planning.set_setting(

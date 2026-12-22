@@ -40,6 +40,9 @@ def derive_passphrase_key(passphrase: str, salt_file: Path) -> str:
     else:
         salt = secrets.token_bytes(16)
         salt_file.write_bytes(salt)
+        from pyggy.paths import make_private
+
+        make_private(salt_file)
     key = hashlib.scrypt(
         passphrase.encode("utf-8"),
         salt=salt,

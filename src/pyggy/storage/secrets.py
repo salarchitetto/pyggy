@@ -62,16 +62,62 @@ class MemorySecretStore:
         return sorted(self._data)
 
 
+# Only the operating system's own protected stores are accepted. Anything else keyring might
+# pick up (plain-text or file-based backends from keyrings.alt, the null backend, unknown
+# third-party plugins) is refused, and pyggy then keeps keys in memory only for the session.
+SECURE_BACKENDS = {
+    "keyring.backends.SecretService": "Secret Service (GNOME Keyring, KeePassXC)",
+    "keyring.backends.libsecret": "Secret Service (libsecret)",
+    "keyring.backends.kwallet": "KWallet",
+    "keyring.backends.macOS": "macOS Keychain",
+    "keyring.backends.Windows": "Windows Credential Manager",
+}
+
+
+def _is_secure(backend: object) -> bool:
+    return type(backend).__module__ in SECURE_BACKENDS
+
+
+def secure_backend() -> object | None:
+    """The highest-priority OS keychain that is available, or None.
+
+    On Windows, credentials are saved with *local machine* persistence: they stay on this
+    computer and are never copied to other machines by a roaming or enterprise profile
+    (keyring's default is "enterprise"). They're protected by Windows (DPAPI) under the
+    user's login. On macOS, items go into the login keychain and are not synchronised to
+    iCloud. On Linux, items go into the Secret Service collection unlocked at login.
+    """
+    from keyring.backend import get_all_keyring
+
+    candidates = [kr for kr in get_all_keyring() if _is_secure(kr)]
+    if not candidates:
+        return None
+    best = max(candidates, key=lambda kr: kr.priority)
+    if type(best).__module__ == "keyring.backends.Windows":
+        best.persist = "local machine"  # type: ignore[attr-defined]
+    return best
+
+
 class KeyringSecretStore:
     def __init__(self, service: str = SERVICE) -> None:
         self.service = service
+        self._backend: object | None = None
+
+    def backend(self) -> object:
+        if self._backend is None:
+            self._backend = secure_backend()
+            if self._backend is None:
+                raise SecretStoreError("No secure OS keychain is available.")
+        return self._backend
+
+    def describe(self) -> str:
+        return SECURE_BACKENDS.get(type(self.backend()).__module__, "OS keychain")
 
     def _call(self, fn_name: str, *args: str) -> str | None:
-        import keyring
         from keyring.errors import KeyringError, PasswordDeleteError
 
         try:
-            result: str | None = getattr(keyring, fn_name)(self.service, *args)
+            result: str | None = getattr(self.backend(), fn_name)(self.service, *args)
         except PasswordDeleteError:
             return None
         except (KeyringError, RuntimeError) as exc:
@@ -98,7 +144,8 @@ class KeyringSecretStore:
 
     @staticmethod
     def available() -> bool:
-        import keyring
-        from keyring.backends import fail
-
-        return not isinstance(keyring.get_keyring(), fail.Keyring)
+        """True only when one of the OS's own protected keychains can be used."""
+        try:
+            return secure_backend() is not None
+        except Exception:
+            return False

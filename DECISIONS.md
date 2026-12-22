@@ -170,3 +170,16 @@ The user accepted recommendations 1–20 with the changes below, and added 21–
     summaries and have not been checked with consulates; the canvas says to check before
     shipping, so that is still open.
   - "Extra a year if you move" defaults to $6,000 and the user can change it.
+
+## Round 7: before the public release
+
+- **Keys only in the OS's own protected store (user instruction).** pyggy accepts only Secret
+  Service or KWallet on Linux, the login Keychain on macOS, and Credential Manager on Windows.
+  It refuses plain-text and file backends; without one of those stores, keys live in memory for
+  the session. Windows credentials use *local machine* persistence, so they never roam.
+- **API keys are never put in backups.** The "include API keys" option is removed.
+- **Logs and error messages are redacted.** The FRED key was reaching `pyggy.log` through
+  httpx's INFO request logging, which is now fixed. The data folder and files are owner-only on
+  Linux and macOS.
+- The repository goes **public** on GitHub with a SECURITY.md that points to private
+  vulnerability reporting.

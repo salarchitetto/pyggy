@@ -58,7 +58,7 @@ def test_backup_roundtrip_to_new_computer(tmp_path, db):
 def test_restore_keeps_previous_database(tmp_path, db):
     _populate(db)
     dest = tmp_path / "b.pyggy-backup"
-    export_backup(db, dest, PASS, MemorySecretStore(), include_api_keys=True)
+    export_backup(db, dest, PASS, MemorySecretStore())
     target, key = tmp_path / "pyggy.db", new_key()
     connect(target, key).close()
     restore_backup(dest, PASS, target, key, MemorySecretStore())
@@ -79,3 +79,20 @@ def test_wrong_passphrase_on_restore(tmp_path, db):
     with pytest.raises(WrongPassphraseError):
         restore_backup(dest, "nope nope nope", tmp_path / "t.db", new_key(), MemorySecretStore())
     assert not (tmp_path / "t.db").exists()
+
+
+def test_api_keys_never_go_into_a_backup(tmp_path, db):
+    import sqlcipher3
+
+    from pyggy.storage.secrets import API_KEY_NAMES
+
+    store = MemorySecretStore()
+    for name in API_KEY_NAMES:
+        store.set(name, f"value-of-{name}")
+    dest = tmp_path / "k.pyggy-backup"
+    export_backup(db, dest, PASS, store)
+    conn = sqlcipher3.connect(str(dest))
+    conn.execute(f"PRAGMA key = '{PASS}'")
+    names = {r[0] for r in conn.execute("SELECT name FROM backup_secrets")}
+    conn.close()
+    assert not names & API_KEY_NAMES

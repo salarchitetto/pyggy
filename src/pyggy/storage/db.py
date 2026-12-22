@@ -76,6 +76,10 @@ def connect(path: Path | str, key_hex: str, *, migrate: bool = True) -> Database
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")
     conn.execute("PRAGMA secure_delete = ON")
+    from pyggy.paths import make_private
+
+    for suffix in ("", "-wal", "-shm"):
+        make_private(Path(f"{path}{suffix}"))
     db = Database(conn, Path(path) if str(path) != ":memory:" else None)
     if migrate:
         apply_migrations(conn, utcnow().isoformat())

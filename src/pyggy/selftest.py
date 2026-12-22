@@ -10,6 +10,7 @@ import secrets
 import tempfile
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 SELFTEST_SERVICE = "pyggy-selftest"
 
@@ -53,17 +54,19 @@ def check_sqlcipher() -> str:
 
 
 def check_keyring() -> str:
-    import keyring
+    from pyggy.storage.secrets import secure_backend
 
-    backend = keyring.get_keyring()
+    backend: Any = secure_backend()
+    if backend is None:
+        raise RuntimeError("no secure OS keychain (plain-text backends are refused)")
     name = f"probe-{secrets.token_hex(4)}"
     value = secrets.token_hex(16)
-    keyring.set_password(SELFTEST_SERVICE, name, value)
+    backend.set_password(SELFTEST_SERVICE, name, value)
     try:
-        if keyring.get_password(SELFTEST_SERVICE, name) != value:
+        if backend.get_password(SELFTEST_SERVICE, name) != value:
             raise RuntimeError("keychain returned a different value")
     finally:
-        keyring.delete_password(SELFTEST_SERVICE, name)
+        backend.delete_password(SELFTEST_SERVICE, name)
     return f"{type(backend).__module__}.{type(backend).__name__}"
 
 
