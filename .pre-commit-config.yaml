@@ -29,3 +29,9 @@ repos:
         entry: uv run ruff format
         language: system
         types: [python]
+      - id: pytest
+        name: tests (block commits with failing tests)
+        entry: env QT_QPA_PLATFORM=offscreen uv run pytest -q -x
+        language: system
+        pass_filenames: false
+        types: [python]

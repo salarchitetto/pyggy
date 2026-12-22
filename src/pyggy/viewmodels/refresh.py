@@ -4,8 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+import httpx
+
 from pyggy.context import AppContext
-from pyggy.services import plaid
+from pyggy.services import market_data, plaid
 from pyggy.storage.db import utcnow
 from pyggy.storage.repos import accounts as account_repo
 from pyggy.viewmodels.snapshot import AppSnapshot, build_app_snapshot
@@ -46,8 +48,14 @@ def run_refresh(
     *,
     sync: bool,
     make_client: plaid.ClientFactory | None = None,
+    market_transport: httpx.BaseTransport | None = None,
 ) -> RefreshResult:
+    """Sync banks, then free market data (Tiingo prices, FRED rate), then recalculate.
+
+    RentCast is never called here: it is metered, so it only runs on an explicit request.
+    """
     outcomes: list[plaid.SyncOutcome] = []
+    notes: list[str] = []
     with ctx.open_db() as db:
         has_banks = any(c.connector == "plaid" for c in account_repo.list_connections(db))
         do_sync = sync and not ctx.is_demo and has_banks
@@ -55,5 +63,11 @@ def run_refresh(
             outcomes = plaid.sync_all(
                 db, ctx.secrets, make_client or plaid.default_client_factory()
             )
+        if sync and not ctx.is_demo:
+            for update in (market_data.update_prices, market_data.update_mortgage_rate):
+                try:
+                    notes += update(db, ctx.secrets, market_transport).warnings
+                except Exception as exc:  # market data must never break a refresh
+                    notes.append(f"Market data update failed: {exc}")
         snapshot = build_app_snapshot(db, utcnow(), ctx.mode)
-    return RefreshResult(snapshot, tuple(outcomes), do_sync)
+    return RefreshResult(snapshot, tuple(outcomes), do_sync, tuple(notes))
