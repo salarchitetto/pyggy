@@ -10,6 +10,7 @@ from PySide6.QtCore import QSettings, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QCloseEvent, QIcon, QKeySequence, QResizeEvent, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
+    QFrame,
     QHBoxLayout,
     QLabel,
     QListWidget,
@@ -146,6 +147,22 @@ class MainWindow(QMainWindow):
         self.signin_banner = Banner(self)
         self.signin_banner.hide()
         main_lay.addWidget(self.signin_banner)
+        self.demo_banner = QFrame()
+        self.demo_banner.setObjectName("demoBanner")
+        db_lay = QHBoxLayout(self.demo_banner)
+        db_lay.setContentsMargins(16, 6, 8, 6)
+        db_lay.addWidget(
+            QLabel(
+                "You’re looking at sample data: a made-up household. Nothing here is real or saved."
+            ),
+            1,
+        )
+        own = QPushButton("Set up my own")
+        own.setProperty("kind", "primary")
+        own.clicked.connect(self._set_up_own)
+        db_lay.addWidget(own)
+        self.demo_banner.setVisible(ctx.is_demo)
+        main_lay.addWidget(self.demo_banner)
         self.sync_banner = QLabel(
             "Updating balances and purchases. You’re seeing the last figures until it’s done."
         )
@@ -567,10 +584,25 @@ class MainWindow(QMainWindow):
         self.ctx.close()
         super().closeEvent(event)
 
+    def _set_up_own(self) -> None:
+        """Leave the sample household and start Pyggy again with your own data."""
+        import sys
+
+        from PySide6.QtCore import QProcess
+
+        args = ["--real"] if getattr(sys, "frozen", False) else ["-m", "pyggy", "--real"]
+        QProcess.startDetached(sys.executable, args)
+        self._quitting = True
+        self.close()
+        app = QApplication.instance()
+        if app is not None:
+            app.quit()
+
     def _remember_last_seen(self) -> None:
         """Today's "what changed" counts from here next time (stored in the encrypted DB)."""
         if self.ctx.is_demo:
             return
+        self.prefs.setValue("last_opened", utcnow().astimezone().isoformat())  # a date only
         try:
             db = self.ctx.open_db()
         except Exception:  # never block quitting

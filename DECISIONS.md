@@ -246,3 +246,26 @@ The user accepted recommendations 1–20 with the changes below, and added 21–
     twice.
   - The demo shows a made-up example owner household (invented addresses and numbers, not the
     mockup's) and never adds it to net worth.
+
+## Round 9: start screen, questions as data, children and 529
+
+- **The database file is encrypted (checked).** SQLCipher AES-256 covers the file and its
+  write-ahead log: no SQLite header and no readable text on disk. The app keeps saying
+  "encrypted". CSV and PDF exports are not encrypted, and the app warns before writing them.
+- **Start screen fills the window.**
+  - First time (setup not finished or skipped): Set up my own, sample data, or restore a backup.
+  - Coming back: shown only when a password is set, with Monty napping until it's unlocked.
+    With no password, Pyggy opens straight to Today.
+  - "Welcome back" can't show names before unlocking, because they're encrypted. "Last opened"
+    is a date kept in the settings file.
+  - The sample household is marked on every tab, with a "Set up my own" button that restarts
+    Pyggy with your own data.
+- **Lock with a password (user OK'd).**
+  - Turning it on re-encrypts the database with an scrypt key from the password and removes
+    the keychain key. Turning it off re-encrypts with a new random keychain key.
+  - Losing the password means restoring a backup; Pyggy says so when it's set.
+  - The old "On start" setting is gone.
+- **The 529 state table** says "may give a tax break" by default. A state is called "no break"
+  only after checking its official tax site, and each row shows its date (user OK'd).
+- **College in Retirement** is counted once the person enters an amount or a monthly figure;
+  until then a note says it isn't included. Childcare counts straight away (user OK'd).

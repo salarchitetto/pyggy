@@ -56,59 +56,79 @@ def run(argv: Sequence[str]) -> int:
     setup_logging()
     app = create_app(argv)
 
+    from pyggy.context import REAL as REAL_MODE
     from pyggy.ui.main_window import MainWindow
-    from pyggy.ui.startup import StartScreen, choose_mode, household, open_context
-    from pyggy.viewmodels.greeting import greeting
+    from pyggy.ui.startup import (
+        StartWindow,
+        ensure_names,
+        open_context,
+        password_set,
+        restore_at_start,
+    )
 
     prefs = QSettings(APP_NAME, APP_NAME)
-    quiet = bool(args.tray)  # started at login into the tray: no start screen
-    screen = None if quiet else StartScreen()
-    mode = choose_mode(prefs, DEMO if args.demo else REAL if args.real else None, screen)
-    if mode is None:
-        return 0
-    if screen is not None:
-        screen.status("Opening Pyggy", "Unlocking your data…")
-        screen.show_centered()
-    started = time.monotonic()
-    ctx = open_context(mode)
-    if ctx is None:
-        return 1
-    log.info("started in %s mode", ctx.mode)
-    window = MainWindow(ctx, settings=prefs)
-    if window.pref_bool("hide_on_open", False):
-        window.hide_action.setChecked(True)
-    if screen is not None:
-        names, done = household(ctx)
-        done = done or window.pref_bool("first_run_done", False)
-        words = greeting(screen.now, names, setup_done=done, demo=ctx.is_demo)
-        screen.status(words.title, words.line)
-    shown = False
+    forced = DEMO if args.demo else REAL if args.real else None
+    start = StartWindow(prefs)
+    state: dict[str, object] = {}
 
-    def hand_over(*_args: object) -> None:
-        nonlocal shown
-        if shown:
-            return
-        shown = True
-        if hand_over in window.snapshot_listeners:
-            window.snapshot_listeners.remove(hand_over)
-        if not (args.tray and window.tray_icon is not None):
-            window.show()
-            QTimer.singleShot(0, window._maybe_first_run)
-        if screen is not None:
-            screen.close()
+    def launch(ctx: object, *, greet: bool = False) -> None:
+        log.info("started in %s mode", ctx.mode)  # type: ignore[attr-defined]
+        window = MainWindow(ctx, settings=prefs)  # type: ignore[arg-type]
+        state["window"] = window
+        if window.pref_bool("hide_on_open", False):
+            window.hide_action.setChecked(True)
+        if start.isVisible():
+            window.setGeometry(start.geometry())
+        started = time.monotonic()
+        shown = {"done": False}
 
-    if screen is None:
-        hand_over()
+        def hand_over(*_a: object) -> None:
+            if shown["done"]:
+                return
+            shown["done"] = True
+            if not (args.tray and window.tray_icon is not None):
+                window.show()
+                QTimer.singleShot(0, window._maybe_first_run)
+            start.close()
+
+        if greet:
+
+            def ready(*_a: object) -> None:
+                if ready in window.snapshot_listeners:
+                    window.snapshot_listeners.remove(ready)
+                wait = max(0, int((MIN_START_SECONDS - (time.monotonic() - started)) * 1000))
+                QTimer.singleShot(wait, hand_over)
+
+            window.snapshot_listeners.append(ready)
+            QTimer.singleShot(10_000, hand_over)
+        else:
+            hand_over()
+        QTimer.singleShot(0, lambda: window.refresh(sync=window.pref_bool("auto_sync", True)))
+
+    def chosen(mode: str) -> None:
+        if mode == "restore":
+            if not restore_at_start(start):
+                return
+            mode = REAL_MODE
+        ctx = open_context(mode, start)
+        if ctx is not None:
+            launch(ctx)
+
+    def unlocked(ctx: object) -> None:
+        start.show_opening(ensure_names(ctx))  # type: ignore[arg-type]
+        launch(ctx, greet=True)
+
+    start.chosen.connect(chosen)
+    start.unlocked.connect(unlocked)
+    setup_done = str(prefs.value("first_run_done", "false")).lower() in ("true", "1")
+    if forced == DEMO:
+        chosen(DEMO)
+    elif password_set():
+        start.show_back()  # coming back with a password: Monty sleeps until it's unlocked
+    elif forced == REAL or setup_done:
+        chosen(REAL_MODE)  # no password: straight to Today
     else:
-        # Keep the greeting up long enough to read, and never longer than 10 seconds.
-        def when_ready(*_args: object) -> None:
-            if when_ready in window.snapshot_listeners:
-                window.snapshot_listeners.remove(when_ready)
-            wait = max(0, int((MIN_START_SECONDS - (time.monotonic() - started)) * 1000))
-            QTimer.singleShot(wait, hand_over)
-
-        window.snapshot_listeners.append(when_ready)
-        QTimer.singleShot(10_000, hand_over)
-    auto = window.pref_bool("auto_sync", True)
-    QTimer.singleShot(0, lambda: window.refresh(sync=auto))
+        start.show_first()  # first time: until setup is finished or skipped
+    if not start.isVisible() and "window" not in state:
+        return 1
     return app.exec()

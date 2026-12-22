@@ -109,15 +109,6 @@ class SettingsPage(TabPage):
             lambda: None if self._syncing else window.set_theme(mode=str(self.theme.currentData()))
         )
         form.addRow("&Light or dark", self.theme)
-        self.start_mode = QComboBox()
-        for label, value in [
-            ("Ask each time", ""),
-            ("Demo household", "demo"),
-            ("My data", "real"),
-        ]:
-            self.start_mode.addItem(label, value)
-        self.start_mode.currentIndexChanged.connect(self._start_mode_changed)
-        form.addRow("On &start", self.start_mode)
         form.addRow(
             theme.caption(
                 QLabel(
@@ -142,6 +133,9 @@ class SettingsPage(TabPage):
         self.restore_button.clicked.connect(self.restore)
         dform.addWidget(self.plain_csv)
         dform.addWidget(self.plain_pdf)
+        self.lock = QCheckBox("Lock with a password: Pyggy asks for it when it opens")
+        self.lock.toggled.connect(self._lock_changed)
+        dform.addWidget(self.lock)
         dform.addWidget(self.export_button)
         dform.addWidget(self.restore_button)
         layout.addWidget(data)
@@ -240,8 +234,6 @@ class SettingsPage(TabPage):
         self.theme_name.setCurrentIndex(
             max(0, self.theme_name.findData(self.window_ref.theme_choice()))
         )
-        mode = str(self.window_ref.prefs.value("start_mode", "") or "")
-        self.start_mode.setCurrentIndex(max(0, self.start_mode.findData(mode)))
         self._syncing = False
         self._syncing = True
         from PySide6.QtWidgets import QSystemTrayIcon
@@ -262,6 +254,10 @@ class SettingsPage(TabPage):
             "use tray mode."
         )
         self.hide_on_open.setChecked(self.window_ref.pref_bool("hide_on_open", False))
+        from pyggy.services import lock as lock_service
+
+        self.lock.setChecked(lock_service.is_locked() and not ctx.is_demo)
+        self.lock.setEnabled(not ctx.is_demo)
         homes = self.window_ref.homes()
         self.buy_tab.setChecked(homes["buy"])
         self.property_tab.setChecked(homes["property"])
@@ -411,14 +407,51 @@ class SettingsPage(TabPage):
             "RSU grant saved. See Investments, What if.",
         )
 
-    def _start_mode_changed(self) -> None:
+    def _lock_changed(self, on: bool) -> None:
         if self._syncing:
             return
-        value = str(self.start_mode.currentData() or "")
-        if value:
-            self.window_ref.prefs.setValue("start_mode", value)
-        else:
-            self.window_ref.prefs.remove("start_mode")
+        from pyggy.services import lock as lock_service
+
+        ctx = self.window_ref.ctx
+        if on == lock_service.is_locked():
+            return
+        try:
+            if on:
+                password = ask_text(
+                    self,
+                    "Lock with a password",
+                    f"Choose a password of at least {lock_service.MIN_PASSWORD} characters. "
+                    "Pyggy will ask for it every time it opens.\n\nNobody can reset it, not "
+                    "even Pyggy. If you forget it, the only way back is a backup.",
+                    secret=True,
+                    confirm=True,
+                )
+                if not password:
+                    raise _CancelledError
+                self.window_ref.background.wait(10_000)
+                lock_service.set_password(ctx, password)
+                self.window_ref.notify("Locked. Pyggy will ask for the password when it opens.")
+            else:
+                if (
+                    QMessageBox.question(
+                        self,
+                        "Remove the password",
+                        "Pyggy will open without asking. The data stays encrypted, with the key "
+                        "kept in your computer’s password store.",
+                    )
+                    != QMessageBox.StandardButton.Yes
+                ):
+                    raise _CancelledError
+                self.window_ref.background.wait(10_000)
+                lock_service.remove_password(ctx)
+                self.window_ref.notify("Password removed.")
+        except _CancelledError:
+            pass
+        except Exception as exc:
+            QMessageBox.warning(self, "Lock with a password", str(exc))
+        self._syncing = True
+        self.lock.setChecked(lock_service.is_locked())
+        self._syncing = False
 
     def _tabs_changed(self) -> None:
         if self._syncing:
@@ -562,3 +595,7 @@ class SettingsPage(TabPage):
             return
         QMessageBox.information(self, "Restore", "Restored. Please start pyggy again.")
         self.window_ref.close()
+
+
+class _CancelledError(Exception):
+    """The person backed out of a dialog."""

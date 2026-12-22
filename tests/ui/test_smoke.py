@@ -167,3 +167,44 @@ def test_finances_arrange_review_and_views(window, qtbot):
     qtbot.waitUntil(
         lambda: first.txn.id not in {r.txn.id for r in window.snapshot.review}, timeout=10000
     )
+
+
+def test_start_window_states_and_no_overlap(qtbot, tmp_path):
+    from pyggy.ui.startup import TEXT_LEFT, TEXT_WIDTH, StartWindow
+
+    prefs = QSettings(str(tmp_path / "p.ini"), QSettings.Format.IniFormat)
+    win = StartWindow(prefs)
+    qtbot.addWidget(win)
+    win.show_first()
+    for size in ((1440, 900), (1100, 700)):
+        win.resize(*size)
+        if win.monty.isVisible():  # Monty never overlaps the text column
+            assert win.monty.x() >= TEXT_LEFT + TEXT_WIDTH
+    picked = []
+    win.chosen.connect(picked.append)
+    win.show_back()
+    assert win.pages.currentIndex() == 1 and win.monty.mood == "nap"
+    win.show_opening(["Sam"])
+    assert win.open_title.text().endswith("Sam")
+
+
+def test_wrong_password_is_refused(qtbot, tmp_path, monkeypatch):
+    monkeypatch.setenv("PYGGY_DATA_DIR", str(tmp_path))
+    from pyggy import paths
+    from pyggy.storage.db import connect
+    from pyggy.storage.keys import derive_passphrase_key
+    from pyggy.ui.startup import StartWindow, password_set
+
+    connect(paths.database_path(), derive_passphrase_key("right password", paths.salt_path()))
+    assert password_set()
+    win = StartWindow(QSettings(str(tmp_path / "p.ini"), QSettings.Format.IniFormat))
+    qtbot.addWidget(win)
+    got = []
+    win.unlocked.connect(got.append)
+    win.show_back()
+    win.password.setText("wrong password")
+    win._try_unlock()
+    assert not got and "didn’t open" in win.error.text()
+    win.password.setText("right password")
+    win._try_unlock()
+    assert got

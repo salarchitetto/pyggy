@@ -1,169 +1,310 @@
-"""Startup: choose demo or real data, unlock the database."""
+"""The start screen (canvas "Start screen"). It fills the app window; it is not a pop-up.
+
+- First time: shown until setup is finished or skipped. Set up my own, look around with
+  sample data, or restore a backup.
+- Coming back: shown only when a password is set. Monty sleeps until it's unlocked. With no
+  password, Pyggy opens straight to Today and this screen is never shown.
+- Only promise what's true: the database file itself is encrypted (SQLCipher), so it says so.
+"""
 
 from __future__ import annotations
 
 from datetime import datetime
 
-from PySide6.QtCore import QEventLoop, QSettings, Qt
-from PySide6.QtGui import QGuiApplication
+from PySide6.QtCore import QPointF, QRectF, QSettings, Qt, Signal
+from PySide6.QtGui import QColor, QGuiApplication, QPainter, QRadialGradient
 from PySide6.QtWidgets import (
-    QApplication,
-    QCheckBox,
-    QDialog,
-    QFrame,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMessageBox,
-    QProgressBar,
+    QPushButton,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
 
-from pyggy import APP_NAME, __version__
-from pyggy.context import DEMO, REAL, AppContext, open_demo_context, open_real_context
+from pyggy import APP_NAME, __version__, paths
+from pyggy.context import DEMO, AppContext, open_demo_context, open_real_context
 from pyggy.storage.db import WrongKeyError
+from pyggy.ui import theme
+from pyggy.ui.depth import css_gradient, mix
 from pyggy.ui.dialogs import ask_text
-from pyggy.ui.widgets import Mascot, button, label
-from pyggy.viewmodels.greeting import date_line, hello, household_names
+from pyggy.ui.monty import Monty
+from pyggy.ui.widgets import label
+from pyggy.viewmodels.greeting import hello, household_names, join_names
 
 MAX_PASSPHRASE_TRIES = 3
+TEXT_LEFT, TEXT_WIDTH = 64, 580
 
 
-class StartScreen(QDialog):
-    """Shown on every launch: Monty, the name, the version and today's date.
+def _big_button(text: str, kind: str = "") -> QPushButton:
+    b = QPushButton(text)
+    b.setProperty("startButton", kind or "plain")
+    b.setCursor(Qt.CursorShape.PointingHandCursor)
+    return b
 
-    The first time, it asks whether to explore the sample household or use your own data.
-    Once you're set up, it greets you by name while your numbers load, then hands over to
-    the main window.
-    """
 
-    def __init__(self, now: datetime | None = None, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.setWindowTitle(APP_NAME)
-        self.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
-        self.setModal(False)
-        self.choice: str | None = None
-        self.now = now or datetime.now().astimezone()
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 0, 0, 0)
-        card = QFrame()
-        card.setProperty("card", True)
-        outer.addWidget(card)
-        lay = QVBoxLayout(card)
-        lay.setContentsMargins(36, 28, 36, 24)
-        lay.setSpacing(6)
-        lay.addWidget(Mascot(150), 0, Qt.AlignmentFlag.AlignHCenter)
-        name = QLabel(APP_NAME.title())
-        name.setObjectName("startName")
-        name.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        lay.addWidget(name)
-        meta = label(f"Version {__version__}  ·  {date_line(self.now)}", muted=True)
-        meta.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        lay.addWidget(meta)
-        lay.addSpacing(14)
-        self.title = QLabel("")
-        self.title.setObjectName("tabTitle")
-        self.title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.title.setWordWrap(True)
-        lay.addWidget(self.title)
-        self.line = label("", wrap=True)
-        self.line.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        lay.addWidget(self.line)
-        # the first-time choice
-        self.choose = QWidget()
-        cl = QVBoxLayout(self.choose)
-        cl.setContentsMargins(0, 10, 0, 0)
+class StartWindow(QWidget):
+    """The whole-window start screen. Emits ``chosen`` with "real", "demo" or "restore", or
+    ``unlocked`` with an open context."""
+
+    chosen = Signal(str)
+    unlocked = Signal(object)
+
+    def __init__(self, prefs: QSettings) -> None:
+        super().__init__()
+        self.prefs = prefs
+        self.setWindowTitle(APP_NAME.title())
+        self.setMinimumSize(1100, 700)
+        self.monty = Monty(500, coils=3, parent=self)
+        self.mark = Monty(30, head=True)
+
+        top = QHBoxLayout()
+        top.setContentsMargins(TEXT_LEFT, 30, 48, 0)
+        top.addWidget(self.mark)
+        word = QLabel("Pyggy")
+        word.setObjectName("startWord")
+        top.addWidget(word)
+        top.addStretch()
+
+        self.pages = QStackedWidget()
+        self.pages.setFixedWidth(TEXT_WIDTH)
+        self.pages.addWidget(self._first_page())
+        self.pages.addWidget(self._back_page())
+        self.pages.addWidget(self._opening_page())
+        mid = QHBoxLayout()
+        mid.setContentsMargins(TEXT_LEFT, 0, 0, 0)
+        mid.addWidget(self.pages)
+        mid.addStretch()
+
+        foot = label(f"Version {__version__}. Pyggy doesn’t give financial advice.", muted=True)
+        foot.setContentsMargins(TEXT_LEFT, 0, 0, 26)
+
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addLayout(top)
+        lay.addStretch(1)
+        lay.addLayout(mid)
+        lay.addStretch(1)
+        lay.addWidget(foot)
+        theme.manager().changed.connect(self.update)
+
+    # -- pages -----------------------------------------------------------------------------
+    def _first_page(self) -> QWidget:
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        lay.setContentsMargins(0, 0, 0, 0)
+        h1 = QLabel("See where your money stands")
+        h1.setObjectName("startTitle")
+        h1.setWordWrap(True)
+        lay.addWidget(h1)
+        p = QLabel(
+            "Pyggy brings your accounts together on this computer and tells you what "
+            "changed, in plain words."
+        )
+        p.setObjectName("startLead")
+        p.setWordWrap(True)
+        lay.addWidget(p)
+        lay.addSpacing(26)
         row = QHBoxLayout()
-        self.real_btn = button("Use my own data", lambda: self._pick(REAL), kind="primary")
-        self.demo_btn = button("Explore the sample household", lambda: self._pick(DEMO))
+        row.setSpacing(12)
+        own = _big_button("Set up my own", "primary")
+        own.clicked.connect(lambda: self.chosen.emit("real"))
+        sample = _big_button("Look around with sample data")
+        sample.clicked.connect(lambda: self.chosen.emit(DEMO))
+        restore = _big_button("Restore a backup", "quiet")
+        restore.clicked.connect(lambda: self.chosen.emit("restore"))
+        for b in (own, sample, restore):
+            row.addWidget(b)
         row.addStretch()
-        row.addWidget(self.real_btn)
-        row.addWidget(self.demo_btn)
+        lay.addLayout(row)
+        lay.addSpacing(30)
+        facts = QHBoxLayout()
+        facts.setSpacing(20)
+        for title, text in (
+            (
+                "It stays here",
+                "Your data is kept on this computer, in an encrypted file. No account needed.",
+            ),
+            ("It can only look", "Pyggy can’t move or spend your money."),
+            ("It shows its math", "Every estimate is marked, and you can change it."),
+        ):
+            col = QVBoxLayout()
+            col.setSpacing(2)
+            t = label(title)
+            f = t.font()
+            f.setWeight(f.Weight.DemiBold)
+            t.setFont(f)
+            col.addWidget(t)
+            col.addWidget(label(text, wrap=True))
+            col.addStretch()
+            facts.addLayout(col, 1)
+        lay.addLayout(facts)
+        return w
+
+    def _back_page(self) -> QWidget:
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        lay.setContentsMargins(0, 0, 0, 0)
+        self.back_title = QLabel("Welcome back")
+        self.back_title.setObjectName("startTitle")
+        lay.addWidget(self.back_title)
+        self.back_sub = QLabel("")
+        self.back_sub.setObjectName("startLead")
+        lay.addWidget(self.back_sub)
+        lay.addSpacing(24)
+        row = QHBoxLayout()
+        self.password = QLineEdit()
+        self.password.setEchoMode(QLineEdit.EchoMode.Password)
+        self.password.setPlaceholderText("Password")
+        self.password.setObjectName("startPassword")
+        self.password.setFixedWidth(300)
+        self.password.returnPressed.connect(self._try_unlock)
+        row.addWidget(self.password)
+        unlock = _big_button("Unlock", "primary")
+        unlock.clicked.connect(self._try_unlock)
+        row.addWidget(unlock)
         row.addStretch()
-        cl.addLayout(row)
-        self.remember = QCheckBox("Remember my choice (you can change it in Settings)")
-        cl.addWidget(self.remember, 0, Qt.AlignmentFlag.AlignHCenter)
-        quit_row = QHBoxLayout()
-        quit_row.addStretch()
-        quit_row.addWidget(button("Quit", self.reject))
-        quit_row.addStretch()
-        cl.addLayout(quit_row)
-        self.choose.hide()
-        lay.addWidget(self.choose)
-        self.busy = QProgressBar()
-        self.busy.setRange(0, 0)  # indeterminate
-        self.busy.setTextVisible(False)
-        self.busy.setFixedSize(180, 4)
-        self.busy.hide()
-        lay.addSpacing(10)
-        lay.addWidget(self.busy, 0, Qt.AlignmentFlag.AlignHCenter)
-        lay.addStretch()
-        foot = label(
-            "On this computer only  ·  encrypted  ·  no account  ·  not financial advice",
+        lay.addLayout(row)
+        self.error = label("", wrap=True)
+        self.error.setProperty("tone", "warn")
+        lay.addWidget(self.error)
+        forgot = QPushButton("Forgot your password?")
+        forgot.setFlat(True)
+        forgot.setProperty("startButton", "link")
+        forgot.clicked.connect(self._toggle_help)
+        lay.addWidget(forgot, 0, Qt.AlignmentFlag.AlignLeft)
+        self.forgot_help = label(
+            "Pyggy can’t reset it, because nobody else has it. You can restore a "
+            "backup or start over and link your accounts again.",
+            wrap=True,
             muted=True,
         )
-        foot.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        lay.addWidget(foot)
-        self.setFixedSize(560, 470)
+        self.forgot_help.hide()
+        lay.addWidget(self.forgot_help)
+        return w
 
-    def show_centered(self) -> None:
-        screen = QGuiApplication.primaryScreen()
-        if screen is not None:
-            geo = screen.availableGeometry()
-            self.move(geo.center().x() - self.width() // 2, geo.center().y() - self.height() // 2)
-        self.show()
+    def _toggle_help(self) -> None:
+        self.forgot_help.setVisible(not self.forgot_help.isVisible())
+
+    def _opening_page(self) -> QWidget:
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        lay.setContentsMargins(0, 0, 0, 0)
+        self.open_title = QLabel("")
+        self.open_title.setObjectName("startTitle")
+        self.open_title.setWordWrap(True)
+        lay.addWidget(self.open_title)
+        self.open_sub = QLabel("Opening your finances.")
+        self.open_sub.setObjectName("startLead")
+        lay.addWidget(self.open_sub)
+        return w
+
+    # -- states ----------------------------------------------------------------------------
+    def show_first(self) -> None:
+        self.pages.setCurrentIndex(0)
+        self.monty.set_mood("idle")
+        self._show()
+
+    def show_back(self) -> None:
+        last = self.prefs.value("last_opened")
+        when = ""
+        if last:
+            try:
+                d = datetime.fromisoformat(str(last))
+                when = f"Last opened {d:%A, %B} {d.day}."
+            except ValueError:
+                when = ""
+        self.back_sub.setText(when)
+        self.pages.setCurrentIndex(1)
+        self.monty.set_mood("nap")  # Monty sleeps until it's unlocked
+        self._show()
+        self.password.setFocus()
+
+    def show_opening(self, names: list[str]) -> None:
+        who = join_names(names)
+        word = hello(datetime.now().astimezone())
+        self.open_title.setText(f"{word}, {who}" if who else word)
+        self.pages.setCurrentIndex(2)
+        self.monty.celebrate(2.0)
+        self._show()
+
+    def _show(self) -> None:
+        if not self.isVisible():
+            screen = QGuiApplication.primaryScreen()
+            if screen is not None:
+                geo = screen.availableGeometry()
+                w, h = min(1440, geo.width() - 40), min(900, geo.height() - 40)
+                self.setGeometry(
+                    geo.x() + (geo.width() - w) // 2, geo.y() + (geo.height() - h) // 2, w, h
+                )
+            self.show()
         self.raise_()
-        QApplication.processEvents()
 
-    def ask_mode(self, returning: bool) -> str | None:
-        """Show the choice and wait for it. None if the user quits."""
-        if returning:
-            self.title.setText(f"{hello(self.now)}.")
-            self.line.setText("Which data would you like to open?")
-        else:
-            self.title.setText("Welcome to Pyggy.")
-            self.line.setText(
-                "Your money in one place, kept on this computer. Start with your "
-                "own data, or look around a made-up household first."
-            )
-        self.choose.show()
-        self.real_btn.setFocus()
-        self.show_centered()
-        loop = QEventLoop()
-        self.finished.connect(loop.quit)
-        self._loop = loop
-        loop.exec()
-        return self.choice
+    def _try_unlock(self) -> None:
+        password = self.password.text()
+        if not password:
+            return
+        self.error.setText("")
+        try:
+            ctx = open_real_context(lambda _creating: password)
+        except WrongKeyError:
+            self.error.setText("That password didn’t open it. Check it and try again.")
+            self.password.selectAll()
+            return
+        if ctx is not None:
+            self.password.clear()
+            self.unlocked.emit(ctx)
 
-    def _pick(self, choice: str) -> None:
-        self.choice = choice
-        if self._loop is not None:
-            self._loop.quit()
+    # -- drawing: sky, sun and hill, then Monty placed where he never covers text ----------
+    def resizeEvent(self, event: object) -> None:  # noqa: N802 - Qt API
+        super().resizeEvent(event)  # type: ignore[arg-type]
+        text_right = TEXT_LEFT + TEXT_WIDTH + 24
+        room_w = self.width() - text_right - 24
+        room_h = self.height() - 110
+        size = int(min(700, room_w, room_h))
+        self.monty.setVisible(size >= 240)
+        if size >= 240:
+            self.monty.setFixedSize(size, size)
+            self.monty.move(self.width() - size - 24, self.height() - size - 24)
 
-    _loop: QEventLoop | None = None
+    def paintEvent(self, event: object) -> None:  # noqa: N802 - Qt API
+        c = {k: theme.manager().color(k) for k in ("card", "mist", "sky", "butter")}
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = QRectF(self.rect())
+        sky = css_gradient(rect, 105)
+        sky.setColorAt(0.0, c["card"])
+        sky.setColorAt(0.38, c["mist"])
+        sky.setColorAt(0.68, c["sky"])
+        sky.setColorAt(1.0, mix(c["sky"], c["butter"], 0.6))
+        p.fillRect(rect, sky)
+        sun_c = QPointF(rect.right() - 390, 450)
+        sun = QRadialGradient(sun_c, 410)
+        sun.setColorAt(0.0, c["butter"])
+        sun.setColorAt(0.44, c["butter"])
+        sun.setColorAt(1.0, QColor(0, 0, 0, 0))
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(sun)
+        p.drawEllipse(sun_c, 410, 410)
+        hill = mix(c["mist"], c["card"], 0.3)
+        p.setBrush(hill)
+        p.drawEllipse(QRectF(rect.right() - 1000, rect.bottom() - 230, 1180, 560))
+        p.end()
 
-    def status(self, title: str, line: str) -> None:
-        self.choose.hide()
-        self.busy.show()
-        self.title.setText(title)
-        self.line.setText(line)
-        QApplication.processEvents()
 
+def ensure_names(ctx: AppContext) -> list[str]:
+    from pyggy.storage.repos import planning
 
-def choose_mode(
-    prefs: QSettings, forced: str | None, screen: StartScreen | None = None
-) -> str | None:
-    if forced:
-        return forced
-    remembered = prefs.value("start_mode")
-    if remembered in (DEMO, REAL):
-        return str(remembered)
-    screen = screen or StartScreen()
-    returning = str(prefs.value("first_run_done", "false")).lower() in ("true", "1")
-    choice = screen.ask_mode(returning)
-    if choice is not None and screen.remember.isChecked():
-        prefs.setValue("start_mode", choice)
-    return choice
+    try:
+        db = ctx.open_db()
+    except Exception:
+        return []
+    try:
+        return household_names(planning.get_setting(db, "profile", {}) or {})
+    finally:
+        db.close()
 
 
 def household(ctx: AppContext) -> tuple[list[str], bool]:
@@ -182,28 +323,64 @@ def household(ctx: AppContext) -> tuple[list[str], bool]:
     return household_names(profile), done
 
 
-def open_context(mode: str) -> AppContext | None:
+def password_set() -> bool:
+    return paths.salt_path().exists()
+
+
+def open_context(mode: str, parent: QWidget | None = None) -> AppContext | None:
+    """Open demo data, or real data that needs no password (keychain key). If there is no
+    keychain at all, a password is created here (the only way to protect the file then)."""
     if mode == DEMO:
         return open_demo_context()
-
     for attempt in range(MAX_PASSPHRASE_TRIES):
 
         def ask(creating: bool, attempt: int = attempt) -> str | None:
             if creating:
                 return ask_text(
-                    None,
-                    "Create a passphrase",
-                    "Your system keychain isn't available, so pyggy will protect your data "
-                    "with a passphrase. It can't be recovered if you forget it.",
+                    parent,
+                    "Create a password",
+                    "Your computer has no password store Pyggy can use, so it will protect "
+                    "your data with a password. Nobody can recover it if you forget it.",
                     secret=True,
                     confirm=True,
                 )
             retry = " (try again)" if attempt else ""
-            return ask_text(None, "Unlock pyggy", f"Passphrase{retry}:", secret=True)
+            return ask_text(parent, "Unlock Pyggy", f"Password{retry}:", secret=True)
 
         try:
             return open_real_context(ask)
         except WrongKeyError:
             continue
-    QMessageBox.critical(None, APP_NAME, "Couldn't unlock your data with that passphrase.")
+    QMessageBox.critical(parent, APP_NAME, "Couldn’t unlock your data with that password.")
     return None
+
+
+def restore_at_start(parent: QWidget) -> bool:
+    """Restore a backup before anything else exists. True when there is data to open."""
+    from PySide6.QtWidgets import QFileDialog
+
+    from pyggy.storage.backup import BACKUP_SUFFIX, WrongPassphraseError, restore_backup
+    from pyggy.storage.keys import get_or_create_keychain_key
+    from pyggy.storage.secrets import KeyringSecretStore
+
+    name, _ = QFileDialog.getOpenFileName(
+        parent, "Restore a backup", "", f"Pyggy backup (*{BACKUP_SUFFIX})"
+    )
+    if not name:
+        return False
+    passphrase = ask_text(parent, "Restore a backup", "The backup’s passphrase:", secret=True)
+    if not passphrase:
+        return False
+    if not KeyringSecretStore.available():
+        QMessageBox.warning(parent, APP_NAME, "Restoring needs your computer’s password store.")
+        return False
+    store = KeyringSecretStore()
+    key, _new = get_or_create_keychain_key(store)
+    from pathlib import Path
+
+    try:
+        restore_backup(Path(name), passphrase, paths.database_path(), key, store)
+    except WrongPassphraseError:
+        QMessageBox.warning(parent, APP_NAME, "That passphrase didn’t open the backup.")
+        return False
+    return True

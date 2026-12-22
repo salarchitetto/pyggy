@@ -202,6 +202,20 @@ QLabel {{ color: {c["ink"]}; background: transparent; }}
 QLabel[muted="true"] {{ color: {c["muted"]}; }}
 QLabel#brand {{ {_px("tab_title", small)} padding: 0; }}
 QLabel#startName {{ font-size: 34px; font-weight: 700; color: {c["ink"]}; }}
+QLabel#startWord {{ font-size: 25px; font-weight: 600; color: {c["ink"]}; }}
+QLabel#startTitle {{ font-size: {42 if small else 54}px; font-weight: 600; color: {c["ink"]}; }}
+QLabel#startLead {{ font-size: {17 if small else 19}px; color: {c["ink"]}; }}
+QPushButton[startButton="primary"], QPushButton[startButton="plain"],
+QPushButton[startButton="quiet"] {{ min-height: 44px; padding: 0 22px; border-radius: 14px;
+    font-size: 15px; font-weight: 600; border: none; background: {c["card"]}; color: {c["ink"]}; }}
+QPushButton[startButton="primary"] {{ background: {c["hero"]}; color: {c["heroink"]}; }}
+QPushButton[startButton="primary"]:hover {{ background: {c["herofill"]}; }}
+QPushButton[startButton="quiet"] {{ background: transparent; }}
+QPushButton[startButton="link"] {{ border: none; background: transparent; color: {c["inv"]};
+    padding: 0; min-height: 24px; font-weight: 500; }}
+QLineEdit#startPassword {{ min-height: 46px; border-radius: 14px; font-size: 17px;
+    padding: 0 14px; border: 1px solid {c["takeline"]}; }}
+QFrame#demoBanner {{ background: {c["sel"]}; border-radius: {r_summary}px; }}
 QLabel#todayLine {{ {_px("summary", small)} font-size: 16px; }}
 QLabel#tabTitle {{ {_px("tab_title", small)} }}
 QLabel#cardTitle {{ {_px("card_title", small)} }}
