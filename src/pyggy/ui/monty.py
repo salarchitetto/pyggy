@@ -19,6 +19,7 @@ from PySide6.QtGui import (
     QColor,
     QCursor,
     QFont,
+    QImage,
     QLinearGradient,
     QPainter,
     QPainterPath,
@@ -524,36 +525,49 @@ class Monty(QWidget):
         self._parts = [part for part in self._parts if part[1] < self.height() + 10]
         self.update()
 
+    def _pose(self) -> str:
+        """Which image: coin just after a page is finished, happy when celebrating, asleep
+        while locked, and now and then the tongue. Otherwise idle."""
+        now = self.now()
+        if self.mood == "nap":
+            return "asleep"
+        if self.mood == "joy":
+            return "happy"
+        if self._drop_at is not None and now - self._drop_at < 1.4:
+            return "coin"
+        if not motion().reduced and int(now) % 9 == 0 and now % 1 < 0.6:
+            return "tongue"
+        return "idle"
+
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt API
+        """The new python skin (canvas Monty-images): saddle markings, diamonds, scales and a
+        ribbed belly. At small sizes only the head is shown, so scales and ribs drop out."""
         calm = motion().reduced
-        t = 0.0 if calm else self.now()
-        dark = theme.manager().dark
         painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         w, h = self.width(), self.height()
-        if self.head_only:
-            draw_head(painter, w * 0.5, h * 0.545, w / 200, 0, t=t + 3, gz=tuple(self._gz))  # type: ignore[arg-type]
-        else:
-            k = min(w / self.DESIGN_W, h / self.DESIGN_H)
-            painter.translate((w - self.DESIGN_W * k) / 2, (h - self.DESIGN_H * k) / 2)
-            ox, oy, scale = self.ORIGIN
-            drop = 99.0 if calm or self._drop_at is None else self.now() - self._drop_at
-            draw_monty(
-                painter,
-                ox * k,
-                oy * k,
-                scale * k,
-                t=t,
-                mood=self.mood,
-                ma=0.0 if calm else self.now() - self._mood_at,
-                drop=drop,
-                coils=self.coils,
-                gz=(self._gz[0], self._gz[1]),
-                calm=calm,
-                shadow="rgba(0,0,0,.3)" if dark else "rgba(20,50,70,.14)",
-                zc="#DCEBF7" if dark else "#15375E",
-            )
-            painter.resetTransform()
-            for part in self._parts:
-                draw_coin(painter, part[0], part[1], part[4], math.cos(part[5] + part[1] * 0.035))
+        small = min(w, h) < SMALL_SIZE
+        image = _image("head" if self.head_only or small else self._pose())
+        bob = 0.0 if calm else math.sin(self.now() * 1.6) * h * 0.012  # a slow breath
+        scaled = image.size().scaled(w, h, Qt.AspectRatioMode.KeepAspectRatio)
+        x = (w - scaled.width()) / 2
+        y = (h - scaled.height()) / 2 + bob
+        painter.drawImage(QRectF(x, y, scaled.width(), scaled.height()), image)
+        for part in self._parts:
+            draw_coin(painter, part[0], part[1], part[4], math.cos(part[5] + part[1] * 0.035))
         painter.end()
+
+
+SMALL_SIZE = 72  # below this, only the head: the mockup leaves out scales and ribs
+_IMAGES: dict[str, QImage] = {}
+
+
+def _image(name: str) -> QImage:
+    """Monty's poses, cropped from the canvas images and kept in pyggy/resources/monty."""
+    if name not in _IMAGES:
+        from pathlib import Path
+
+        path = Path(__file__).resolve().parent.parent / "resources" / "monty" / f"{name}.png"
+        _IMAGES[name] = QImage(str(path))
+    return _IMAGES[name]

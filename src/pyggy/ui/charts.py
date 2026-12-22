@@ -525,6 +525,7 @@ class Series:
     style: str = "solid"  # solid (real), dashed (plan / last year), dotted (estimate)
     width: float = 2.0
     label: str = ""
+    fill: bool | None = None  # soft fade under the line; default: solid lines 2px or wider
 
 
 @dataclass(frozen=True)
@@ -711,9 +712,23 @@ class TimeChart(QWidget):
                             runs.append([])
                         continue
                     runs[-1].append(QPointF(self._x(i), self._y(val, lo, hi)))
+                fill = s.fill if s.fill is not None else (s.style == "solid" and s.width >= 2)
                 for run in runs:
                     if len(run) > 1:
-                        painter.drawPath(smooth_path(run))
+                        line = smooth_path(run)
+                        if fill:  # the shared chart style: a soft fade under solid lines
+                            area = QPainterPath(line)
+                            area.lineTo(run[-1].x(), plot.bottom())
+                            area.lineTo(run[0].x(), plot.bottom())
+                            area.closeSubpath()
+                            painter.save()
+                            painter.setPen(Qt.PenStyle.NoPen)
+                            painter.fillPath(
+                                area,
+                                QBrush(area_brush(plot.top(), plot.bottom(), QColor(c[s.color]))),
+                            )
+                            painter.restore()
+                        painter.drawPath(line)
             painter.restore()
             if self.target is not None:
                 y = self._y(self.target[0], lo, hi)
@@ -766,10 +781,12 @@ class BarStrip(QWidget):
         super().__init__()
         self.values: list[tuple[float, bool]] = []
         self.labels: list[str] = []
+        self.value_label = "Spent"
         self.hidden = False
         self.margins = (64, 4, 18, 4)
         self.setFixedHeight(height)
         self.setMouseTracking(True)
+        self.reveal = Reveal(self, f"bars:{id(self)}")  # bars grow once; Reduce motion: off
         theme.manager().changed.connect(self.update)
 
     def set_values(
@@ -777,6 +794,7 @@ class BarStrip(QWidget):
     ) -> None:
         """labels, when given, go under each bar (e.g. month initials) and in the hover."""
         self.values, self.hidden, self.labels = list(values), hidden, list(labels)
+        self.reveal.maybe_start()
         self.update()
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802 - Qt API
@@ -788,7 +806,9 @@ class BarStrip(QWidget):
         if 0 <= i < len(self.values) and i < len(self.labels):
             QToolTip.showText(
                 event.globalPosition().toPoint(),
-                tooltip_html(self.labels[i], [("Spent", Decimal(str(round(self.values[i][0]))))]),
+                tooltip_html(
+                    self.labels[i], [(self.value_label, Decimal(str(round(self.values[i][0]))))]
+                ),
                 self,
             )
 
@@ -800,7 +820,8 @@ class BarStrip(QWidget):
             return
         c = theme.manager().colors
         left, top, right, bottom = self.margins
-        if self.labels:
+        show_labels = bool(self.labels) and len(self.values) <= 14  # hover works either way
+        if show_labels:
             bottom += 18
         width = self.width() - left - right
         height = self.height() - top - bottom
@@ -809,7 +830,7 @@ class BarStrip(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         for i, (v, planned) in enumerate(self.values):
-            h = v / peak * height
+            h = v / peak * height * self.reveal.progress  # grows once when the tab opens
             rect = QRectF(left + i * col + col * 0.18, top + height - h, col * 0.64, h)
             if planned:
                 painter.setPen(QPen(QColor(c["inv"]), 1))
@@ -818,7 +839,7 @@ class BarStrip(QWidget):
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(QColor(c["inv"]))
             painter.drawPath(rounded_top_bar(rect, tokens.radius("bar")))
-            if i < len(self.labels):
+            if show_labels and i < len(self.labels):
                 painter.setPen(QColor(c["muted"]))
                 painter.drawText(
                     QRectF(left + i * col, self.height() - 18, col, 16),

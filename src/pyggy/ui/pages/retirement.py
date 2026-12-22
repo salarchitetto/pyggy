@@ -375,7 +375,10 @@ class RetirementPage(HoldingsTabs):
             tips=tips,
             hidden=hide,
         )
-        self.bars.set_values(bars[:n], hide)
+        self.bars.value_label = "Money in"
+        self.bars.set_values(
+            bars[:n], hide, [f"{start.shift(i).first_day:%b %Y}" for i in range(n)]
+        )
         self.chart_note.setText(
             "Solid is real, dashed is your plan, dotted is an estimate; the pale band is 5% to "
             f"9% growth. {'In today’s dollars.' if far else 'In dollars of each month.'} "

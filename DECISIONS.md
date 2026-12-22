@@ -421,3 +421,11 @@ The user accepted recommendations 1–20 with the changes below, and added 21–
   - Retirement's invested money is the sum of the same rows Investments and Today show
     (529s are left out of Retirement).
   - The dividend card leaves out 401(k)-style plans.
+- **Shared chart style:** solid lines 2px or wider get a soft fade beneath. Bar strips grow
+  once when a tab opens (off with Reduce motion), and every bar has a hover showing its
+  figure. Labels under bars show only when there are 14 or fewer.
+- **Monty's new python skin** comes from the canvas images, cropped to one shared box so the
+  poses line up: idle, coin, happy, asleep, plus the tongue now and then. A slow bob stops
+  with Reduce motion. Under 72 px only the head shows, with no scales or ribs. The app,
+  window, Windows .ico, Linux .png and macOS .icns icons are the new ones (the .icns is built
+  from the 128 and 256 px PNGs).
