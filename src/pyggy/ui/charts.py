@@ -383,8 +383,9 @@ class Meter(QWidget):
                 Qt.BrushStyle.BDiagPattern if self.over else Qt.BrushStyle.SolidPattern,
             )
             painter.fillRect(fill, brush)
-        x = self.width() * min(1.0, self.marker)
-        painter.fillRect(QRectF(x - 1.5, 0, 3, 20), QColor(c["ink"]))
+        if self.marker >= 0:  # a negative marker means "no marker"
+            x = self.width() * min(1.0, self.marker)
+            painter.fillRect(QRectF(x - 1.5, 0, 3, 20), QColor(c["ink"]))
         painter.end()
 
 

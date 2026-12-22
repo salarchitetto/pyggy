@@ -260,7 +260,7 @@ def apply_answers(
 class StepList(QListWidget):
     def __init__(self) -> None:
         super().__init__()
-        self.setObjectName("sidebarNav")
+        self.setObjectName("nav")
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         for i, title in enumerate(STEPS):
             self.addItem(QListWidgetItem(f"{i + 1}   {title}"))

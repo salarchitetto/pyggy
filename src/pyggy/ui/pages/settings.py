@@ -134,6 +134,19 @@ class SettingsPage(TabPage):
         dform.addWidget(self.export_button)
         dform.addWidget(self.restore_button)
         layout.addWidget(data)
+        sync = QGroupBox("Syncing")
+        sl = QVBoxLayout(sync)
+        self.auto_sync = QCheckBox("Sync when Pyggy starts and every 6 hours while it’s open")
+        self.auto_sync.toggled.connect(self._auto_changed)
+        self.tray = QCheckBox("Keep running in the system tray when the window is closed")
+        self.tray.toggled.connect(self._tray_changed)
+        self.login = QCheckBox("Start Pyggy (in the tray) when I log in")
+        self.login.toggled.connect(self._login_changed)
+        self.tray_note = theme.caption(QLabel())
+        for w in (self.auto_sync, self.tray, self.login, self.tray_note):
+            sl.addWidget(w)
+        layout.addWidget(sync)
+
         self.assume = QGroupBox("Assumptions (every tab marked “est.” uses these)")
         aform = QFormLayout(self.assume)
         self.assume_fields: dict[str, QLineEdit] = {}
@@ -209,6 +222,23 @@ class SettingsPage(TabPage):
         self.start_mode.setCurrentIndex(max(0, self.start_mode.findData(mode)))
         self._syncing = False
         self._syncing = True
+        from PySide6.QtWidgets import QSystemTrayIcon
+
+        from pyggy import autostart
+
+        self.auto_sync.setChecked(self.window_ref.pref_bool("auto_sync", True))
+        tray_ok = QSystemTrayIcon.isSystemTrayAvailable()
+        self.tray.setEnabled(tray_ok)
+        self.tray.setChecked(tray_ok and self.window_ref.pref_bool("tray", False))
+        self.login.setEnabled(tray_ok)
+        self.login.setChecked(autostart.is_enabled())
+        self.tray_note.setText(
+            ""
+            if tray_ok
+            else "No system tray found. On GNOME, install the "
+            "“AppIndicator and KStatusNotifierItem Support” extension to "
+            "use tray mode."
+        )
         self.hide_on_open.setChecked(self.window_ref.pref_bool("hide_on_open", False))
         saved = snapshot.assumptions or {}
         for key, _title, _default in ASSUMPTIONS:
@@ -256,6 +286,28 @@ class SettingsPage(TabPage):
             )
         self.export_button.setEnabled(not ctx.is_demo)
         self.restore_button.setEnabled(not ctx.is_demo)
+
+    def _auto_changed(self, on: bool) -> None:
+        if not self._syncing:
+            self.window_ref.set_auto_sync(on)
+
+    def _tray_changed(self, on: bool) -> None:
+        if not self._syncing:
+            self.window_ref.set_tray(on)
+
+    def _login_changed(self, on: bool) -> None:
+        if self._syncing:
+            return
+        from pyggy import autostart
+
+        try:
+            autostart.set_enabled(on)
+        except OSError as exc:
+            QMessageBox.warning(self, "Start at login", str(exc))
+            return
+        if on and not self.tray.isChecked():
+            self.tray.setChecked(True)
+        self.window_ref.notify("Pyggy will start at login." if on else "Start at login is off.")
 
     def _interview(self) -> None:
         from pyggy.ui.first_run import FirstRunDialog

@@ -220,6 +220,12 @@ QListWidget#nav::item:selected {{
     background: {c["hero"]}; color: {c["heroink"]}; font-weight: 600;
 }}
 QListWidget#nav:focus {{ border: none; }}
+QListWidget#serviceList {{ background: transparent; border: none; outline: none; }}
+QListWidget#serviceList::item {{ padding: 9px 10px; border-bottom: 1px solid {c["rule"]};
+    color: {c["ink"]}; }}
+QListWidget#serviceList::item:hover {{ background: {c["soft"]}; }}
+QListWidget#serviceList::item:selected {{ background: {c["sel"]}; color: {c["ink"]};
+    border-radius: 8px; }}
 
 QFrame[card="true"] {{
     background: {c["card"]}; border: 1px solid {c["rule"]}; border-radius: {r_card}px;

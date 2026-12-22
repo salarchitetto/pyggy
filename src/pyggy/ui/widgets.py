@@ -80,6 +80,11 @@ class Card(QFrame):
         pad = tokens.space(3 if theme.manager().small else 4) - 2
         self.outer.setContentsMargins(pad, 8, pad, 8)
 
+    def set_title(self, text: str) -> None:
+        self.title.setText(text)
+        if text and self.outer.indexOf(self.header) < 0:
+            self.outer.insertLayout(0, self.header)
+
     def add_header_widget(self, widget: QWidget) -> None:
         if self.outer.indexOf(self.header) < 0:
             self.outer.insertLayout(0, self.header)

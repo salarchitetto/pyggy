@@ -93,8 +93,9 @@ def test_real_mode_window_with_no_banks(qtbot, tmp_path):
     host = _select(win, "connections")
     assert host.currentWidget() is host.page
     page = host.page
-    assert page.body.isEnabled() and "No sandbox keys" in page.keys_state.text()
-    assert "0 of 10" in page.slots.text()
+    assert page.entry.isVisibleTo(page)  # no Plaid keys yet: the key form shows
+    assert "not set up" in page.service_list.item(0).text()
+    assert "0 of 10" in page.usage_title.text()
     win.background.wait()
 
 
@@ -106,3 +107,33 @@ def test_pdf_summary(window, tmp_path):
     out = tmp_path / "summary.pdf"
     write_pdf(window.snapshot, out)
     assert out.read_bytes()[:5] == b"%PDF-"
+
+
+def test_connections_save_and_remove_key(qtbot, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    from pyggy.context import REAL, AppContext
+    from pyggy.storage.keys import new_key
+    from pyggy.storage.secrets import TIINGO_KEY, MemorySecretStore
+
+    store = MemorySecretStore()
+    ctx = AppContext(REAL, tmp_path / "r.db", new_key(), store, "keychain")
+    prefs = QSettings(str(tmp_path / "p.ini"), QSettings.Format.IniFormat)
+    prefs.setValue("first_run_done", True)
+    win = MainWindow(ctx, settings=prefs)
+    qtbot.addWidget(win)
+    win.refresh(sync=False)
+    qtbot.waitUntil(lambda: win.snapshot is not None, timeout=20000)
+    page = win.page_for("connections")
+    page.show_snapshot(win.snapshot, win.ui_state)
+    page.service_list.setCurrentRow(3)  # fund and stock prices
+    assert page.entry.isVisibleTo(page) and not page.key_row.isVisibleTo(page)
+    page.fields[0][1].setText("abcd1234wxyz")
+    page._save()
+    assert store.get(TIINGO_KEY) == "abcd1234wxyz"
+    assert page.key_row.isVisibleTo(page) and "wxyz" in page.d_tail.text()
+    assert "abcd" not in page.d_tail.text()  # only the last four show
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.StandardButton.Yes)
+    page._remove()
+    assert not store.get(TIINGO_KEY)
+    assert page.entry.isVisibleTo(page)
