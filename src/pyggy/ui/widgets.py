@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from pathlib import Path
 
 from PySide6.QtCore import QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QKeyEvent, QMouseEvent, QPainter, QPaintEvent
@@ -293,3 +294,27 @@ def button(
     if on_click is not None:
         widget.clicked.connect(lambda _checked=False: on_click())
     return widget
+
+
+class Mascot(QWidget):
+    """Monty, Pyggy's mascot: a pig-headed python coiled like a stack of coins.
+
+    ``head=True`` draws just the head (the app icon); it reads better at small sizes.
+    Decorative only, so screen readers skip it.
+    """
+
+    def __init__(self, size: int, head: bool = False, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        from PySide6.QtSvg import QSvgRenderer
+
+        name = "monty-head.svg" if head else "monty.svg"
+        self._renderer = QSvgRenderer(str(Path(__file__).parent / "design" / "mascot" / name))
+        self.setFixedSize(size, size)
+        self.setAccessibleName("")
+        self.setToolTip("Monty")
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt API
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        self._renderer.render(painter, QRectF(self.rect()))
+        painter.end()

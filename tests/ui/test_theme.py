@@ -78,3 +78,28 @@ def test_small_window_switch(qtbot, tmp_path):
     qtbot.waitUntil(lambda: not theme.manager().small, timeout=3000)
     assert win.side_panel.width() == 184
     win.background.wait()
+
+
+def test_monty_renders_in_full_and_as_a_head(qtbot):
+    from PySide6.QtGui import QImage, QPainter
+    from PySide6.QtSvg import QSvgRenderer
+
+    from pyggy.ui.widgets import Mascot
+
+    for head in (False, True):
+        widget = Mascot(120, head=head)
+        qtbot.addWidget(widget)
+        assert widget._renderer.isValid()
+        img = QImage(120, 120, QImage.Format.Format_ARGB32)
+        img.fill(0)
+        painter = QPainter(img)
+        widget._renderer.render(painter)
+        painter.end()
+        painted = sum(
+            1
+            for x in range(0, 120, 4)
+            for y in range(0, 120, 4)
+            if img.pixelColor(x, y).alpha() > 0
+        )
+        assert painted > 100  # something real was drawn
+    del QSvgRenderer

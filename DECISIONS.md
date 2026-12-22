@@ -187,3 +187,8 @@ The user accepted recommendations 1–20 with the changes below, and added 21–
   Linux and macOS.
 - The repository goes **public** on GitHub with a SECURITY.md that points to private
   vulnerability reporting.
+- **Mascot: Monty** (user's pick from the canvas "Mascot ideas"; Pip was the first choice,
+  then switched). His head is the app icon and the sidebar logo, as the canvas suggests for
+  small sizes. The full coiled Monty appears on the First run welcome, the "Nothing here yet"
+  screens and Settings → About. The SVGs are copied from the canvas into
+  `src/pyggy/ui/design/mascot/`.

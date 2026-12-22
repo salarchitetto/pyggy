@@ -79,9 +79,17 @@ class MainWindow(QMainWindow):
         side = QVBoxLayout(self.side_panel)
         side.setContentsMargins(8, 14, 8, 14)
         side.setSpacing(0)
+        from pyggy.ui.widgets import Mascot
+
+        brand_row = QHBoxLayout()
+        brand_row.setContentsMargins(10, 0, 0, 10)
+        brand_row.setSpacing(6)
+        brand_row.addWidget(Mascot(30, head=True))
         brand = QLabel("Pyggy")
         brand.setObjectName("brand")
-        side.addWidget(brand)
+        brand_row.addWidget(brand)
+        brand_row.addStretch()
+        side.addLayout(brand_row)
         self.sidebar = QListWidget()
         self.sidebar.setObjectName("nav")
         self.sidebar.setAccessibleName("Tabs")

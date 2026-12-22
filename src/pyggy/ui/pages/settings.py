@@ -37,7 +37,7 @@ from pyggy.ui.design import tokens
 from pyggy.ui.dialogs import ask_text
 from pyggy.ui.pages.investments import scroll_body
 from pyggy.ui.tab_host import TabPage, UiState
-from pyggy.ui.widgets import Summary, button
+from pyggy.ui.widgets import Mascot, Summary, button
 from pyggy.viewmodels.snapshot import AppSnapshot
 
 ASSUMPTIONS = (
@@ -202,8 +202,11 @@ class SettingsPage(TabPage):
         layout.addWidget(ai)
 
         about = QGroupBox("About")
-        about_lay = QVBoxLayout(about)
-        about_lay.addWidget(theme.caption(QLabel(window.about_text())))
+        about_lay = QHBoxLayout(about)
+        about_lay.addWidget(Mascot(72))
+        about_text = theme.caption(QLabel(window.about_text() + "\n\nMascot: Monty."))
+        about_text.setWordWrap(True)
+        about_lay.addWidget(about_text, 1)
         layout.addWidget(about)
         layout.addStretch()
         self._syncing = False

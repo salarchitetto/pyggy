@@ -122,6 +122,9 @@ class TabHost(QStackedWidget):
             panel = QWidget()
             lay = QVBoxLayout(panel)
             lay.addStretch()
+            from pyggy.ui.widgets import Mascot
+
+            lay.addWidget(Mascot(140), 0, Qt.AlignmentFlag.AlignHCenter)
             title = QLabel("Nothing here yet")
             title.setObjectName("tabTitle")
             lay.addWidget(title, 0, Qt.AlignmentFlag.AlignHCenter)

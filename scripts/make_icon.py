@@ -1,4 +1,7 @@
-"""Render the placeholder app icon (packaging/linux and src/pyggy/resources)."""
+"""Render the app icon from Monty's head (src/pyggy/ui/design/mascot/monty-head.svg).
+
+Writes src/pyggy/resources/icon.png (window icon) and packaging/linux/pyggy.png (AppImage).
+"""
 
 from __future__ import annotations
 
@@ -6,9 +9,11 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QGuiApplication, QImage, QPainter
+from PySide6.QtGui import QGuiApplication, QImage, QPainter
+from PySide6.QtSvg import QSvgRenderer
 
 ROOT = Path(__file__).resolve().parents[1]
+HEAD = ROOT / "src/pyggy/ui/design/mascot/monty-head.svg"
 
 
 def render(size: int) -> QImage:
@@ -16,25 +21,16 @@ def render(size: int) -> QImage:
     img.fill(Qt.GlobalColor.transparent)
     p = QPainter(img)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    p.setBrush(QColor("#2E7D6B"))
-    p.setPen(Qt.PenStyle.NoPen)
-    m = size * 0.06
-    p.drawRoundedRect(QRectF(m, m, size - 2 * m, size - 2 * m), size * 0.22, size * 0.22)
-    p.setPen(QColor("#FFFFFF"))
-    font = QFont("DejaVu Sans", int(size * 0.5))
-    font.setBold(True)
-    p.setFont(font)
-    p.drawText(QRectF(0, -size * 0.04, size, size), Qt.AlignmentFlag.AlignCenter, "p")
+    QSvgRenderer(str(HEAD)).render(p, QRectF(0, 0, size, size))
     p.end()
     return img
 
 
-def main() -> int:
-    _app = QGuiApplication(sys.argv)
+def main() -> None:
+    QGuiApplication(sys.argv)
     render(256).save(str(ROOT / "src/pyggy/resources/icon.png"))
     render(256).save(str(ROOT / "packaging/linux/pyggy.png"))
-    return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

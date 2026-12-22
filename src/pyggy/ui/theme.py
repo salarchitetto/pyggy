@@ -199,7 +199,7 @@ QMainWindow, QWidget#page, QStackedWidget#pages, QScrollArea#pageScroll > QWidge
 QWidget#sidebar {{ background: {c["bg"]}; }}
 QLabel {{ color: {c["ink"]}; background: transparent; }}
 QLabel[muted="true"] {{ color: {c["muted"]}; }}
-QLabel#brand {{ {_px("tab_title", small)} padding: 0 12px 10px 12px; }}
+QLabel#brand {{ {_px("tab_title", small)} padding: 0; }}
 QLabel#tabTitle {{ {_px("tab_title", small)} }}
 QLabel#cardTitle {{ {_px("card_title", small)} }}
 QLabel[styleName="label"] {{ {_px("label", small)} color: {c["muted"]}; }}

@@ -18,6 +18,8 @@ answers:
 
 Try it with a made-up household (nothing is sent anywhere): `uv run pyggy --demo`
 
+Meet **Monty**, pyggy's mascot: a pig-headed python coiled up like a stack of coins.
+
 ## You bring your own keys
 
 pyggy has **no server and no accounts**. It never proxies your data through anything we run.

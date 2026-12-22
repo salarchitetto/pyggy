@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
     QListWidgetItem,
     QPushButton,
     QRadioButton,
+    QSizePolicy,
     QStackedWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -40,7 +41,7 @@ from pyggy.storage.repos import planning
 from pyggy.ui.design import tokens
 from pyggy.ui.pages.common import make_table
 from pyggy.ui.pages.investing import _fit, _item
-from pyggy.ui.widgets import Card, Summary, Tile, button, label
+from pyggy.ui.widgets import Card, Mascot, Summary, Tile, button, label
 from pyggy.viewmodels import format as fmt
 
 if TYPE_CHECKING:
@@ -289,9 +290,15 @@ class FirstRunDialog(QDialog):
         side.setObjectName("sidebar")
         side.setFixedWidth(260)
         sl = QVBoxLayout(side)
+        brand_row = QHBoxLayout()
+        brand_row.setContentsMargins(10, 0, 0, 10)
+        brand_row.setSpacing(6)
+        brand_row.addWidget(Mascot(30, head=True))
         brand = QLabel("Pyggy")
         brand.setObjectName("brand")
-        sl.addWidget(brand)
+        brand_row.addWidget(brand)
+        brand_row.addStretch()
+        sl.addLayout(brand_row)
         self.steps = StepList()
         sl.addWidget(self.steps, 1)
         self.side_note = label("", muted=True, wrap=True)
@@ -348,12 +355,18 @@ class FirstRunDialog(QDialog):
     def _welcome(self) -> QWidget:
         w = QWidget()
         lay = QVBoxLayout(w)
+        top = QHBoxLayout()
+        words = QVBoxLayout()
         self._heading(
-            lay,
+            words,
             "See where your money stands, in a few minutes a week",
             "Pyggy brings your accounts together on this computer and tells you what "
-            "changed, in plain words.",
+            "changed, in plain words. Monty here keeps count.",
         )
+        words.setAlignment(Qt.AlignmentFlag.AlignTop)
+        top.addLayout(words, 1)
+        top.addWidget(Mascot(130), 0, Qt.AlignmentFlag.AlignTop)
+        lay.addLayout(top)
         row = QHBoxLayout()
         for title, text in (
             (
@@ -365,7 +378,8 @@ class FirstRunDialog(QDialog):
         ):
             c = Card(title)
             c.body.addWidget(label(text, wrap=True))
-            row.addWidget(c)
+            c.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+            row.addWidget(c, 0, Qt.AlignmentFlag.AlignTop)
         lay.addLayout(row)
         look = Card("Pick a look")
         lrow = QHBoxLayout()
@@ -388,6 +402,7 @@ class FirstRunDialog(QDialog):
         lrow.addStretch()
         look.body.addLayout(lrow)
         look.body.addWidget(label("You can change this later in Settings.", muted=True))
+        look.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         lay.addWidget(look)
         lay.addStretch()
         return w
