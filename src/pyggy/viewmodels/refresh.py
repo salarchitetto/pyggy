@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 import httpx
 
 from pyggy.context import AppContext
-from pyggy.services import market_data, plaid
+from pyggy.services import history, market_data, plaid
 from pyggy.storage.db import utcnow
 from pyggy.storage.repos import accounts as account_repo
 from pyggy.viewmodels.snapshot import AppSnapshot, build_app_snapshot
@@ -73,5 +73,7 @@ def run_refresh(
                     notes += update(db, ctx.secrets, market_transport).warnings
                 except Exception as exc:  # market data must never break a refresh
                     notes.append(f"Market data update failed: {exc}")
+        if sync and not ctx.is_demo:
+            history.record_daily(db)  # once a day; a day without a sync stays a gap
         snapshot = build_app_snapshot(db, utcnow(), ctx.mode)
     return RefreshResult(snapshot, tuple(outcomes), do_sync, tuple(notes))

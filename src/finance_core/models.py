@@ -185,6 +185,9 @@ class InvestmentTransaction:
     quantity: Decimal = Decimal(0)
     price: Decimal | None = None
     description: str = ""
+    # Plaid subtype: contribution, match, dividend, dividend reinvestment, fee, buy... Tells
+    # new money, the employer match and reinvested dividends apart.
+    subtype: str = ""
 
 
 @dataclass(frozen=True, slots=True)

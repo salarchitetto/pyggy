@@ -306,7 +306,79 @@ CREATE TABLE dividends (
     ),
 )
 
+MIGRATIONS += (
+    Migration(
+        4,
+        "history: dated records, investment detail, owed, removable imports",
+        """
+-- Plaid investment subtype: contribution, match, dividend, reinvestment, fee... Kept so new
+-- money, the employer match and reinvested dividends can be told apart.
+ALTER TABLE investment_transactions ADD COLUMN subtype TEXT NOT NULL DEFAULT '';
+
+-- Daily records that aren't balances or holdings: property values and loan balances.
+-- Added once a day when the app syncs; never updated or deleted (gaps stay gaps).
+CREATE TABLE daily_records (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL,                 -- property_value, loan_balance
+    ref_id TEXT NOT NULL,               -- the property's id
+    date TEXT NOT NULL,                 -- YYYY-MM-DD
+    value TEXT NOT NULL,
+    source TEXT NOT NULL DEFAULT '',    -- you, rentcast, carried over
+    recorded_at TEXT NOT NULL,
+    UNIQUE (kind, ref_id, date, source)
+);
+
+-- Budgets, goals, profile and questionnaire answers as they were: one row per change.
+CREATE TABLE setting_history (
+    id INTEGER PRIMARY KEY,
+    key TEXT NOT NULL,
+    value TEXT NOT NULL,                -- JSON, as saved
+    changed_at TEXT NOT NULL
+);
+CREATE INDEX setting_history_key ON setting_history (key, changed_at);
+
+-- Each questionnaire answer with the date it changed. Children: ages only, never names.
+CREATE TABLE answer_history (
+    id INTEGER PRIMARY KEY,
+    question TEXT NOT NULL,
+    value TEXT NOT NULL,                -- JSON
+    changed_at TEXT NOT NULL
+);
+
+-- Who owes you. Never part of net worth.
+CREATE TABLE owed (
+    id TEXT PRIMARY KEY,
+    who TEXT NOT NULL,
+    amount TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    from_transaction_id TEXT,           -- "split this" purchase
+    paid_transaction_id TEXT,           -- the money that came back
+    created_at TEXT NOT NULL,
+    paid_at TEXT
+);
+
+-- Imported net worth can be removed later, and can carry the four bands.
+DROP TRIGGER IF EXISTS networth_history_no_delete;
+ALTER TABLE networth_history ADD COLUMN cash TEXT;
+ALTER TABLE networth_history ADD COLUMN investments TEXT;
+ALTER TABLE networth_history ADD COLUMN property TEXT;
+ALTER TABLE networth_history ADD COLUMN debts TEXT;
+ALTER TABLE networth_imports ADD COLUMN skipped INTEGER NOT NULL DEFAULT 0;
+""",
+    ),
+)
+
 LATEST_VERSION = MIGRATIONS[-1].version
+
+
+def table_counts(conn: Any) -> dict[str, int]:
+    names = [
+        r[0]
+        for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
+        ).fetchall()
+    ]
+    return {n: int(conn.execute(f'SELECT count(*) FROM "{n}"').fetchone()[0]) for n in names}
 
 
 def current_version(conn: Any) -> int:
@@ -326,6 +398,7 @@ def apply_migrations(conn: Any, now_iso: str) -> list[int]:
             f"database schema v{have} is newer than this app (v{LATEST_VERSION}); update pyggy"
         )
     applied = []
+    before = table_counts(conn)
     for mig in MIGRATIONS:
         if mig.version <= have:
             continue
@@ -342,4 +415,9 @@ def apply_migrations(conn: Any, now_iso: str) -> list[int]:
                 conn.execute("ROLLBACK")
             raise
         applied.append(mig.version)
+    if applied:
+        after = table_counts(conn)
+        lost = [t for t, n in before.items() if t != "schema_version" and after.get(t, 0) < n]
+        if lost:
+            raise RuntimeError(f"migration lost rows in {', '.join(lost)}; restoring the copy")
     return applied

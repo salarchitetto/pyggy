@@ -104,10 +104,10 @@ def upsert_investment_transactions(
 ) -> None:
     db.executemany(
         "INSERT INTO investment_transactions (id, account_id, date, type, amount, security_id, "
-        "quantity, price, description, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+        "quantity, price, description, source, subtype) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
         "ON CONFLICT(id) DO UPDATE SET date=excluded.date, type=excluded.type, "
         "amount=excluded.amount, security_id=excluded.security_id, quantity=excluded.quantity, "
-        "price=excluded.price, description=excluded.description",
+        "price=excluded.price, description=excluded.description, subtype=excluded.subtype",
         [
             (
                 t.id,
@@ -120,6 +120,7 @@ def upsert_investment_transactions(
                 dec(t.price),
                 t.description,
                 source,
+                t.subtype,
             )
             for t in items
         ],
@@ -128,8 +129,8 @@ def upsert_investment_transactions(
 
 def list_investment_transactions(db: Database) -> list[InvestmentTransaction]:
     rows = db.execute(
-        "SELECT id, account_id, date, type, amount, security_id, quantity, price, description "
-        "FROM investment_transactions ORDER BY date, id"
+        "SELECT id, account_id, date, type, amount, security_id, quantity, price, description, "
+        "subtype FROM investment_transactions ORDER BY date, id"
     ).fetchall()
     return [
         InvestmentTransaction(
@@ -142,6 +143,7 @@ def list_investment_transactions(db: Database) -> list[InvestmentTransaction]:
             to_dec0(r[6]),
             to_dec(r[7]),
             r[8],
+            r[9] or "",
         )
         for r in rows
     ]

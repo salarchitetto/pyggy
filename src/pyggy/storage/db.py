@@ -10,7 +10,7 @@ from typing import Any
 
 import sqlcipher3
 
-from pyggy.storage.migrations import apply_migrations
+from pyggy.storage.migrations import LATEST_VERSION, apply_migrations, current_version
 
 
 class WrongKeyError(RuntimeError):
@@ -82,5 +82,36 @@ def connect(path: Path | str, key_hex: str, *, migrate: bool = True) -> Database
         make_private(Path(f"{path}{suffix}"))
     db = Database(conn, Path(path) if str(path) != ":memory:" else None)
     if migrate:
-        apply_migrations(conn, utcnow().isoformat())
+        _migrate_safely(db, conn)
     return db
+
+
+def _migrate_safely(db: Database, conn: Any) -> None:
+    """Copy the (still encrypted) file before changing an existing database, restore the copy
+    if anything goes wrong, and remove old copies once a launch needs no migration."""
+    import shutil
+
+    path = db.path
+    have = current_version(conn)
+    pending = have < LATEST_VERSION
+    if path is None or have == 0 or not pending:
+        if path is not None and not pending:
+            for old in path.parent.glob(f"{path.name}.before-v*"):
+                old.unlink(missing_ok=True)
+        if pending:
+            apply_migrations(conn, utcnow().isoformat())
+        return
+    conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    copy = path.with_name(f"{path.name}.before-v{LATEST_VERSION}")
+    shutil.copy2(path, copy)
+    from pyggy.paths import make_private
+
+    make_private(copy)
+    try:
+        apply_migrations(conn, utcnow().isoformat())
+    except Exception:
+        conn.close()
+        for suffix in ("-wal", "-shm"):
+            Path(f"{path}{suffix}").unlink(missing_ok=True)
+        shutil.copy2(copy, path)
+        raise

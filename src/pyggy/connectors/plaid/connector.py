@@ -44,11 +44,15 @@ class PlaidConnector:
         client_factory: Callable[[str | None], PlaidClient],
         secrets: SecretStore,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
+        full_investment_history: bool = False,
     ) -> None:
-        """``client_factory(environment)`` returns a client with the right keys."""
+        """``client_factory(environment)`` returns a client with the right keys.
+        ``full_investment_history`` re-pulls 24 months of investment activity once, e.g. to
+        fill in the detail (contribution, match, reinvested dividend) older versions dropped."""
         self.client_factory = client_factory
         self.secrets = secrets
         self.now = now
+        self.full_investment_history = full_investment_history
 
     def fetch(self, connection: Connection) -> ConnectorResult:
         token = self.secrets.get(token_name(connection.id))
@@ -147,7 +151,11 @@ class PlaidConnector:
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         today = self.now().date()
         created = connection.created_at
-        backfill = created is None or self.now() - created < BACKFILL_WINDOW
+        backfill = (
+            created is None
+            or self.now() - created < BACKFILL_WINDOW
+            or self.full_investment_history
+        )
         days = FULL_HISTORY_DAYS if backfill or connection.last_synced_at is None else RECENT_DAYS
         start = (today - timedelta(days=days)).isoformat()
         items: list[dict[str, Any]] = []

@@ -23,12 +23,57 @@ def get_setting(db: Database, key: str, default: Any = None) -> Any:
     return json.loads(row[0]) if row else default
 
 
+# Saved "as they were": one dated row per change, so past months can use past budgets and
+# goals, and each questionnaire answer keeps the date it changed.
+HISTORY_KEYS = frozenset({"budgets", "goals", "profile", "properties", "home", "rsu"})
+
+
 def set_setting(db: Database, key: str, value: Any) -> None:
+    if key in HISTORY_KEYS:
+        _record_history(db, key, value)
     db.execute(
         "INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?) "
         "ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
         (key, json.dumps(value), ts(utcnow())),
     )
+
+
+def _record_history(db: Database, key: str, value: Any) -> None:
+    old = get_setting(db, key, None)
+    if old == value:
+        return
+    when = ts(utcnow())
+    db.execute(
+        "INSERT INTO setting_history (key, value, changed_at) VALUES (?, ?, ?)",
+        (key, json.dumps(value), when),
+    )
+    if key == "profile":
+        before = (old or {}).get("answers") or {} if isinstance(old, dict) else {}
+        after = value.get("answers") or {} if isinstance(value, dict) else {}
+        for question, answer in after.items():
+            if before.get(question) != answer:
+                db.execute(
+                    "INSERT INTO answer_history (question, value, changed_at) VALUES (?, ?, ?)",
+                    (question, json.dumps(answer), when),
+                )
+
+
+def setting_as_of(db: Database, key: str, at: str, default: Any = None) -> Any:
+    """The value a setting had at ``at`` (ISO time), or the current value when there's no
+    history from before then (history starts when this version was installed)."""
+    row = db.execute(
+        "SELECT value FROM setting_history WHERE key = ? AND changed_at <= ? "
+        "ORDER BY changed_at DESC, id DESC LIMIT 1",
+        (key, at),
+    ).fetchone()
+    return json.loads(row[0]) if row else get_setting(db, key, default)
+
+
+def answer_history(db: Database) -> list[tuple[str, Any, str]]:
+    rows = db.execute(
+        "SELECT question, value, changed_at FROM answer_history ORDER BY changed_at, id"
+    ).fetchall()
+    return [(q, json.loads(v), c) for q, v, c in rows]
 
 
 # --- payroll ----------------------------------------------------------------

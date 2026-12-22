@@ -258,6 +258,7 @@ def map_investment_transactions(items: list[dict[str, Any]]) -> list[InvestmentT
             quantity=_dec(t.get("quantity")) or Decimal(0),
             price=_dec(t.get("price")),
             description=t.get("name") or "",
+            subtype=str(t.get("subtype") or "other"),
         )
         for t in items
     ]

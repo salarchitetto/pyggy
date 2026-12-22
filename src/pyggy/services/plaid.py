@@ -299,7 +299,17 @@ def sync_connection(
     run = planning.start_sync_run(db, "plaid", connection.id)
     try:
         creds = credentials(secrets, env)
-        connector = PlaidConnector(lambda _env: make_client(creds), secrets, now)
+        missing_detail = db.execute(
+            "SELECT 1 FROM investment_transactions t JOIN accounts a ON a.id = t.account_id "
+            "WHERE a.connection_id = ? AND t.subtype = '' LIMIT 1",
+            (connection.id,),
+        ).fetchone()
+        connector = PlaidConnector(
+            lambda _env: make_client(creds),
+            secrets,
+            now,
+            full_investment_history=missing_detail is not None,
+        )
         result = connector.fetch(connection)
         summary = store_result(db, result, "plaid")
     except PlaidError as exc:
