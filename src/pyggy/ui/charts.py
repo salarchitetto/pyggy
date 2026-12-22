@@ -765,20 +765,43 @@ class BarStrip(QWidget):
     def __init__(self, height: int = 70) -> None:
         super().__init__()
         self.values: list[tuple[float, bool]] = []
+        self.labels: list[str] = []
         self.hidden = False
         self.margins = (64, 4, 18, 4)
         self.setFixedHeight(height)
+        self.setMouseTracking(True)
         theme.manager().changed.connect(self.update)
 
-    def set_values(self, values: Sequence[tuple[float, bool]], hidden: bool) -> None:
-        self.values, self.hidden = list(values), hidden
+    def set_values(
+        self, values: Sequence[tuple[float, bool]], hidden: bool, labels: Sequence[str] = ()
+    ) -> None:
+        """labels, when given, go under each bar (e.g. month initials) and in the hover."""
+        self.values, self.hidden, self.labels = list(values), hidden, list(labels)
         self.update()
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802 - Qt API
+        if self.hidden or not self.values or not self.labels:
+            return
+        left, _t, right, _b = self.margins
+        col = (self.width() - left - right) / len(self.values)
+        i = int((event.position().x() - left) // col)
+        if 0 <= i < len(self.values) and i < len(self.labels):
+            QToolTip.showText(
+                event.globalPosition().toPoint(),
+                tooltip_html(self.labels[i], [("Spent", Decimal(str(round(self.values[i][0]))))]),
+                self,
+            )
+
+    def leaveEvent(self, event: object) -> None:  # noqa: N802 - Qt API
+        QToolTip.hideText()
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt API
         if not self.values or self.hidden:
             return
         c = theme.manager().colors
         left, top, right, bottom = self.margins
+        if self.labels:
+            bottom += 18
         width = self.width() - left - right
         height = self.height() - top - bottom
         peak = max((v for v, _f in self.values), default=1.0) or 1.0
@@ -795,6 +818,13 @@ class BarStrip(QWidget):
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(QColor(c["inv"]))
             painter.drawPath(rounded_top_bar(rect, tokens.radius("bar")))
+            if i < len(self.labels):
+                painter.setPen(QColor(c["muted"]))
+                painter.drawText(
+                    QRectF(left + i * col, self.height() - 18, col, 16),
+                    Qt.AlignmentFlag.AlignCenter,
+                    self.labels[i][:3],
+                )
         painter.end()
 
 

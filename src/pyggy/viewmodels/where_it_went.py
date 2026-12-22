@@ -87,7 +87,15 @@ class WhereView:
 
     @property
     def top_after_rent(self) -> CategoryLine | None:
-        return next((c for c in self.categories if c.name != "Rent"), None)
+        """Largest real category: not rent, and not money still waiting to be sorted."""
+        return next(
+            (c for c in self.categories if c.name not in ("Rent", "Uncategorized") and c.spent > 0),
+            None,
+        )
+
+    @property
+    def rent_paid(self) -> bool:
+        return any(c.name == "Rent" and c.spent > 0 for c in self.categories)
 
 
 def build_where(
@@ -230,7 +238,8 @@ def where_summary(v: WhereView, hidden: bool) -> str:
     )
     top = v.top_after_rent
     second = (
-        f" After rent, {top.name.lower()} is the largest category, at "
+        f" {'After rent, ' + top.name.lower() if v.rent_paid else top.name} is the largest "
+        "category, at "
         f"{fmt.money(top.spent, hidden=hidden)}."
         if top
         else ""

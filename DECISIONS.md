@@ -323,3 +323,14 @@ The user accepted recommendations 1–20 with the changes below, and added 21–
   - "Your numbers" (yearly spending, investing a month, extra a year) share spending and
     investing with Retirement's sliders.
   - The countries list follows the "another country" answer.
+- **Polish pass:**
+  - Money waiting to be sorted is never called a category's spending. "Uncategorized" is left
+    out of "largest category", and This month shows it as "to sort" rather than over budget.
+  - "After rent" is only said when rent has been paid this month.
+  - Where it went's 12-month bars have month labels and a hover.
+  - The "Sort transactions" suggestion is tagged "Tidy up", not "Trade-off".
+  - Layout fixes: the Goals axis no longer clips, spin-box arrows are hidden, dates read like
+    "Jan 15, 2025", and Settings buttons and Household fields are no longer stretched.
+  - The Investments cushion column uses the table font.
+  - The stale "restart Pyggy" note on Connections is gone, and singular/plural wording is
+    fixed.

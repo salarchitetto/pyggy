@@ -50,7 +50,7 @@ class Timeline(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         p.setFont(theme.make_font("label", mgr.small, mgr.family))
-        left, right = 160, self.width() - 12
+        left, right = 160, self.width() - 30  # room for the last year label
         width = right - left
         for year in range(0, SPAN_MONTHS + 1, 12):
             x = left + year / SPAN_MONTHS * width

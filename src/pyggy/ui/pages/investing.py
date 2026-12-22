@@ -56,6 +56,7 @@ class CushionDelegate(QStyledItemDelegate):
         c = theme.manager().colors
         rect = option.rect.adjusted(4, 0, -6, 0)
         painter.save()
+        painter.setFont(option.font)  # same font and baseline as the other cells
         text = f"▼ {below:.1%} below cost" if below is not None else f"{value:.1%}"
         painter.setPen(QColor(c["warn"] if below is not None else c["ink"]))
         text_w = option.fontMetrics.horizontalAdvance(text)
@@ -281,7 +282,7 @@ class HoldingsView(QWidget):
             font.setBold(True)
             item.setFont(font)
             self.hold.setItem(len(positions), c, item)
-        _fit(self.hold, len(positions) + 1)
+        _fit(self.hold, len(positions) + 1, fixed={8: 120})
         self._loading = False
 
     def _prices(self, positions: list[Position], hide: bool) -> None:

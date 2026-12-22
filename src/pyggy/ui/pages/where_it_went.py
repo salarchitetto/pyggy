@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from finance_core.dates import Month
 from pyggy.services.review import apply_answer
 from pyggy.ui.charts import BarStrip
 from pyggy.ui.dialogs import AnswerDialog
@@ -91,7 +92,7 @@ class WhereItWentPage(TabPage):
         self.cat_card.body.addWidget(self.cats)
         self.trend_title = label("", name="cardTitle")
         self.cat_card.body.addWidget(self.trend_title)
-        self.trend = BarStrip(80)
+        self.trend = BarStrip(110)
         self.trend.margins = (8, 4, 8, 4)
         self.cat_card.body.addWidget(self.trend)
         self.tx_card = Card("Transactions")
@@ -249,7 +250,12 @@ class WhereItWentPage(TabPage):
         self.trend_title.setText(
             f"{chosen.name if chosen else 'All spending'}, last 12 months (this month outlined)"
         )
-        self.trend.set_values([(float(x), i == 11) for i, x in enumerate(series)], hide)
+        months = [Month.of(v.today).shift(i - 11) for i in range(12)]
+        self.trend.set_values(
+            [(float(x), i == 11) for i, x in enumerate(series)],
+            hide,
+            [f"{calendar.month_abbr[m.month]} {m.year}" for m in months],
+        )
         self._transactions(hide)
 
     def _pick_category(self, row: int, _col: int) -> None:

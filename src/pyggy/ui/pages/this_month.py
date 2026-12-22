@@ -171,7 +171,10 @@ class ThisMonthPage(TabPage):
             self.cats.setItem(r, 1, used)
             self.cats.setItem(r, 2, _item(fmt.thousands(c.spent, hidden=hide)))
             self.cats.setItem(r, 3, _item(fmt.thousands(c.budget, hidden=hide)))
-            if c.over:
+            if c.category == "Uncategorized" and not c.budget:
+                cell = _item("to sort")
+                cell.setToolTip("Sort these in Where it went to put them in a category.")
+            elif c.over:
                 cell = _item(f"over by {fmt.thousands(c.spent - c.budget, hidden=hide)}")
                 cell.setData(PILL_ROLE, "warn")
             else:

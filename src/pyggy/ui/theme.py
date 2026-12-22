@@ -350,6 +350,11 @@ QCheckBox::indicator:checked {{ background: {c["inv"]}; border-color: {c["inv"]}
     image: url("{_asset("check.svg")}"); }}
 QCheckBox::indicator:focus {{ border: 2px solid {c["inv"]}; }}
 QComboBox::drop-down {{ border: none; width: 22px; }}
+QSpinBox::up-button, QSpinBox::down-button, QDoubleSpinBox::up-button,
+QDoubleSpinBox::down-button {{ width: 0; border: none; }}
+QDateEdit::drop-down {{ border: none; width: 22px; }}
+QDateEdit::down-arrow {{ image: url("{_chevron(c["muted"])}"); width: 10px; height: 10px;
+    margin-right: 8px; }}
 QComboBox::down-arrow {{ image: url("{_chevron(c["muted"])}"); width: 10px; height: 10px;
     margin-right: 8px; }}
 QToolTip {{ background: {c["tipbg"]}; color: {c["tipink"]}; border: none;

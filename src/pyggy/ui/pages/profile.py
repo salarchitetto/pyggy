@@ -7,7 +7,9 @@ from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QDate
+from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import (
+    QAbstractSpinBox,
     QCheckBox,
     QComboBox,
     QDateEdit,
@@ -72,6 +74,8 @@ class PaycheckBox(QGroupBox):
         ]:
             self.frequency.addItem(label, value)
         self.anchor = QDateEdit(QDate.currentDate())
+        self.anchor.setDisplayFormat("MMM d, yyyy")
+        self.anchor.setCalendarPopup(True)
         self.anchor.setCalendarPopup(True)
         self.gross = _money_edit("before taxes")
         self.pretax = _money_edit("pre-tax 401(k)")
@@ -181,6 +185,8 @@ class ProfilePage(TabPage):
         self.rent_share.setPlaceholderText("partner's share of rent/housing, % (e.g. 40)")
         self.married = QCheckBox("Married (or planning to be)")
         self.marriage_date = QDateEdit(QDate.currentDate())
+        self.marriage_date.setDisplayFormat("MMM d, yyyy")
+        self.marriage_date.setCalendarPopup(True)
         self.marriage_date.setCalendarPopup(True)
         self.marriage_date.setEnabled(False)
         self.married.toggled.connect(self.marriage_date.setEnabled)
@@ -213,6 +219,13 @@ class ProfilePage(TabPage):
         layout.addStretch()
         self._loaded = False
         self._payroll_ids: dict[Owner, str] = dict(PAYROLL_IDS)
+
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 - Qt API
+        """Inputs at a readable width rather than stretched across the page."""
+        super().showEvent(event)
+        for w in self.findChildren(QWidget):
+            if isinstance(w, QLineEdit | QAbstractSpinBox | QComboBox):
+                w.setMaximumWidth(360)
 
     def show_snapshot(self, snapshot: AppSnapshot, ui: UiState) -> None:
         if self._loaded:

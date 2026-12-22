@@ -260,8 +260,8 @@ class ConnectionsPage(TabPage):
         self._syncing = False
         lay = scroll_body(self)
         self.demo_note = label(
-            "Sample data: nothing is sent anywhere. Restart Pyggy and choose “Use my own data” "
-            "to connect real services.",
+            "Sample data: nothing is sent anywhere. Choose “Set up my own” at the top to connect "
+            "real services.",
             muted=True,
             wrap=True,
         )
@@ -628,7 +628,7 @@ class ConnectionsPage(TabPage):
                 "Nothing connected yet. Every service is optional: files and "
                 "typed-in balances work too."
             )
-        self.t_work.set(str(len(working)), "services", when)
+        self.t_work.set(str(len(working)), "service" if len(working) == 1 else "services", when)
         self.t_need.set(
             str(len(broken)), "need you to sign in" if broken else "nothing needed", when
         )

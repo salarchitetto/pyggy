@@ -71,7 +71,9 @@ class SuggestionsPage(TabPage):
         small_n = sum(1 for s in open_items if is_small(s, take))
         self.t_worth.set(
             fmt.money(total, hidden=hide),
-            f"{small_n} small ones left out" if small_n else "a year, est.",
+            f"{small_n} small one{'s' if small_n != 1 else ''} left out"
+            if small_n
+            else "a year, est.",
             when,
             estimate=True,
             hidden=hide,

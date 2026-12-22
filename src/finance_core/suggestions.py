@@ -171,7 +171,7 @@ def build(i: Inputs) -> list[Suggestion]:
         out.append(
             Suggestion(
                 "review",
-                "Trade-off",
+                "Tidy up",
                 f"Sort {i.to_review} transaction{'s' if i.to_review != 1 else ''}",
                 "Answers make real spending and budgets accurate. See Where it went.",
                 "Unsorted money in or checks.",

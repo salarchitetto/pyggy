@@ -6,6 +6,8 @@ from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -241,6 +243,20 @@ class SettingsPage(TabPage):
         layout.addWidget(about)
         layout.addStretch()
         self._syncing = False
+
+    def showEvent(self, event: QShowEvent) -> None:  # noqa: N802 - Qt API
+        """Buttons and drop-downs at their natural width, left-aligned, not stretched."""
+        super().showEvent(event)
+        if getattr(self, "_sized", False):
+            return
+        self._sized = True
+        for w in self.findChildren(QPushButton) + self.findChildren(QComboBox):
+            parent = w.parentWidget()
+            lay = parent.layout() if parent is not None else None
+            if isinstance(lay, QVBoxLayout) and lay.indexOf(w) >= 0:
+                lay.setAlignment(w, Qt.AlignmentFlag.AlignLeft)
+            if isinstance(w, QComboBox):
+                w.setMaximumWidth(320)
 
     def show_snapshot(self, snapshot: AppSnapshot, ui: UiState) -> None:
         ctx = self.window_ref.ctx
