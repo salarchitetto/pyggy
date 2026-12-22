@@ -1,0 +1,247 @@
+{
+  "dataset": "irs_tax_year",
+  "schema": 1,
+  "tax_year": 2025,
+  "version": "2025.1",
+  "retrieved": "2026-12-21",
+  "sources": [
+    {
+      "name": "Rev. Proc. 2024-40 (2025 inflation adjustments)",
+      "url": "https://www.irs.gov/pub/irs-drop/rp-24-40.pdf"
+    },
+    {
+      "name": "Rev. Proc. 2025-32 \u00a7.15 note on OBBBA-amended 2025 standard deduction",
+      "url": "https://www.irs.gov/pub/irs-drop/rp-25-32.pdf"
+    },
+    {
+      "name": "Notice 2024-80 (2025 retirement plan limits)",
+      "url": "https://www.irs.gov/pub/irs-drop/n-24-80.pdf"
+    },
+    {
+      "name": "Rev. Proc. 2024-25 (2025 HSA limits)",
+      "url": "https://www.irs.gov/pub/irs-drop/rp-24-25.pdf"
+    }
+  ],
+  "statutory": {
+    "hsa_catch_up_55": "IRC \u00a7223(b)(3)(B): $1,000, not indexed",
+    "niit": "IRC \u00a71411: 3.8% over MAGI of $200,000 single/HoH, $250,000 MFJ, $125,000 MFS (not indexed)"
+  },
+  "filing_statuses": {
+    "single": "Single",
+    "mfj": "Married filing jointly / surviving spouse",
+    "hoh": "Head of household",
+    "mfs": "Married filing separately"
+  },
+  "standard_deduction": {
+    "single": "15750",
+    "mfj": "31500",
+    "hoh": "23625",
+    "mfs": "15750"
+  },
+  "ordinary_brackets": {
+    "format": "[rate, taxable income over]",
+    "mfj": [
+      [
+        "0.10",
+        "0"
+      ],
+      [
+        "0.12",
+        "23850"
+      ],
+      [
+        "0.22",
+        "96950"
+      ],
+      [
+        "0.24",
+        "206700"
+      ],
+      [
+        "0.32",
+        "394600"
+      ],
+      [
+        "0.35",
+        "501050"
+      ],
+      [
+        "0.37",
+        "751600"
+      ]
+    ],
+    "hoh": [
+      [
+        "0.10",
+        "0"
+      ],
+      [
+        "0.12",
+        "17000"
+      ],
+      [
+        "0.22",
+        "64850"
+      ],
+      [
+        "0.24",
+        "103350"
+      ],
+      [
+        "0.32",
+        "197300"
+      ],
+      [
+        "0.35",
+        "250500"
+      ],
+      [
+        "0.37",
+        "626350"
+      ]
+    ],
+    "single": [
+      [
+        "0.10",
+        "0"
+      ],
+      [
+        "0.12",
+        "11925"
+      ],
+      [
+        "0.22",
+        "48475"
+      ],
+      [
+        "0.24",
+        "103350"
+      ],
+      [
+        "0.32",
+        "197300"
+      ],
+      [
+        "0.35",
+        "250525"
+      ],
+      [
+        "0.37",
+        "626350"
+      ]
+    ],
+    "mfs": [
+      [
+        "0.10",
+        "0"
+      ],
+      [
+        "0.12",
+        "11925"
+      ],
+      [
+        "0.22",
+        "48475"
+      ],
+      [
+        "0.24",
+        "103350"
+      ],
+      [
+        "0.32",
+        "197300"
+      ],
+      [
+        "0.35",
+        "250525"
+      ],
+      [
+        "0.37",
+        "375800"
+      ]
+    ]
+  },
+  "ltcg_breakpoints": {
+    "format": "[max 0% rate amount, max 15% rate amount]",
+    "mfj": [
+      "96700",
+      "600050"
+    ],
+    "mfs": [
+      "48350",
+      "300000"
+    ],
+    "hoh": [
+      "64750",
+      "566700"
+    ],
+    "single": [
+      "48350",
+      "533400"
+    ]
+  },
+  "niit_thresholds": {
+    "single": "200000",
+    "hoh": "200000",
+    "mfj": "250000",
+    "mfs": "125000"
+  },
+  "retirement_401k": {
+    "elective_deferral": "23500",
+    "catch_up_50": "7500",
+    "catch_up_60_63": "11250",
+    "annual_additions_415c": "70000"
+  },
+  "ira": {
+    "limit": "7000",
+    "catch_up_50": "1000",
+    "roth_phaseout": {
+      "single": [
+        "150000",
+        "165000"
+      ],
+      "hoh": [
+        "150000",
+        "165000"
+      ],
+      "mfj": [
+        "236000",
+        "246000"
+      ],
+      "mfs": [
+        "0",
+        "10000"
+      ]
+    },
+    "deduction_phaseout_covered": {
+      "single": [
+        "79000",
+        "89000"
+      ],
+      "hoh": [
+        "79000",
+        "89000"
+      ],
+      "mfj": [
+        "126000",
+        "146000"
+      ],
+      "mfj_spouse_covered": [
+        "236000",
+        "246000"
+      ],
+      "mfs": [
+        "0",
+        "10000"
+      ]
+    }
+  },
+  "hsa": {
+    "self_only": "4300",
+    "family": "8550",
+    "catch_up_55": "1000"
+  },
+  "notes": [
+    "As amended by the One, Big, Beautiful Bill Act (Rev. Proc. 2024-40 originally printed 15,000 / 30,000 / 22,500)."
+  ]
+}

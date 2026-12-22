@@ -1,0 +1,4531 @@
+{
+  "dataset": "nj_effective_tax_rates",
+  "schema": 1,
+  "tax_year": 2025,
+  "version": "2025.1",
+  "retrieved": "2026-12-22",
+  "sources": [
+    {
+      "name": "NJ Division of Taxation, 2025 General Tax Rates by County and Municipality",
+      "url": "https://www.nj.gov/treasury/taxation/pdf/lpt/gtr/2025taxrates.pdf"
+    }
+  ],
+  "notes": [
+    "effective_rate_pct is tax per $100 of market value: use it to estimate a home's yearly tax (price x rate / 100). general_rate_pct applies to assessed value and must not be used with a purchase price.",
+    "Winfield Township (Union) is a cooperatively owned mutual-housing community; its very high rate is genuine, not a parsing error."
+  ],
+  "towns": [
+    {
+      "county": "Atlantic",
+      "district": "ABSECON CITY",
+      "name": "Absecon",
+      "kind": "City",
+      "general_rate_pct": "3.517",
+      "effective_rate_pct": "2.410"
+    },
+    {
+      "county": "Atlantic",
+      "district": "ATLANTIC CITY CITY",
+      "name": "Atlantic City",
+      "kind": "City",
+      "general_rate_pct": "3.380",
+      "effective_rate_pct": "2.155"
+    },
+    {
+      "county": "Atlantic",
+      "district": "BRIGANTINE CITY",
+      "name": "Brigantine",
+      "kind": "City",
+      "general_rate_pct": "1.953",
+      "effective_rate_pct": "1.084"
+    },
+    {
+      "county": "Atlantic",
+      "district": "BUENA BORO",
+      "name": "Buena",
+      "kind": "Borough",
+      "general_rate_pct": "3.408",
+      "effective_rate_pct": "2.708"
+    },
+    {
+      "county": "Atlantic",
+      "district": "BUENA VISTA TWP",
+      "name": "Buena Vista",
+      "kind": "Township",
+      "general_rate_pct": "3.018",
+      "effective_rate_pct": "2.187"
+    },
+    {
+      "county": "Atlantic",
+      "district": "CORBIN CITY CITY",
+      "name": "Corbin City",
+      "kind": "City",
+      "general_rate_pct": "2.247",
+      "effective_rate_pct": "1.355"
+    },
+    {
+      "county": "Atlantic",
+      "district": "EGG HARBOR CITY",
+      "name": "Egg Harbor",
+      "kind": "City",
+      "general_rate_pct": "5.568",
+      "effective_rate_pct": "3.124"
+    },
+    {
+      "county": "Atlantic",
+      "district": "EGG HARBOR TWP",
+      "name": "Egg Harbor",
+      "kind": "Township",
+      "general_rate_pct": "3.401",
+      "effective_rate_pct": "2.284"
+    },
+    {
+      "county": "Atlantic",
+      "district": "ESTELL MANOR CITY",
+      "name": "Estell Manor",
+      "kind": "City",
+      "general_rate_pct": "2.949",
+      "effective_rate_pct": "1.890"
+    },
+    {
+      "county": "Atlantic",
+      "district": "FOLSOM BORO",
+      "name": "Folsom",
+      "kind": "Borough",
+      "general_rate_pct": "2.349",
+      "effective_rate_pct": "1.637"
+    },
+    {
+      "county": "Atlantic",
+      "district": "GALLOWAY TWP",
+      "name": "Galloway",
+      "kind": "Township",
+      "general_rate_pct": "3.390",
+      "effective_rate_pct": "2.083"
+    },
+    {
+      "county": "Atlantic",
+      "district": "HAMILTON TWP",
+      "name": "Hamilton",
+      "kind": "Township",
+      "general_rate_pct": "3.520",
+      "effective_rate_pct": "2.179"
+    },
+    {
+      "county": "Atlantic",
+      "district": "HAMMONTON TOWN",
+      "name": "Hammonton",
+      "kind": "Town",
+      "general_rate_pct": "2.817",
+      "effective_rate_pct": "2.066"
+    },
+    {
+      "county": "Atlantic",
+      "district": "LINWOOD CITY",
+      "name": "Linwood",
+      "kind": "City",
+      "general_rate_pct": "3.929",
+      "effective_rate_pct": "2.746"
+    },
+    {
+      "county": "Atlantic",
+      "district": "LONGPORT BORO",
+      "name": "Longport",
+      "kind": "Borough",
+      "general_rate_pct": "1.111",
+      "effective_rate_pct": "0.698"
+    },
+    {
+      "county": "Atlantic",
+      "district": "MARGATE CITY CITY",
+      "name": "Margate City",
+      "kind": "City",
+      "general_rate_pct": "1.787",
+      "effective_rate_pct": "0.920"
+    },
+    {
+      "county": "Atlantic",
+      "district": "MULLICA TWP",
+      "name": "Mullica",
+      "kind": "Township",
+      "general_rate_pct": "3.966",
+      "effective_rate_pct": "2.369"
+    },
+    {
+      "county": "Atlantic",
+      "district": "NORTHFIELD CITY",
+      "name": "Northfield",
+      "kind": "City",
+      "general_rate_pct": "3.778",
+      "effective_rate_pct": "2.631"
+    },
+    {
+      "county": "Atlantic",
+      "district": "PLEASANTVILLE CITY",
+      "name": "Pleasantville",
+      "kind": "City",
+      "general_rate_pct": "5.421",
+      "effective_rate_pct": "3.392"
+    },
+    {
+      "county": "Atlantic",
+      "district": "PORT REPUBLIC CITY",
+      "name": "Port Republic",
+      "kind": "City",
+      "general_rate_pct": "3.804",
+      "effective_rate_pct": "2.039"
+    },
+    {
+      "county": "Atlantic",
+      "district": "SOMERS POINT CITY",
+      "name": "Somers Point",
+      "kind": "City",
+      "general_rate_pct": "3.722",
+      "effective_rate_pct": "2.308"
+    },
+    {
+      "county": "Atlantic",
+      "district": "VENTNOR CITY",
+      "name": "Ventnor",
+      "kind": "City",
+      "general_rate_pct": "2.824",
+      "effective_rate_pct": "1.597"
+    },
+    {
+      "county": "Atlantic",
+      "district": "WEYMOUTH TWP",
+      "name": "Weymouth",
+      "kind": "Township",
+      "general_rate_pct": "3.108",
+      "effective_rate_pct": "1.916"
+    },
+    {
+      "county": "Bergen",
+      "district": "ALLENDALE BORO",
+      "name": "Allendale",
+      "kind": "Borough",
+      "general_rate_pct": "2.030",
+      "effective_rate_pct": "1.971"
+    },
+    {
+      "county": "Bergen",
+      "district": "ALPINE BORO",
+      "name": "Alpine",
+      "kind": "Borough",
+      "general_rate_pct": "0.837",
+      "effective_rate_pct": "0.794"
+    },
+    {
+      "county": "Bergen",
+      "district": "BERGENFIELD BORO",
+      "name": "Bergenfield",
+      "kind": "Borough",
+      "general_rate_pct": "3.738",
+      "effective_rate_pct": "2.202"
+    },
+    {
+      "county": "Bergen",
+      "district": "BOGOTA BORO",
+      "name": "Bogota",
+      "kind": "Borough",
+      "general_rate_pct": "2.398",
+      "effective_rate_pct": "2.293"
+    },
+    {
+      "county": "Bergen",
+      "district": "CARLSTADT BORO",
+      "name": "Carlstadt",
+      "kind": "Borough",
+      "general_rate_pct": "1.705",
+      "effective_rate_pct": "1.681"
+    },
+    {
+      "county": "Bergen",
+      "district": "CLIFFSIDE PARK BORO",
+      "name": "Cliffside Park",
+      "kind": "Borough",
+      "general_rate_pct": "2.836",
+      "effective_rate_pct": "1.920"
+    },
+    {
+      "county": "Bergen",
+      "district": "CLOSTER BORO",
+      "name": "Closter",
+      "kind": "Borough",
+      "general_rate_pct": "2.072",
+      "effective_rate_pct": "2.017"
+    },
+    {
+      "county": "Bergen",
+      "district": "CRESSKILL BORO",
+      "name": "Cresskill",
+      "kind": "Borough",
+      "general_rate_pct": "2.269",
+      "effective_rate_pct": "2.014"
+    },
+    {
+      "county": "Bergen",
+      "district": "DEMAREST BORO",
+      "name": "Demarest",
+      "kind": "Borough",
+      "general_rate_pct": "1.805",
+      "effective_rate_pct": "1.924"
+    },
+    {
+      "county": "Bergen",
+      "district": "DUMONT BORO",
+      "name": "Dumont",
+      "kind": "Borough",
+      "general_rate_pct": "2.340",
+      "effective_rate_pct": "2.346"
+    },
+    {
+      "county": "Bergen",
+      "district": "ELMWOOD PARK BORO",
+      "name": "Elmwood Park",
+      "kind": "Borough",
+      "general_rate_pct": "3.202",
+      "effective_rate_pct": "2.150"
+    },
+    {
+      "county": "Bergen",
+      "district": "E RUTHERFORD BORO",
+      "name": "E Rutherford",
+      "kind": "Borough",
+      "general_rate_pct": "1.609",
+      "effective_rate_pct": "1.586"
+    },
+    {
+      "county": "Bergen",
+      "district": "EDGEWATER BORO",
+      "name": "Edgewater",
+      "kind": "Borough",
+      "general_rate_pct": "1.645",
+      "effective_rate_pct": "1.545"
+    },
+    {
+      "county": "Bergen",
+      "district": "EMERSON BORO",
+      "name": "Emerson",
+      "kind": "Borough",
+      "general_rate_pct": "3.420",
+      "effective_rate_pct": "2.423"
+    },
+    {
+      "county": "Bergen",
+      "district": "ENGLEWOOD CITY",
+      "name": "Englewood",
+      "kind": "City",
+      "general_rate_pct": "3.116",
+      "effective_rate_pct": "2.088"
+    },
+    {
+      "county": "Bergen",
+      "district": "ENGLEWOOD CLIFFS BORO",
+      "name": "Englewood Cliffs",
+      "kind": "Borough",
+      "general_rate_pct": "1.165",
+      "effective_rate_pct": "0.995"
+    },
+    {
+      "county": "Bergen",
+      "district": "FAIRLAWN BORO",
+      "name": "Fairlawn",
+      "kind": "Borough",
+      "general_rate_pct": "3.661",
+      "effective_rate_pct": "2.202"
+    },
+    {
+      "county": "Bergen",
+      "district": "FAIRVIEW BORO",
+      "name": "Fairview",
+      "kind": "Borough",
+      "general_rate_pct": "2.275",
+      "effective_rate_pct": "2.075"
+    },
+    {
+      "county": "Bergen",
+      "district": "FORT LEE BORO",
+      "name": "Fort Lee",
+      "kind": "Borough",
+      "general_rate_pct": "2.700",
+      "effective_rate_pct": "1.839"
+    },
+    {
+      "county": "Bergen",
+      "district": "FRANKLIN LAKES BORO",
+      "name": "Franklin Lakes",
+      "kind": "Borough",
+      "general_rate_pct": "1.904",
+      "effective_rate_pct": "1.400"
+    },
+    {
+      "county": "Bergen",
+      "district": "GARFIELD CITY",
+      "name": "Garfield",
+      "kind": "City",
+      "general_rate_pct": "3.479",
+      "effective_rate_pct": "1.956"
+    },
+    {
+      "county": "Bergen",
+      "district": "GLEN ROCK BORO",
+      "name": "Glen Rock",
+      "kind": "Borough",
+      "general_rate_pct": "3.407",
+      "effective_rate_pct": "2.436"
+    },
+    {
+      "county": "Bergen",
+      "district": "HACKENSACK CITY",
+      "name": "Hackensack",
+      "kind": "City",
+      "general_rate_pct": "3.209",
+      "effective_rate_pct": "2.527"
+    },
+    {
+      "county": "Bergen",
+      "district": "HARRINGTON PARK BORO",
+      "name": "Harrington Park",
+      "kind": "Borough",
+      "general_rate_pct": "3.271",
+      "effective_rate_pct": "2.286"
+    },
+    {
+      "county": "Bergen",
+      "district": "HASBROUCK HGHTS BORO",
+      "name": "Hasbrouck Hghts",
+      "kind": "Borough",
+      "general_rate_pct": "2.657",
+      "effective_rate_pct": "2.354"
+    },
+    {
+      "county": "Bergen",
+      "district": "HAWORTH BORO",
+      "name": "Haworth",
+      "kind": "Borough",
+      "general_rate_pct": "3.225",
+      "effective_rate_pct": "2.185"
+    },
+    {
+      "county": "Bergen",
+      "district": "HILLSDALE BORO",
+      "name": "Hillsdale",
+      "kind": "Borough",
+      "general_rate_pct": "3.330",
+      "effective_rate_pct": "2.301"
+    },
+    {
+      "county": "Bergen",
+      "district": "HOHOKUS BORO",
+      "name": "Hohokus",
+      "kind": "Borough",
+      "general_rate_pct": "2.501",
+      "effective_rate_pct": "1.706"
+    },
+    {
+      "county": "Bergen",
+      "district": "LEONIA BORO",
+      "name": "Leonia",
+      "kind": "Borough",
+      "general_rate_pct": "3.609",
+      "effective_rate_pct": "2.199"
+    },
+    {
+      "county": "Bergen",
+      "district": "LITTLE FERRY BORO",
+      "name": "Little Ferry",
+      "kind": "Borough",
+      "general_rate_pct": "2.436",
+      "effective_rate_pct": "2.330"
+    },
+    {
+      "county": "Bergen",
+      "district": "LODI BORO",
+      "name": "Lodi",
+      "kind": "Borough",
+      "general_rate_pct": "3.540",
+      "effective_rate_pct": "2.006"
+    },
+    {
+      "county": "Bergen",
+      "district": "LYNDHURST TWP",
+      "name": "Lyndhurst",
+      "kind": "Township",
+      "general_rate_pct": "2.225",
+      "effective_rate_pct": "2.089"
+    },
+    {
+      "county": "Bergen",
+      "district": "MAHWAH TWP",
+      "name": "Mahwah",
+      "kind": "Township",
+      "general_rate_pct": "2.127",
+      "effective_rate_pct": "1.563"
+    },
+    {
+      "county": "Bergen",
+      "district": "MAYWOOD BORO",
+      "name": "Maywood",
+      "kind": "Borough",
+      "general_rate_pct": "2.156",
+      "effective_rate_pct": "2.100"
+    },
+    {
+      "county": "Bergen",
+      "district": "MIDLAND PARK BORO",
+      "name": "Midland Park",
+      "kind": "Borough",
+      "general_rate_pct": "3.688",
+      "effective_rate_pct": "2.372"
+    },
+    {
+      "county": "Bergen",
+      "district": "MONTVALE BORO",
+      "name": "Montvale",
+      "kind": "Borough",
+      "general_rate_pct": "2.552",
+      "effective_rate_pct": "1.989"
+    },
+    {
+      "county": "Bergen",
+      "district": "MOONACHIE BORO",
+      "name": "Moonachie",
+      "kind": "Borough",
+      "general_rate_pct": "1.769",
+      "effective_rate_pct": "1.755"
+    },
+    {
+      "county": "Bergen",
+      "district": "NEW MILFORD BORO",
+      "name": "New Milford",
+      "kind": "Borough",
+      "general_rate_pct": "2.178",
+      "effective_rate_pct": "2.261"
+    },
+    {
+      "county": "Bergen",
+      "district": "NORTH ARLINGTON BORO",
+      "name": "North Arlington",
+      "kind": "Borough",
+      "general_rate_pct": "2.236",
+      "effective_rate_pct": "2.187"
+    },
+    {
+      "county": "Bergen",
+      "district": "NORTHVALE BORO",
+      "name": "Northvale",
+      "kind": "Borough",
+      "general_rate_pct": "3.328",
+      "effective_rate_pct": "2.266"
+    },
+    {
+      "county": "Bergen",
+      "district": "NORWOOD BORO",
+      "name": "Norwood",
+      "kind": "Borough",
+      "general_rate_pct": "2.892",
+      "effective_rate_pct": "2.054"
+    },
+    {
+      "county": "Bergen",
+      "district": "OAKLAND BORO",
+      "name": "Oakland",
+      "kind": "Borough",
+      "general_rate_pct": "2.185",
+      "effective_rate_pct": "2.168"
+    },
+    {
+      "county": "Bergen",
+      "district": "OLD TAPPAN BORO",
+      "name": "Old Tappan",
+      "kind": "Borough",
+      "general_rate_pct": "2.346",
+      "effective_rate_pct": "1.785"
+    },
+    {
+      "county": "Bergen",
+      "district": "ORADELL BORO",
+      "name": "Oradell",
+      "kind": "Borough",
+      "general_rate_pct": "2.295",
+      "effective_rate_pct": "2.251"
+    },
+    {
+      "county": "Bergen",
+      "district": "PALISADES PARK BORO",
+      "name": "Palisades Park",
+      "kind": "Borough",
+      "general_rate_pct": "1.463",
+      "effective_rate_pct": "1.393"
+    },
+    {
+      "county": "Bergen",
+      "district": "PARAMUS BORO",
+      "name": "Paramus",
+      "kind": "Borough",
+      "general_rate_pct": "1.499",
+      "effective_rate_pct": "1.434"
+    },
+    {
+      "county": "Bergen",
+      "district": "PARK RIDGE BORO",
+      "name": "Park Ridge",
+      "kind": "Borough",
+      "general_rate_pct": "3.333",
+      "effective_rate_pct": "2.195"
+    },
+    {
+      "county": "Bergen",
+      "district": "RAMSEY BORO",
+      "name": "Ramsey",
+      "kind": "Borough",
+      "general_rate_pct": "2.059",
+      "effective_rate_pct": "2.068"
+    },
+    {
+      "county": "Bergen",
+      "district": "RIDGEFIELD BORO",
+      "name": "Ridgefield",
+      "kind": "Borough",
+      "general_rate_pct": "1.694",
+      "effective_rate_pct": "1.723"
+    },
+    {
+      "county": "Bergen",
+      "district": "RIDGEFIELD PARK VILLAGE",
+      "name": "Ridgefield Park",
+      "kind": "Village",
+      "general_rate_pct": "3.061",
+      "effective_rate_pct": "2.598"
+    },
+    {
+      "county": "Bergen",
+      "district": "RIDGEWOOD VILLAGE",
+      "name": "Ridgewood",
+      "kind": "Village",
+      "general_rate_pct": "2.890",
+      "effective_rate_pct": "1.944"
+    },
+    {
+      "county": "Bergen",
+      "district": "RIVEREDGE BORO",
+      "name": "Riveredge",
+      "kind": "Borough",
+      "general_rate_pct": "2.420",
+      "effective_rate_pct": "2.459"
+    },
+    {
+      "county": "Bergen",
+      "district": "RIVERVALE TWP",
+      "name": "Rivervale",
+      "kind": "Township",
+      "general_rate_pct": "2.801",
+      "effective_rate_pct": "2.236"
+    },
+    {
+      "county": "Bergen",
+      "district": "ROCHELLE PARK TWP",
+      "name": "Rochelle Park",
+      "kind": "Township",
+      "general_rate_pct": "2.934",
+      "effective_rate_pct": "2.004"
+    },
+    {
+      "county": "Bergen",
+      "district": "ROCKLEIGH BORO",
+      "name": "Rockleigh",
+      "kind": "Borough",
+      "general_rate_pct": "0.839",
+      "effective_rate_pct": "0.871"
+    },
+    {
+      "county": "Bergen",
+      "district": "RUTHERFORD BORO",
+      "name": "Rutherford",
+      "kind": "Borough",
+      "general_rate_pct": "3.200",
+      "effective_rate_pct": "2.314"
+    },
+    {
+      "county": "Bergen",
+      "district": "SADDLE BROOK TWP",
+      "name": "Saddle Brook",
+      "kind": "Township",
+      "general_rate_pct": "2.373",
+      "effective_rate_pct": "2.173"
+    },
+    {
+      "county": "Bergen",
+      "district": "SADDLE RIVER BORO",
+      "name": "Saddle River",
+      "kind": "Borough",
+      "general_rate_pct": "1.067",
+      "effective_rate_pct": "1.030"
+    },
+    {
+      "county": "Bergen",
+      "district": "SO HACKENSACK TWP",
+      "name": "So Hackensack",
+      "kind": "Township",
+      "general_rate_pct": "1.851",
+      "effective_rate_pct": "1.885"
+    },
+    {
+      "county": "Bergen",
+      "district": "TEANECK TWP",
+      "name": "Teaneck",
+      "kind": "Township",
+      "general_rate_pct": "2.292",
+      "effective_rate_pct": "2.219"
+    },
+    {
+      "county": "Bergen",
+      "district": "TENAFLY BORO",
+      "name": "Tenafly",
+      "kind": "Borough",
+      "general_rate_pct": "2.973",
+      "effective_rate_pct": "2.086"
+    },
+    {
+      "county": "Bergen",
+      "district": "TETERBORO BORO",
+      "name": "Teterboro",
+      "kind": "Borough",
+      "general_rate_pct": "1.050",
+      "effective_rate_pct": "0.891"
+    },
+    {
+      "county": "Bergen",
+      "district": "UPPER SADDLE RIV BORO",
+      "name": "Upper Saddle Riv",
+      "kind": "Borough",
+      "general_rate_pct": "2.590",
+      "effective_rate_pct": "1.750"
+    },
+    {
+      "county": "Bergen",
+      "district": "WALDWICK BORO",
+      "name": "Waldwick",
+      "kind": "Borough",
+      "general_rate_pct": "2.295",
+      "effective_rate_pct": "2.167"
+    },
+    {
+      "county": "Bergen",
+      "district": "WALLINGTON BORO",
+      "name": "Wallington",
+      "kind": "Borough",
+      "general_rate_pct": "1.950",
+      "effective_rate_pct": "2.013"
+    },
+    {
+      "county": "Bergen",
+      "district": "WASHINGTON TWP",
+      "name": "Washington",
+      "kind": "Township",
+      "general_rate_pct": "2.859",
+      "effective_rate_pct": "1.943"
+    },
+    {
+      "county": "Bergen",
+      "district": "WESTWOOD BORO",
+      "name": "Westwood",
+      "kind": "Borough",
+      "general_rate_pct": "2.162",
+      "effective_rate_pct": "2.110"
+    },
+    {
+      "county": "Bergen",
+      "district": "WOODCLIFF LAKE BORO",
+      "name": "Woodcliff Lake",
+      "kind": "Borough",
+      "general_rate_pct": "2.186",
+      "effective_rate_pct": "2.043"
+    },
+    {
+      "county": "Bergen",
+      "district": "WOOD RIDGE BORO",
+      "name": "Wood Ridge",
+      "kind": "Borough",
+      "general_rate_pct": "2.990",
+      "effective_rate_pct": "2.019"
+    },
+    {
+      "county": "Bergen",
+      "district": "WYCKOFF TWP",
+      "name": "Wyckoff",
+      "kind": "Township",
+      "general_rate_pct": "2.026",
+      "effective_rate_pct": "1.708"
+    },
+    {
+      "county": "Burlington",
+      "district": "BASS RIVER TWP",
+      "name": "Bass River",
+      "kind": "Township",
+      "general_rate_pct": "2.237",
+      "effective_rate_pct": "1.576"
+    },
+    {
+      "county": "Burlington",
+      "district": "BEVERLY CITY",
+      "name": "Beverly",
+      "kind": "City",
+      "general_rate_pct": "4.957",
+      "effective_rate_pct": "3.180"
+    },
+    {
+      "county": "Burlington",
+      "district": "BORDENTOWN CITY",
+      "name": "Bordentown",
+      "kind": "City",
+      "general_rate_pct": "3.888",
+      "effective_rate_pct": "2.543"
+    },
+    {
+      "county": "Burlington",
+      "district": "BORDENTOWN TWP",
+      "name": "Bordentown",
+      "kind": "Township",
+      "general_rate_pct": "3.469",
+      "effective_rate_pct": "2.022"
+    },
+    {
+      "county": "Burlington",
+      "district": "BURLINGTON CITY",
+      "name": "Burlington",
+      "kind": "City",
+      "general_rate_pct": "4.441",
+      "effective_rate_pct": "2.978"
+    },
+    {
+      "county": "Burlington",
+      "district": "BURLINGTON TWP",
+      "name": "Burlington",
+      "kind": "Township",
+      "general_rate_pct": "2.944",
+      "effective_rate_pct": "2.017"
+    },
+    {
+      "county": "Burlington",
+      "district": "CHESTERFIELD TWP",
+      "name": "Chesterfield",
+      "kind": "Township",
+      "general_rate_pct": "3.410",
+      "effective_rate_pct": "2.305"
+    },
+    {
+      "county": "Burlington",
+      "district": "CINNAMINSON TWP",
+      "name": "Cinnaminson",
+      "kind": "Township",
+      "general_rate_pct": "3.669",
+      "effective_rate_pct": "2.141"
+    },
+    {
+      "county": "Burlington",
+      "district": "DELANCO TWP",
+      "name": "Delanco",
+      "kind": "Township",
+      "general_rate_pct": "3.583",
+      "effective_rate_pct": "2.300"
+    },
+    {
+      "county": "Burlington",
+      "district": "DELRAN TWP",
+      "name": "Delran",
+      "kind": "Township",
+      "general_rate_pct": "3.845",
+      "effective_rate_pct": "2.341"
+    },
+    {
+      "county": "Burlington",
+      "district": "EASTAMPTON TWP",
+      "name": "Eastampton",
+      "kind": "Township",
+      "general_rate_pct": "3.459",
+      "effective_rate_pct": "2.168"
+    },
+    {
+      "county": "Burlington",
+      "district": "EDGEWATER PARK TWP",
+      "name": "Edgewater Park",
+      "kind": "Township",
+      "general_rate_pct": "3.345",
+      "effective_rate_pct": "2.420"
+    },
+    {
+      "county": "Burlington",
+      "district": "EVESHAM TWP",
+      "name": "Evesham",
+      "kind": "Township",
+      "general_rate_pct": "3.451",
+      "effective_rate_pct": "2.288"
+    },
+    {
+      "county": "Burlington",
+      "district": "FIELDSBORO BORO",
+      "name": "Fieldsboro",
+      "kind": "Borough",
+      "general_rate_pct": "3.020",
+      "effective_rate_pct": "2.178"
+    },
+    {
+      "county": "Burlington",
+      "district": "FLORENCE TWP",
+      "name": "Florence",
+      "kind": "Township",
+      "general_rate_pct": "2.790",
+      "effective_rate_pct": "2.381"
+    },
+    {
+      "county": "Burlington",
+      "district": "HAINESPORT TWP",
+      "name": "Hainesport",
+      "kind": "Township",
+      "general_rate_pct": "2.948",
+      "effective_rate_pct": "1.924"
+    },
+    {
+      "county": "Burlington",
+      "district": "LUMBERTON TWP",
+      "name": "Lumberton",
+      "kind": "Township",
+      "general_rate_pct": "3.039",
+      "effective_rate_pct": "2.106"
+    },
+    {
+      "county": "Burlington",
+      "district": "MANSFIELD TWP",
+      "name": "Mansfield",
+      "kind": "Township",
+      "general_rate_pct": "3.222",
+      "effective_rate_pct": "2.229"
+    },
+    {
+      "county": "Burlington",
+      "district": "MAPLE SHADE TWP",
+      "name": "Maple Shade",
+      "kind": "Township",
+      "general_rate_pct": "3.958",
+      "effective_rate_pct": "2.441"
+    },
+    {
+      "county": "Burlington",
+      "district": "MEDFORD TWP",
+      "name": "Medford",
+      "kind": "Township",
+      "general_rate_pct": "3.754",
+      "effective_rate_pct": "2.311"
+    },
+    {
+      "county": "Burlington",
+      "district": "MEDFORD LAKES BORO",
+      "name": "Medford Lakes",
+      "kind": "Borough",
+      "general_rate_pct": "4.023",
+      "effective_rate_pct": "2.443"
+    },
+    {
+      "county": "Burlington",
+      "district": "MOORESTOWN TWP",
+      "name": "Moorestown",
+      "kind": "Township",
+      "general_rate_pct": "2.813",
+      "effective_rate_pct": "1.842"
+    },
+    {
+      "county": "Burlington",
+      "district": "MT HOLLY TWP",
+      "name": "Mt Holly",
+      "kind": "Township",
+      "general_rate_pct": "3.490",
+      "effective_rate_pct": "2.258"
+    },
+    {
+      "county": "Burlington",
+      "district": "MT LAUREL TWP",
+      "name": "Mt Laurel",
+      "kind": "Township",
+      "general_rate_pct": "3.129",
+      "effective_rate_pct": "2.017"
+    },
+    {
+      "county": "Burlington",
+      "district": "NEW HANOVER TWP",
+      "name": "New Hanover",
+      "kind": "Township",
+      "general_rate_pct": "3.220",
+      "effective_rate_pct": "1.584"
+    },
+    {
+      "county": "Burlington",
+      "district": "NO HANOVER TWP",
+      "name": "No Hanover",
+      "kind": "Township",
+      "general_rate_pct": "2.488",
+      "effective_rate_pct": "1.753"
+    },
+    {
+      "county": "Burlington",
+      "district": "PALMYRA BORO",
+      "name": "Palmyra",
+      "kind": "Borough",
+      "general_rate_pct": "4.589",
+      "effective_rate_pct": "2.752"
+    },
+    {
+      "county": "Burlington",
+      "district": "PEMBERTON BORO",
+      "name": "Pemberton",
+      "kind": "Borough",
+      "general_rate_pct": "2.910",
+      "effective_rate_pct": "2.038"
+    },
+    {
+      "county": "Burlington",
+      "district": "PEMBERTON TWP",
+      "name": "Pemberton",
+      "kind": "Township",
+      "general_rate_pct": "3.253",
+      "effective_rate_pct": "2.118"
+    },
+    {
+      "county": "Burlington",
+      "district": "RIVERSIDE TWP",
+      "name": "Riverside",
+      "kind": "Township",
+      "general_rate_pct": "4.090",
+      "effective_rate_pct": "2.567"
+    },
+    {
+      "county": "Burlington",
+      "district": "RIVERTON BORO",
+      "name": "Riverton",
+      "kind": "Borough",
+      "general_rate_pct": "4.087",
+      "effective_rate_pct": "2.615"
+    },
+    {
+      "county": "Burlington",
+      "district": "SHAMONG TWP",
+      "name": "Shamong",
+      "kind": "Township",
+      "general_rate_pct": "3.323",
+      "effective_rate_pct": "2.052"
+    },
+    {
+      "county": "Burlington",
+      "district": "SOUTHAMPTON TWP",
+      "name": "Southampton",
+      "kind": "Township",
+      "general_rate_pct": "3.353",
+      "effective_rate_pct": "1.885"
+    },
+    {
+      "county": "Burlington",
+      "district": "SPRINGFIELD TWP",
+      "name": "Springfield",
+      "kind": "Township",
+      "general_rate_pct": "3.372",
+      "effective_rate_pct": "2.113"
+    },
+    {
+      "county": "Burlington",
+      "district": "TABERNACLE TWP",
+      "name": "Tabernacle",
+      "kind": "Township",
+      "general_rate_pct": "3.382",
+      "effective_rate_pct": "2.112"
+    },
+    {
+      "county": "Burlington",
+      "district": "WASHINGTON TWP",
+      "name": "Washington",
+      "kind": "Township",
+      "general_rate_pct": "2.103",
+      "effective_rate_pct": "1.591"
+    },
+    {
+      "county": "Burlington",
+      "district": "WESTAMPTON TWP",
+      "name": "Westampton",
+      "kind": "Township",
+      "general_rate_pct": "3.079",
+      "effective_rate_pct": "2.154"
+    },
+    {
+      "county": "Burlington",
+      "district": "WILLINGBORO TWP",
+      "name": "Willingboro",
+      "kind": "Township",
+      "general_rate_pct": "4.405",
+      "effective_rate_pct": "2.717"
+    },
+    {
+      "county": "Burlington",
+      "district": "WOODLAND TWP",
+      "name": "Woodland",
+      "kind": "Township",
+      "general_rate_pct": "2.982",
+      "effective_rate_pct": "2.398"
+    },
+    {
+      "county": "Burlington",
+      "district": "WRIGHTSTOWN BORO",
+      "name": "Wrightstown",
+      "kind": "Borough",
+      "general_rate_pct": "3.777",
+      "effective_rate_pct": "2.051"
+    },
+    {
+      "county": "Camden",
+      "district": "AUDUBON BORO",
+      "name": "Audubon",
+      "kind": "Borough",
+      "general_rate_pct": "4.200",
+      "effective_rate_pct": "2.825"
+    },
+    {
+      "county": "Camden",
+      "district": "AUDUBON PARK BORO",
+      "name": "Audubon Park",
+      "kind": "Borough",
+      "general_rate_pct": "6.918",
+      "effective_rate_pct": "6.867"
+    },
+    {
+      "county": "Camden",
+      "district": "BARRINGTON BORO",
+      "name": "Barrington",
+      "kind": "Borough",
+      "general_rate_pct": "4.999",
+      "effective_rate_pct": "3.006"
+    },
+    {
+      "county": "Camden",
+      "district": "BELLMAWR BORO",
+      "name": "Bellmawr",
+      "kind": "Borough",
+      "general_rate_pct": "3.844",
+      "effective_rate_pct": "2.892"
+    },
+    {
+      "county": "Camden",
+      "district": "BERLIN BORO",
+      "name": "Berlin",
+      "kind": "Borough",
+      "general_rate_pct": "3.472",
+      "effective_rate_pct": "2.519"
+    },
+    {
+      "county": "Camden",
+      "district": "BERLIN TWP",
+      "name": "Berlin",
+      "kind": "Township",
+      "general_rate_pct": "3.942",
+      "effective_rate_pct": "2.545"
+    },
+    {
+      "county": "Camden",
+      "district": "BROOKLAWN BORO",
+      "name": "Brooklawn",
+      "kind": "Borough",
+      "general_rate_pct": "4.434",
+      "effective_rate_pct": "2.859"
+    },
+    {
+      "county": "Camden",
+      "district": "CAMDEN CITY",
+      "name": "Camden",
+      "kind": "City",
+      "general_rate_pct": "3.687",
+      "effective_rate_pct": "2.329"
+    },
+    {
+      "county": "Camden",
+      "district": "CHERRY HILL TWNSHP",
+      "name": "Cherry Hill Twnshp",
+      "kind": "",
+      "general_rate_pct": "4.348",
+      "effective_rate_pct": "2.598"
+    },
+    {
+      "county": "Camden",
+      "district": "CHESILHURST BORO",
+      "name": "Chesilhurst",
+      "kind": "Borough",
+      "general_rate_pct": "4.724",
+      "effective_rate_pct": "3.391"
+    },
+    {
+      "county": "Camden",
+      "district": "CLEMENTON BORO",
+      "name": "Clementon",
+      "kind": "Borough",
+      "general_rate_pct": "4.776",
+      "effective_rate_pct": "3.162"
+    },
+    {
+      "county": "Camden",
+      "district": "COLLINGSWOOD BORO",
+      "name": "Collingswood",
+      "kind": "Borough",
+      "general_rate_pct": "2.231",
+      "effective_rate_pct": "2.438"
+    },
+    {
+      "county": "Camden",
+      "district": "GIBBSBORO BORO",
+      "name": "Gibbsboro",
+      "kind": "Borough",
+      "general_rate_pct": "4.663",
+      "effective_rate_pct": "3.480"
+    },
+    {
+      "county": "Camden",
+      "district": "GLOUCESTER CITY",
+      "name": "Gloucester",
+      "kind": "City",
+      "general_rate_pct": "5.293",
+      "effective_rate_pct": "3.251"
+    },
+    {
+      "county": "Camden",
+      "district": "GLOUCESTER TWP",
+      "name": "Gloucester",
+      "kind": "Township",
+      "general_rate_pct": "4.179",
+      "effective_rate_pct": "2.703"
+    },
+    {
+      "county": "Camden",
+      "district": "HADDON TWP",
+      "name": "Haddon",
+      "kind": "Township",
+      "general_rate_pct": "2.179",
+      "effective_rate_pct": "2.400"
+    },
+    {
+      "county": "Camden",
+      "district": "HADDONFIELD BORO",
+      "name": "Haddonfield",
+      "kind": "Borough",
+      "general_rate_pct": "3.315",
+      "effective_rate_pct": "2.563"
+    },
+    {
+      "county": "Camden",
+      "district": "HADDON HEIGHTS BORO",
+      "name": "Haddon Heights",
+      "kind": "Borough",
+      "general_rate_pct": "3.492",
+      "effective_rate_pct": "2.996"
+    },
+    {
+      "county": "Camden",
+      "district": "HI NELLA BORO",
+      "name": "Hi Nella",
+      "kind": "Borough",
+      "general_rate_pct": "6.764",
+      "effective_rate_pct": "4.276"
+    },
+    {
+      "county": "Camden",
+      "district": "LAUREL SPRINGS BORO",
+      "name": "Laurel Springs",
+      "kind": "Borough",
+      "general_rate_pct": "5.729",
+      "effective_rate_pct": "3.793"
+    },
+    {
+      "county": "Camden",
+      "district": "LAWNSIDE BORO",
+      "name": "Lawnside",
+      "kind": "Borough",
+      "general_rate_pct": "4.876",
+      "effective_rate_pct": "3.103"
+    },
+    {
+      "county": "Camden",
+      "district": "LINDENWOLD BORO",
+      "name": "Lindenwold",
+      "kind": "Borough",
+      "general_rate_pct": "4.769",
+      "effective_rate_pct": "3.287"
+    },
+    {
+      "county": "Camden",
+      "district": "MAGNOLIA BORO",
+      "name": "Magnolia",
+      "kind": "Borough",
+      "general_rate_pct": "4.967",
+      "effective_rate_pct": "2.961"
+    },
+    {
+      "county": "Camden",
+      "district": "MERCHANTVILLE BORO",
+      "name": "Merchantville",
+      "kind": "Borough",
+      "general_rate_pct": "5.502",
+      "effective_rate_pct": "3.559"
+    },
+    {
+      "county": "Camden",
+      "district": "MOUNT EPHRAIM BORO",
+      "name": "Mount Ephraim",
+      "kind": "Borough",
+      "general_rate_pct": "5.349",
+      "effective_rate_pct": "3.341"
+    },
+    {
+      "county": "Camden",
+      "district": "OAKLYN BORO",
+      "name": "Oaklyn",
+      "kind": "Borough",
+      "general_rate_pct": "5.625",
+      "effective_rate_pct": "3.296"
+    },
+    {
+      "county": "Camden",
+      "district": "PENNSAUKEN TWP",
+      "name": "Pennsauken",
+      "kind": "Township",
+      "general_rate_pct": "2.172",
+      "effective_rate_pct": "2.396"
+    },
+    {
+      "county": "Camden",
+      "district": "PINE HILL BORO",
+      "name": "Pine Hill",
+      "kind": "Borough",
+      "general_rate_pct": "5.508",
+      "effective_rate_pct": "3.070"
+    },
+    {
+      "county": "Camden",
+      "district": "RUNNEMEDE BORO",
+      "name": "Runnemede",
+      "kind": "Borough",
+      "general_rate_pct": "4.781",
+      "effective_rate_pct": "2.856"
+    },
+    {
+      "county": "Camden",
+      "district": "SOMERDALE BORO",
+      "name": "Somerdale",
+      "kind": "Borough",
+      "general_rate_pct": "4.798",
+      "effective_rate_pct": "2.873"
+    },
+    {
+      "county": "Camden",
+      "district": "STRATFORD BORO",
+      "name": "Stratford",
+      "kind": "Borough",
+      "general_rate_pct": "5.001",
+      "effective_rate_pct": "3.010"
+    },
+    {
+      "county": "Camden",
+      "district": "TAVISTOCK BORO",
+      "name": "Tavistock",
+      "kind": "Borough",
+      "general_rate_pct": "1.454",
+      "effective_rate_pct": "1.445"
+    },
+    {
+      "county": "Camden",
+      "district": "VOORHEES TWP",
+      "name": "Voorhees",
+      "kind": "Township",
+      "general_rate_pct": "2.574",
+      "effective_rate_pct": "2.765"
+    },
+    {
+      "county": "Camden",
+      "district": "WATERFORD TWP",
+      "name": "Waterford",
+      "kind": "Township",
+      "general_rate_pct": "4.560",
+      "effective_rate_pct": "2.724"
+    },
+    {
+      "county": "Camden",
+      "district": "WINSLOW TWP",
+      "name": "Winslow",
+      "kind": "Township",
+      "general_rate_pct": "3.695",
+      "effective_rate_pct": "2.293"
+    },
+    {
+      "county": "Camden",
+      "district": "WOODLYNNE BORO",
+      "name": "Woodlynne",
+      "kind": "Borough",
+      "general_rate_pct": "8.103",
+      "effective_rate_pct": "4.334"
+    },
+    {
+      "county": "Cape May",
+      "district": "AVALON BORO",
+      "name": "Avalon",
+      "kind": "Borough",
+      "general_rate_pct": "0.608",
+      "effective_rate_pct": "0.348"
+    },
+    {
+      "county": "Cape May",
+      "district": "CAPE MAY CITY",
+      "name": "Cape May",
+      "kind": "City",
+      "general_rate_pct": "1.093",
+      "effective_rate_pct": "0.587"
+    },
+    {
+      "county": "Cape May",
+      "district": "CAPE MAY POINT BORO",
+      "name": "Cape May Point",
+      "kind": "Borough",
+      "general_rate_pct": "0.766",
+      "effective_rate_pct": "0.416"
+    },
+    {
+      "county": "Cape May",
+      "district": "DENNIS TWP",
+      "name": "Dennis",
+      "kind": "Township",
+      "general_rate_pct": "2.145",
+      "effective_rate_pct": "1.395"
+    },
+    {
+      "county": "Cape May",
+      "district": "LOWER TWP",
+      "name": "Lower",
+      "kind": "Township",
+      "general_rate_pct": "2.018",
+      "effective_rate_pct": "1.014"
+    },
+    {
+      "county": "Cape May",
+      "district": "MIDDLE TWP",
+      "name": "Middle",
+      "kind": "Township",
+      "general_rate_pct": "2.082",
+      "effective_rate_pct": "1.388"
+    },
+    {
+      "county": "Cape May",
+      "district": "NORTH WILDWOOD CITY",
+      "name": "North Wildwood",
+      "kind": "City",
+      "general_rate_pct": "1.585",
+      "effective_rate_pct": "0.878"
+    },
+    {
+      "county": "Cape May",
+      "district": "OCEAN CITY CITY",
+      "name": "Ocean City",
+      "kind": "City",
+      "general_rate_pct": "1.160",
+      "effective_rate_pct": "0.640"
+    },
+    {
+      "county": "Cape May",
+      "district": "SEA ISLE CITY CITY",
+      "name": "Sea Isle City",
+      "kind": "City",
+      "general_rate_pct": "0.905",
+      "effective_rate_pct": "0.453"
+    },
+    {
+      "county": "Cape May",
+      "district": "STONE HARBOR BORO",
+      "name": "Stone Harbor",
+      "kind": "Borough",
+      "general_rate_pct": "0.776",
+      "effective_rate_pct": "0.413"
+    },
+    {
+      "county": "Cape May",
+      "district": "UPPER TWP",
+      "name": "Upper",
+      "kind": "Township",
+      "general_rate_pct": "2.303",
+      "effective_rate_pct": "1.437"
+    },
+    {
+      "county": "Cape May",
+      "district": "WEST CAPE MAY BORO",
+      "name": "West Cape May",
+      "kind": "Borough",
+      "general_rate_pct": "1.444",
+      "effective_rate_pct": "0.690"
+    },
+    {
+      "county": "Cape May",
+      "district": "WEST WILDWOOD BORO",
+      "name": "West Wildwood",
+      "kind": "Borough",
+      "general_rate_pct": "2.070",
+      "effective_rate_pct": "1.036"
+    },
+    {
+      "county": "Cape May",
+      "district": "WILDWOOD CITY",
+      "name": "Wildwood",
+      "kind": "City",
+      "general_rate_pct": "3.084",
+      "effective_rate_pct": "1.577"
+    },
+    {
+      "county": "Cape May",
+      "district": "WILDWOOD CREST BORO",
+      "name": "Wildwood Crest",
+      "kind": "Borough",
+      "general_rate_pct": "1.447",
+      "effective_rate_pct": "0.863"
+    },
+    {
+      "county": "Cape May",
+      "district": "WOODBINE BORO",
+      "name": "Woodbine",
+      "kind": "Borough",
+      "general_rate_pct": "1.712",
+      "effective_rate_pct": "1.391"
+    },
+    {
+      "county": "Cumberland",
+      "district": "BRIDGETON CITY",
+      "name": "Bridgeton",
+      "kind": "City",
+      "general_rate_pct": "5.790",
+      "effective_rate_pct": "3.625"
+    },
+    {
+      "county": "Cumberland",
+      "district": "COMMERCIAL TWP",
+      "name": "Commercial",
+      "kind": "Township",
+      "general_rate_pct": "2.758",
+      "effective_rate_pct": "2.164"
+    },
+    {
+      "county": "Cumberland",
+      "district": "DEERFIELD TWP",
+      "name": "Deerfield",
+      "kind": "Township",
+      "general_rate_pct": "3.894",
+      "effective_rate_pct": "2.594"
+    },
+    {
+      "county": "Cumberland",
+      "district": "DOWNE TWP",
+      "name": "Downe",
+      "kind": "Township",
+      "general_rate_pct": "2.933",
+      "effective_rate_pct": "2.453"
+    },
+    {
+      "county": "Cumberland",
+      "district": "FAIRFIELD TWP",
+      "name": "Fairfield",
+      "kind": "Township",
+      "general_rate_pct": "2.975",
+      "effective_rate_pct": "2.599"
+    },
+    {
+      "county": "Cumberland",
+      "district": "GREENWICH TWP",
+      "name": "Greenwich",
+      "kind": "Township",
+      "general_rate_pct": "3.642",
+      "effective_rate_pct": "2.807"
+    },
+    {
+      "county": "Cumberland",
+      "district": "HOPEWELL TWP",
+      "name": "Hopewell",
+      "kind": "Township",
+      "general_rate_pct": "3.693",
+      "effective_rate_pct": "2.501"
+    },
+    {
+      "county": "Cumberland",
+      "district": "LAWRENCE TWP",
+      "name": "Lawrence",
+      "kind": "Township",
+      "general_rate_pct": "2.980",
+      "effective_rate_pct": "2.452"
+    },
+    {
+      "county": "Cumberland",
+      "district": "MAURICE RIVER TWP",
+      "name": "Maurice River",
+      "kind": "Township",
+      "general_rate_pct": "2.668",
+      "effective_rate_pct": "2.307"
+    },
+    {
+      "county": "Cumberland",
+      "district": "MILLVILLE CITY **RAD",
+      "name": "Millville City **Rad",
+      "kind": "",
+      "general_rate_pct": "4.056",
+      "effective_rate_pct": "2.427"
+    },
+    {
+      "county": "Cumberland",
+      "district": "SHILOH BORO",
+      "name": "Shiloh",
+      "kind": "Borough",
+      "general_rate_pct": "3.147",
+      "effective_rate_pct": "2.638"
+    },
+    {
+      "county": "Cumberland",
+      "district": "STOW CREEK TWP",
+      "name": "Stow Creek",
+      "kind": "Township",
+      "general_rate_pct": "2.995",
+      "effective_rate_pct": "2.612"
+    },
+    {
+      "county": "Cumberland",
+      "district": "UPPER DEERFIELD TWP",
+      "name": "Upper Deerfield",
+      "kind": "Township",
+      "general_rate_pct": "3.293",
+      "effective_rate_pct": "2.511"
+    },
+    {
+      "county": "Cumberland",
+      "district": "VINELAND CITY",
+      "name": "Vineland",
+      "kind": "City",
+      "general_rate_pct": "3.309",
+      "effective_rate_pct": "2.193"
+    },
+    {
+      "county": "Essex",
+      "district": "BELLEVILLE TWP",
+      "name": "Belleville",
+      "kind": "Township",
+      "general_rate_pct": "4.157",
+      "effective_rate_pct": "2.710"
+    },
+    {
+      "county": "Essex",
+      "district": "BLOOMFIELD TWP",
+      "name": "Bloomfield",
+      "kind": "Township",
+      "general_rate_pct": "3.489",
+      "effective_rate_pct": "2.391"
+    },
+    {
+      "county": "Essex",
+      "district": "CALDWELL BORO TWP",
+      "name": "Caldwell Boro",
+      "kind": "Township",
+      "general_rate_pct": "3.257",
+      "effective_rate_pct": "2.254"
+    },
+    {
+      "county": "Essex",
+      "district": "CEDAR GROVE TWP",
+      "name": "Cedar Grove",
+      "kind": "Township",
+      "general_rate_pct": "2.603",
+      "effective_rate_pct": "1.943"
+    },
+    {
+      "county": "Essex",
+      "district": "EAST ORANGE CITY",
+      "name": "East Orange",
+      "kind": "City",
+      "general_rate_pct": "3.241",
+      "effective_rate_pct": "2.886"
+    },
+    {
+      "county": "Essex",
+      "district": "ESSEX FELLS TWP",
+      "name": "Essex Fells",
+      "kind": "Township",
+      "general_rate_pct": "2.311",
+      "effective_rate_pct": "1.885"
+    },
+    {
+      "county": "Essex",
+      "district": "FAIRFIELD TWP",
+      "name": "Fairfield",
+      "kind": "Township",
+      "general_rate_pct": "2.081",
+      "effective_rate_pct": "1.645"
+    },
+    {
+      "county": "Essex",
+      "district": "GLEN RIDGE TWP",
+      "name": "Glen Ridge",
+      "kind": "Township",
+      "general_rate_pct": "3.508",
+      "effective_rate_pct": "2.257"
+    },
+    {
+      "county": "Essex",
+      "district": "IRVINGTON TWP",
+      "name": "Irvington",
+      "kind": "Township",
+      "general_rate_pct": "2.587",
+      "effective_rate_pct": "2.913"
+    },
+    {
+      "county": "Essex",
+      "district": "LIVINGSTON TWP",
+      "name": "Livingston",
+      "kind": "Township",
+      "general_rate_pct": "2.531",
+      "effective_rate_pct": "1.882"
+    },
+    {
+      "county": "Essex",
+      "district": "MAPLEWOOD TWP",
+      "name": "Maplewood",
+      "kind": "Township",
+      "general_rate_pct": "2.401",
+      "effective_rate_pct": "2.434"
+    },
+    {
+      "county": "Essex",
+      "district": "MILLBURN TWP",
+      "name": "Millburn",
+      "kind": "Township",
+      "general_rate_pct": "2.019",
+      "effective_rate_pct": "1.571"
+    },
+    {
+      "county": "Essex",
+      "district": "MONTCLAIR TWP",
+      "name": "Montclair",
+      "kind": "Township",
+      "general_rate_pct": "3.516",
+      "effective_rate_pct": "2.160"
+    },
+    {
+      "county": "Essex",
+      "district": "NEWARK CITY",
+      "name": "Newark",
+      "kind": "City",
+      "general_rate_pct": "3.999",
+      "effective_rate_pct": "1.845"
+    },
+    {
+      "county": "Essex",
+      "district": "NORTH CALDWELL TWP",
+      "name": "North Caldwell",
+      "kind": "Township",
+      "general_rate_pct": "2.308",
+      "effective_rate_pct": "1.769"
+    },
+    {
+      "county": "Essex",
+      "district": "NUTLEY TWP",
+      "name": "Nutley",
+      "kind": "Township",
+      "general_rate_pct": "2.699",
+      "effective_rate_pct": "2.426"
+    },
+    {
+      "county": "Essex",
+      "district": "ORANGE CITY TWP",
+      "name": "Orange City",
+      "kind": "Township",
+      "general_rate_pct": "4.030",
+      "effective_rate_pct": "3.765"
+    },
+    {
+      "county": "Essex",
+      "district": "ROSELAND BORO",
+      "name": "Roseland",
+      "kind": "Borough",
+      "general_rate_pct": "1.862",
+      "effective_rate_pct": "1.817"
+    },
+    {
+      "county": "Essex",
+      "district": "SOUTH ORANGE VILLAGE TWP",
+      "name": "South Orange Village",
+      "kind": "Township",
+      "general_rate_pct": "2.584",
+      "effective_rate_pct": "2.469"
+    },
+    {
+      "county": "Essex",
+      "district": "VERONA TWP",
+      "name": "Verona",
+      "kind": "Township",
+      "general_rate_pct": "3.165",
+      "effective_rate_pct": "2.216"
+    },
+    {
+      "county": "Essex",
+      "district": "WEST CALDWELL TWP",
+      "name": "West Caldwell",
+      "kind": "Township",
+      "general_rate_pct": "2.749",
+      "effective_rate_pct": "2.096"
+    },
+    {
+      "county": "Essex",
+      "district": "WEST ORANGE TWP",
+      "name": "West Orange",
+      "kind": "Township",
+      "general_rate_pct": "2.627",
+      "effective_rate_pct": "3.080"
+    },
+    {
+      "county": "Gloucester",
+      "district": "CLAYTON BORO",
+      "name": "Clayton",
+      "kind": "Borough",
+      "general_rate_pct": "2.569",
+      "effective_rate_pct": "2.586"
+    },
+    {
+      "county": "Gloucester",
+      "district": "DEPTFORD TWP",
+      "name": "Deptford",
+      "kind": "Township",
+      "general_rate_pct": "3.440",
+      "effective_rate_pct": "2.309"
+    },
+    {
+      "county": "Gloucester",
+      "district": "EAST GREENWICH TWP",
+      "name": "East Greenwich",
+      "kind": "Township",
+      "general_rate_pct": "3.187",
+      "effective_rate_pct": "2.141"
+    },
+    {
+      "county": "Gloucester",
+      "district": "ELK TWP",
+      "name": "Elk",
+      "kind": "Township",
+      "general_rate_pct": "3.688",
+      "effective_rate_pct": "2.361"
+    },
+    {
+      "county": "Gloucester",
+      "district": "FRANKLIN TWP",
+      "name": "Franklin",
+      "kind": "Township",
+      "general_rate_pct": "3.741",
+      "effective_rate_pct": "2.328"
+    },
+    {
+      "county": "Gloucester",
+      "district": "GLASSBORO BORO",
+      "name": "Glassboro",
+      "kind": "Borough",
+      "general_rate_pct": "3.637",
+      "effective_rate_pct": "2.341"
+    },
+    {
+      "county": "Gloucester",
+      "district": "GREENWICH TWP",
+      "name": "Greenwich",
+      "kind": "Township",
+      "general_rate_pct": "3.566",
+      "effective_rate_pct": "2.337"
+    },
+    {
+      "county": "Gloucester",
+      "district": "HARRISON TWP",
+      "name": "Harrison",
+      "kind": "Township",
+      "general_rate_pct": "3.300",
+      "effective_rate_pct": "2.138"
+    },
+    {
+      "county": "Gloucester",
+      "district": "LOGAN TWP",
+      "name": "Logan",
+      "kind": "Township",
+      "general_rate_pct": "1.445",
+      "effective_rate_pct": "1.487"
+    },
+    {
+      "county": "Gloucester",
+      "district": "MANTUA TWP",
+      "name": "Mantua",
+      "kind": "Township",
+      "general_rate_pct": "2.516",
+      "effective_rate_pct": "2.287"
+    },
+    {
+      "county": "Gloucester",
+      "district": "MONROE TWP",
+      "name": "Monroe",
+      "kind": "Township",
+      "general_rate_pct": "3.769",
+      "effective_rate_pct": "2.473"
+    },
+    {
+      "county": "Gloucester",
+      "district": "NATIONAL PARK BORO",
+      "name": "National Park",
+      "kind": "Borough",
+      "general_rate_pct": "4.783",
+      "effective_rate_pct": "3.111"
+    },
+    {
+      "county": "Gloucester",
+      "district": "NEWFIELD BORO",
+      "name": "Newfield",
+      "kind": "Borough",
+      "general_rate_pct": "3.743",
+      "effective_rate_pct": "2.441"
+    },
+    {
+      "county": "Gloucester",
+      "district": "PAULSBORO BORO",
+      "name": "Paulsboro",
+      "kind": "Borough",
+      "general_rate_pct": "4.854",
+      "effective_rate_pct": "3.225"
+    },
+    {
+      "county": "Gloucester",
+      "district": "PITMAN BORO",
+      "name": "Pitman",
+      "kind": "Borough",
+      "general_rate_pct": "3.596",
+      "effective_rate_pct": "2.817"
+    },
+    {
+      "county": "Gloucester",
+      "district": "SO HARRISON TWP",
+      "name": "So Harrison",
+      "kind": "Township",
+      "general_rate_pct": "3.306",
+      "effective_rate_pct": "2.049"
+    },
+    {
+      "county": "Gloucester",
+      "district": "SWEDESBORO BORO",
+      "name": "Swedesboro",
+      "kind": "Borough",
+      "general_rate_pct": "4.358",
+      "effective_rate_pct": "2.672"
+    },
+    {
+      "county": "Gloucester",
+      "district": "WASHINGTON TWP",
+      "name": "Washington",
+      "kind": "Township",
+      "general_rate_pct": "3.665",
+      "effective_rate_pct": "2.412"
+    },
+    {
+      "county": "Gloucester",
+      "district": "WENONAH BORO",
+      "name": "Wenonah",
+      "kind": "Borough",
+      "general_rate_pct": "4.481",
+      "effective_rate_pct": "3.020"
+    },
+    {
+      "county": "Gloucester",
+      "district": "WEST DEPTFORD TWP",
+      "name": "West Deptford",
+      "kind": "Township",
+      "general_rate_pct": "3.483",
+      "effective_rate_pct": "2.279"
+    },
+    {
+      "county": "Gloucester",
+      "district": "WESTVILLE BORO",
+      "name": "Westville",
+      "kind": "Borough",
+      "general_rate_pct": "5.387",
+      "effective_rate_pct": "3.169"
+    },
+    {
+      "county": "Gloucester",
+      "district": "WOODBURY CITY",
+      "name": "Woodbury",
+      "kind": "City",
+      "general_rate_pct": "4.865",
+      "effective_rate_pct": "3.254"
+    },
+    {
+      "county": "Gloucester",
+      "district": "WOODBURY HEIGHTS BORO",
+      "name": "Woodbury Heights",
+      "kind": "Borough",
+      "general_rate_pct": "4.832",
+      "effective_rate_pct": "3.217"
+    },
+    {
+      "county": "Gloucester",
+      "district": "WOOLWICH TWP",
+      "name": "Woolwich",
+      "kind": "Township",
+      "general_rate_pct": "3.377",
+      "effective_rate_pct": "2.314"
+    },
+    {
+      "county": "Hudson",
+      "district": "BAYONNE CITY",
+      "name": "Bayonne",
+      "kind": "City",
+      "general_rate_pct": "2.880",
+      "effective_rate_pct": "1.987"
+    },
+    {
+      "county": "Hudson",
+      "district": "EAST NEWARK BORO",
+      "name": "East Newark",
+      "kind": "Borough",
+      "general_rate_pct": "3.076",
+      "effective_rate_pct": "1.620"
+    },
+    {
+      "county": "Hudson",
+      "district": "GUTTENBERG TOWN",
+      "name": "Guttenberg",
+      "kind": "Town",
+      "general_rate_pct": "4.181",
+      "effective_rate_pct": "2.435"
+    },
+    {
+      "county": "Hudson",
+      "district": "HARRISON TOWN",
+      "name": "Harrison",
+      "kind": "Town",
+      "general_rate_pct": "2.384",
+      "effective_rate_pct": "1.704"
+    },
+    {
+      "county": "Hudson",
+      "district": "HOBOKEN CITY",
+      "name": "Hoboken",
+      "kind": "City",
+      "general_rate_pct": "1.805",
+      "effective_rate_pct": "1.070"
+    },
+    {
+      "county": "Hudson",
+      "district": "JERSEY CITY CITY",
+      "name": "Jersey City",
+      "kind": "City",
+      "general_rate_pct": "2.335",
+      "effective_rate_pct": "1.847"
+    },
+    {
+      "county": "Hudson",
+      "district": "KEARNY TOWN",
+      "name": "Kearny",
+      "kind": "Town",
+      "general_rate_pct": "10.848",
+      "effective_rate_pct": "1.985"
+    },
+    {
+      "county": "Hudson",
+      "district": "NORTH BERGEN TWP",
+      "name": "North Bergen",
+      "kind": "Township",
+      "general_rate_pct": "1.828",
+      "effective_rate_pct": "1.661"
+    },
+    {
+      "county": "Hudson",
+      "district": "SECAUCUS TOWN",
+      "name": "Secaucus",
+      "kind": "Town",
+      "general_rate_pct": "4.268",
+      "effective_rate_pct": "1.549"
+    },
+    {
+      "county": "Hudson",
+      "district": "UNION CITY CITY",
+      "name": "Union City",
+      "kind": "City",
+      "general_rate_pct": "1.848",
+      "effective_rate_pct": "1.859"
+    },
+    {
+      "county": "Hudson",
+      "district": "WEEHAWKEN TWP",
+      "name": "Weehawken",
+      "kind": "Township",
+      "general_rate_pct": "2.046",
+      "effective_rate_pct": "1.853"
+    },
+    {
+      "county": "Hudson",
+      "district": "WEST NEW YORK TOWN",
+      "name": "West New York",
+      "kind": "Town",
+      "general_rate_pct": "8.707",
+      "effective_rate_pct": "1.771"
+    },
+    {
+      "county": "Hunterdon",
+      "district": "ALEXANDRIA TWP",
+      "name": "Alexandria",
+      "kind": "Township",
+      "general_rate_pct": "3.081",
+      "effective_rate_pct": "2.197"
+    },
+    {
+      "county": "Hunterdon",
+      "district": "BETHLEHEM TWP",
+      "name": "Bethlehem",
+      "kind": "Township",
+      "general_rate_pct": "2.021",
+      "effective_rate_pct": "2.350"
+    },
+    {
+      "county": "Hunterdon",
+      "district": "BLOOMSBURY BORO",
+      "name": "Bloomsbury",
+      "kind": "Borough",
+      "general_rate_pct": "3.667",
+      "effective_rate_pct": "2.391"
+    },
+    {
+      "county": "Hunterdon",
+      "district": "CALIFON BORO",
+      "name": "Califon",
+      "kind": "Borough",
+      "general_rate_pct": "3.897",
+      "effective_rate_pct": "2.905"
+    },
+    {
+      "county": "Hunterdon",
+      "district": "CLINTON TOWN",
+      "name": "Clinton",
+      "kind": "Town",
+      "general_rate_pct": "2.948",
+      "effective_rate_pct": "2.808"
+    },
+    {
+      "county": "Hunterdon",
+      "district": "CLINTON TWP",
+      "name": "Clinton",
+      "kind": "Township",
+      "general_rate_pct": "3.104",
+      "effective_rate_pct": "2.501"
+    },
+    {
+      "county": "Hunterdon",
+      "district": "DELAWARE TWP",
+      "name": "Delaware",
+      "kind": "Township",
+      "general_rate_pct": "2.883",
+      "effective_rate_pct": "1.946"
+    },
+    {
+      "county": "Hunterdon",
+      "district": "EAST AMWELL TWP",
+      "name": "East Amwell",
+      "kind": "Township",
+      "general_rate_pct": "2.621",
+      "effective_rate_pct": "1.782"
+    },
+    {
+      "county": "Hunterdon",
+      "district": "FLEMINGTON BORO",
+      "name": "Flemington",
+      "kind": "Borough",
+      "general_rate_pct": "2.736",
+      "effective_rate_pct": "2.984"
+    },
+    {
+      "county": "Hunterdon",
+      "district": "FRANKLIN TWP",
+      "name": "Franklin",
+      "kind": "Township",
+      "general_rate_pct": "3.005",
+      "effective_rate_pct": "2.664"
+    },
+    {
+      "county": "Hunterdon",
+      "district": "FRENCHTOWN BORO",
+      "name": "Frenchtown",
+      "kind": "Borough",
+      "general_rate_pct": "2.731",
+      "effective_rate_pct": "2.700"
+    },
+    {
+      "county": "Hunterdon",
+      "district": "GLEN GARDNER BORO",
+      "name": "Glen Gardner",
+      "kind": "Borough",
+      "general_rate_pct": "2.057",
+      "effective_rate_pct": "2.405"
+    },
+    {
+      "county": "Hunterdon",
+      "district": "HAMPTON BORO",
+      "name": "Hampton",
+      "kind": "Borough",
+      "general_rate_pct": "4.016",
+      "effective_rate_pct": "3.483"
+    },
+    {
+      "county": "Hunterdon",
+      "district": "HIGH BRIDGE BORO",
+      "name": "High Bridge",
+      "kind": "Borough",
+      "general_rate_pct": "3.324",
+      "effective_rate_pct": "3.152"
+    },
+    {
+      "county": "Hunterdon",
+      "district": "HOLLAND TWP",
+      "name": "Holland",
+      "kind": "Township",
+      "general_rate_pct": "3.346",
+      "effective_rate_pct": "2.152"
+    },
+    {
+      "county": "Hunterdon",
+      "district": "KINGWOOD TWP",
+      "name": "Kingwood",
+      "kind": "Township",
+      "general_rate_pct": "2.606",
+      "effective_rate_pct": "1.897"
+    },
+    {
+      "county": "Hunterdon",
+      "district": "LAMBERTVILLE CITY",
+      "name": "Lambertville",
+      "kind": "City",
+      "general_rate_pct": "2.126",
+      "effective_rate_pct": "1.902"
+    },
+    {
+      "county": "Hunterdon",
+      "district": "LEBANON BORO",
+      "name": "Lebanon",
+      "kind": "Borough",
+      "general_rate_pct": "2.776",
+      "effective_rate_pct": "2.273"
+    },
+    {
+      "county": "Hunterdon",
+      "district": "LEBANON TWP",
+      "name": "Lebanon",
+      "kind": "Township",
+      "general_rate_pct": "2.969",
+      "effective_rate_pct": "2.196"
+    },
+    {
+      "county": "Hunterdon",
+      "district": "MILFORD BORO",
+      "name": "Milford",
+      "kind": "Borough",
+      "general_rate_pct": "4.027",
+      "effective_rate_pct": "2.944"
+    },
+    {
+      "county": "Hunterdon",
+      "district": "RARITAN TWP",
+      "name": "Raritan",
+      "kind": "Township",
+      "general_rate_pct": "3.029",
+      "effective_rate_pct": "2.121"
+    },
+    {
+      "county": "Hunterdon",
+      "district": "READINGTON TWP",
+      "name": "Readington",
+      "kind": "Township",
+      "general_rate_pct": "2.798",
+      "effective_rate_pct": "2.031"
+    },
+    {
+      "county": "Hunterdon",
+      "district": "STOCKTON BORO",
+      "name": "Stockton",
+      "kind": "Borough",
+      "general_rate_pct": "2.055",
+      "effective_rate_pct": "1.952"
+    },
+    {
+      "county": "Hunterdon",
+      "district": "TEWKSBURY TWP",
+      "name": "Tewksbury",
+      "kind": "Township",
+      "general_rate_pct": "2.519",
+      "effective_rate_pct": "1.972"
+    },
+    {
+      "county": "Hunterdon",
+      "district": "UNION TWP",
+      "name": "Union",
+      "kind": "Township",
+      "general_rate_pct": "2.197",
+      "effective_rate_pct": "2.085"
+    },
+    {
+      "county": "Hunterdon",
+      "district": "WEST AMWELL TWP",
+      "name": "West Amwell",
+      "kind": "Township",
+      "general_rate_pct": "2.128",
+      "effective_rate_pct": "2.187"
+    },
+    {
+      "county": "Mercer",
+      "district": "EAST WINDSOR TWP",
+      "name": "East Windsor",
+      "kind": "Township",
+      "general_rate_pct": "3.627",
+      "effective_rate_pct": "2.341"
+    },
+    {
+      "county": "Mercer",
+      "district": "EWING TWP",
+      "name": "Ewing",
+      "kind": "Township",
+      "general_rate_pct": "4.051",
+      "effective_rate_pct": "2.690"
+    },
+    {
+      "county": "Mercer",
+      "district": "HAMILTON TWP",
+      "name": "Hamilton",
+      "kind": "Township",
+      "general_rate_pct": "3.708",
+      "effective_rate_pct": "2.434"
+    },
+    {
+      "county": "Mercer",
+      "district": "HIGHTSTOWN BORO",
+      "name": "Hightstown",
+      "kind": "Borough",
+      "general_rate_pct": "5.109",
+      "effective_rate_pct": "3.028"
+    },
+    {
+      "county": "Mercer",
+      "district": "HOPEWELL BORO",
+      "name": "Hopewell",
+      "kind": "Borough",
+      "general_rate_pct": "3.498",
+      "effective_rate_pct": "2.545"
+    },
+    {
+      "county": "Mercer",
+      "district": "HOPEWELL TWP",
+      "name": "Hopewell",
+      "kind": "Township",
+      "general_rate_pct": "3.129",
+      "effective_rate_pct": "2.343"
+    },
+    {
+      "county": "Mercer",
+      "district": "LAWRENCE TWP",
+      "name": "Lawrence",
+      "kind": "Township",
+      "general_rate_pct": "3.165",
+      "effective_rate_pct": "2.376"
+    },
+    {
+      "county": "Mercer",
+      "district": "PENNINGTON BORO",
+      "name": "Pennington",
+      "kind": "Borough",
+      "general_rate_pct": "3.308",
+      "effective_rate_pct": "2.420"
+    },
+    {
+      "county": "Mercer",
+      "district": "TRENTON CITY",
+      "name": "Trenton",
+      "kind": "City",
+      "general_rate_pct": "5.890",
+      "effective_rate_pct": "3.468"
+    },
+    {
+      "county": "Mercer",
+      "district": "ROBBINSVILLE TWP",
+      "name": "Robbinsville",
+      "kind": "Township",
+      "general_rate_pct": "3.488",
+      "effective_rate_pct": "2.345"
+    },
+    {
+      "county": "Mercer",
+      "district": "WEST WINDSOR TWP",
+      "name": "West Windsor",
+      "kind": "Township",
+      "general_rate_pct": "3.162",
+      "effective_rate_pct": "2.080"
+    },
+    {
+      "county": "Mercer",
+      "district": "PRINCETON",
+      "name": "Princeton",
+      "kind": "",
+      "general_rate_pct": "2.733",
+      "effective_rate_pct": "1.814"
+    },
+    {
+      "county": "Middlesex",
+      "district": "CARTERET BORO",
+      "name": "Carteret",
+      "kind": "Borough",
+      "general_rate_pct": "1.568",
+      "effective_rate_pct": "1.760"
+    },
+    {
+      "county": "Middlesex",
+      "district": "CRANBURY TWP",
+      "name": "Cranbury",
+      "kind": "Township",
+      "general_rate_pct": "1.836",
+      "effective_rate_pct": "1.454"
+    },
+    {
+      "county": "Middlesex",
+      "district": "DUNELLEN BORO",
+      "name": "Dunellen",
+      "kind": "Borough",
+      "general_rate_pct": "2.448",
+      "effective_rate_pct": "2.399"
+    },
+    {
+      "county": "Middlesex",
+      "district": "EAST BRUNSWICK TWP",
+      "name": "East Brunswick",
+      "kind": "Township",
+      "general_rate_pct": "12.177",
+      "effective_rate_pct": "2.287"
+    },
+    {
+      "county": "Middlesex",
+      "district": "EDISON TWP",
+      "name": "Edison",
+      "kind": "Township",
+      "general_rate_pct": "5.725",
+      "effective_rate_pct": "2.005"
+    },
+    {
+      "county": "Middlesex",
+      "district": "HELMETTA BORO",
+      "name": "Helmetta",
+      "kind": "Borough",
+      "general_rate_pct": "3.558",
+      "effective_rate_pct": "2.054"
+    },
+    {
+      "county": "Middlesex",
+      "district": "HIGHLAND PARK BORO",
+      "name": "Highland Park",
+      "kind": "Borough",
+      "general_rate_pct": "2.723",
+      "effective_rate_pct": "2.802"
+    },
+    {
+      "county": "Middlesex",
+      "district": "JAMESBURG BORO",
+      "name": "Jamesburg",
+      "kind": "Borough",
+      "general_rate_pct": "6.955",
+      "effective_rate_pct": "2.631"
+    },
+    {
+      "county": "Middlesex",
+      "district": "METUCHEN BORO",
+      "name": "Metuchen",
+      "kind": "Borough",
+      "general_rate_pct": "7.255",
+      "effective_rate_pct": "2.374"
+    },
+    {
+      "county": "Middlesex",
+      "district": "MIDDLESEX BORO",
+      "name": "Middlesex",
+      "kind": "Borough",
+      "general_rate_pct": "2.120",
+      "effective_rate_pct": "2.164"
+    },
+    {
+      "county": "Middlesex",
+      "district": "MILLTOWN BORO",
+      "name": "Milltown",
+      "kind": "Borough",
+      "general_rate_pct": "6.951",
+      "effective_rate_pct": "2.500"
+    },
+    {
+      "county": "Middlesex",
+      "district": "MONROE TWP",
+      "name": "Monroe",
+      "kind": "Township",
+      "general_rate_pct": "2.740",
+      "effective_rate_pct": "1.557"
+    },
+    {
+      "county": "Middlesex",
+      "district": "NEW BRUNSWICK CITY",
+      "name": "New Brunswick",
+      "kind": "City",
+      "general_rate_pct": "2.688",
+      "effective_rate_pct": "2.092"
+    },
+    {
+      "county": "Middlesex",
+      "district": "NORTH BRUNSWICK TWP",
+      "name": "North Brunswick",
+      "kind": "Township",
+      "general_rate_pct": "6.571",
+      "effective_rate_pct": "2.352"
+    },
+    {
+      "county": "Middlesex",
+      "district": "OLD BRIDGE TWP",
+      "name": "Old Bridge",
+      "kind": "Township",
+      "general_rate_pct": "6.094",
+      "effective_rate_pct": "1.836"
+    },
+    {
+      "county": "Middlesex",
+      "district": "PERTH AMBOY CITY",
+      "name": "Perth Amboy",
+      "kind": "City",
+      "general_rate_pct": "3.178",
+      "effective_rate_pct": "2.296"
+    },
+    {
+      "county": "Middlesex",
+      "district": "PISCATAWAY TWP",
+      "name": "Piscataway",
+      "kind": "Township",
+      "general_rate_pct": "1.750",
+      "effective_rate_pct": "1.708"
+    },
+    {
+      "county": "Middlesex",
+      "district": "PLAINSBORO TWP",
+      "name": "Plainsboro",
+      "kind": "Township",
+      "general_rate_pct": "2.766",
+      "effective_rate_pct": "2.294"
+    },
+    {
+      "county": "Middlesex",
+      "district": "SAYREVILLE BORO",
+      "name": "Sayreville",
+      "kind": "Borough",
+      "general_rate_pct": "6.259",
+      "effective_rate_pct": "2.098"
+    },
+    {
+      "county": "Middlesex",
+      "district": "SOUTH AMBOY CITY",
+      "name": "South Amboy",
+      "kind": "City",
+      "general_rate_pct": "3.217",
+      "effective_rate_pct": "2.056"
+    },
+    {
+      "county": "Middlesex",
+      "district": "SOUTH BRUNSWICK TWP",
+      "name": "South Brunswick",
+      "kind": "Township",
+      "general_rate_pct": "5.578",
+      "effective_rate_pct": "1.938"
+    },
+    {
+      "county": "Middlesex",
+      "district": "SOUTH PLAINFIELD BORO",
+      "name": "South Plainfield",
+      "kind": "Borough",
+      "general_rate_pct": "7.316",
+      "effective_rate_pct": "2.023"
+    },
+    {
+      "county": "Middlesex",
+      "district": "SOUTH RIVER BORO",
+      "name": "South River",
+      "kind": "Borough",
+      "general_rate_pct": "2.669",
+      "effective_rate_pct": "1.797"
+    },
+    {
+      "county": "Middlesex",
+      "district": "SPOTSWOOD BORO",
+      "name": "Spotswood",
+      "kind": "Borough",
+      "general_rate_pct": "3.792",
+      "effective_rate_pct": "2.276"
+    },
+    {
+      "county": "Middlesex",
+      "district": "WOODBRIDGE TWP",
+      "name": "Woodbridge",
+      "kind": "Township",
+      "general_rate_pct": "12.034",
+      "effective_rate_pct": "2.234"
+    },
+    {
+      "county": "Monmouth",
+      "district": "ABERDEEN TWP",
+      "name": "Aberdeen",
+      "kind": "Township",
+      "general_rate_pct": "1.824",
+      "effective_rate_pct": "1.949"
+    },
+    {
+      "county": "Monmouth",
+      "district": "ALLENHURST BORO",
+      "name": "Allenhurst",
+      "kind": "Borough",
+      "general_rate_pct": "0.497",
+      "effective_rate_pct": "0.528"
+    },
+    {
+      "county": "Monmouth",
+      "district": "ALLENTOWN BORO",
+      "name": "Allentown",
+      "kind": "Borough",
+      "general_rate_pct": "3.547",
+      "effective_rate_pct": "2.360"
+    },
+    {
+      "county": "Monmouth",
+      "district": "ASBURY PARK CITY",
+      "name": "Asbury Park",
+      "kind": "City",
+      "general_rate_pct": "1.752",
+      "effective_rate_pct": "1.763"
+    },
+    {
+      "county": "Monmouth",
+      "district": "ATLANTIC HIGHLANDS BORO",
+      "name": "Atlantic Highlands",
+      "kind": "Borough",
+      "general_rate_pct": "1.530",
+      "effective_rate_pct": "1.538"
+    },
+    {
+      "county": "Monmouth",
+      "district": "AVON BY THE SEA BORO",
+      "name": "Avon By The Sea",
+      "kind": "Borough",
+      "general_rate_pct": "0.923",
+      "effective_rate_pct": "0.710"
+    },
+    {
+      "county": "Monmouth",
+      "district": "BELMAR BORO",
+      "name": "Belmar",
+      "kind": "Borough",
+      "general_rate_pct": "1.570",
+      "effective_rate_pct": "0.955"
+    },
+    {
+      "county": "Monmouth",
+      "district": "BRADLEY BEACH BORO",
+      "name": "Bradley Beach",
+      "kind": "Borough",
+      "general_rate_pct": "0.885",
+      "effective_rate_pct": "0.915"
+    },
+    {
+      "county": "Monmouth",
+      "district": "BRIELLE BORO",
+      "name": "Brielle",
+      "kind": "Borough",
+      "general_rate_pct": "1.203",
+      "effective_rate_pct": "1.284"
+    },
+    {
+      "county": "Monmouth",
+      "district": "COLTS NECK TOWNSHIP",
+      "name": "Colts Neck Township",
+      "kind": "",
+      "general_rate_pct": "1.394",
+      "effective_rate_pct": "1.489"
+    },
+    {
+      "county": "Monmouth",
+      "district": "DEAL BORO",
+      "name": "Deal",
+      "kind": "Borough",
+      "general_rate_pct": "0.411",
+      "effective_rate_pct": "0.435"
+    },
+    {
+      "county": "Monmouth",
+      "district": "EATONTOWN BORO",
+      "name": "Eatontown",
+      "kind": "Borough",
+      "general_rate_pct": "1.758",
+      "effective_rate_pct": "1.576"
+    },
+    {
+      "county": "Monmouth",
+      "district": "ENGLISHTOWN BORO",
+      "name": "Englishtown",
+      "kind": "Borough",
+      "general_rate_pct": "1.799",
+      "effective_rate_pct": "1.930"
+    },
+    {
+      "county": "Monmouth",
+      "district": "FAIR HAVEN BORO",
+      "name": "Fair Haven",
+      "kind": "Borough",
+      "general_rate_pct": "1.427",
+      "effective_rate_pct": "1.454"
+    },
+    {
+      "county": "Monmouth",
+      "district": "FARMINGDALE BORO",
+      "name": "Farmingdale",
+      "kind": "Borough",
+      "general_rate_pct": "1.725",
+      "effective_rate_pct": "1.789"
+    },
+    {
+      "county": "Monmouth",
+      "district": "FREEHOLD BORO",
+      "name": "Freehold",
+      "kind": "Borough",
+      "general_rate_pct": "2.005",
+      "effective_rate_pct": "2.141"
+    },
+    {
+      "county": "Monmouth",
+      "district": "FREEHOLD TWP",
+      "name": "Freehold",
+      "kind": "Township",
+      "general_rate_pct": "1.673",
+      "effective_rate_pct": "1.742"
+    },
+    {
+      "county": "Monmouth",
+      "district": "HAZLET TWP",
+      "name": "Hazlet",
+      "kind": "Township",
+      "general_rate_pct": "1.933",
+      "effective_rate_pct": "1.956"
+    },
+    {
+      "county": "Monmouth",
+      "district": "HIGHLANDS BORO",
+      "name": "Highlands",
+      "kind": "Borough",
+      "general_rate_pct": "1.710",
+      "effective_rate_pct": "1.935"
+    },
+    {
+      "county": "Monmouth",
+      "district": "HOLMDEL TWP",
+      "name": "Holmdel",
+      "kind": "Township",
+      "general_rate_pct": "1.539",
+      "effective_rate_pct": "1.657"
+    },
+    {
+      "county": "Monmouth",
+      "district": "HOWELL TWP",
+      "name": "Howell",
+      "kind": "Township",
+      "general_rate_pct": "1.659",
+      "effective_rate_pct": "1.708"
+    },
+    {
+      "county": "Monmouth",
+      "district": "INTERLAKEN BORO",
+      "name": "Interlaken",
+      "kind": "Borough",
+      "general_rate_pct": "0.799",
+      "effective_rate_pct": "0.857"
+    },
+    {
+      "county": "Monmouth",
+      "district": "KEANSBURG BORO",
+      "name": "Keansburg",
+      "kind": "Borough",
+      "general_rate_pct": "2.143",
+      "effective_rate_pct": "2.429"
+    },
+    {
+      "county": "Monmouth",
+      "district": "KEYPORT BORO",
+      "name": "Keyport",
+      "kind": "Borough",
+      "general_rate_pct": "1.992",
+      "effective_rate_pct": "2.063"
+    },
+    {
+      "county": "Monmouth",
+      "district": "LITTLE SILVER BORO",
+      "name": "Little Silver",
+      "kind": "Borough",
+      "general_rate_pct": "1.437",
+      "effective_rate_pct": "1.638"
+    },
+    {
+      "county": "Monmouth",
+      "district": "LOCH ARBOUR VILLAGE",
+      "name": "Loch Arbour",
+      "kind": "Village",
+      "general_rate_pct": "0.379",
+      "effective_rate_pct": "0.412"
+    },
+    {
+      "county": "Monmouth",
+      "district": "LONG BRANCH CITY",
+      "name": "Long Branch",
+      "kind": "City",
+      "general_rate_pct": "1.500",
+      "effective_rate_pct": "1.370"
+    },
+    {
+      "county": "Monmouth",
+      "district": "MANALAPAN TWP",
+      "name": "Manalapan",
+      "kind": "Township",
+      "general_rate_pct": "1.645",
+      "effective_rate_pct": "1.671"
+    },
+    {
+      "county": "Monmouth",
+      "district": "MANASQUAN BORO",
+      "name": "Manasquan",
+      "kind": "Borough",
+      "general_rate_pct": "1.755",
+      "effective_rate_pct": "0.978"
+    },
+    {
+      "county": "Monmouth",
+      "district": "MARLBORO TWP",
+      "name": "Marlboro",
+      "kind": "Township",
+      "general_rate_pct": "2.564",
+      "effective_rate_pct": "1.689"
+    },
+    {
+      "county": "Monmouth",
+      "district": "MATAWAN BORO",
+      "name": "Matawan",
+      "kind": "Borough",
+      "general_rate_pct": "2.087",
+      "effective_rate_pct": "2.263"
+    },
+    {
+      "county": "Monmouth",
+      "district": "MIDDLETOWN TWP",
+      "name": "Middletown",
+      "kind": "Township",
+      "general_rate_pct": "1.614",
+      "effective_rate_pct": "1.735"
+    },
+    {
+      "county": "Monmouth",
+      "district": "MILLSTONE TWP",
+      "name": "Millstone",
+      "kind": "Township",
+      "general_rate_pct": "2.116",
+      "effective_rate_pct": "1.429"
+    },
+    {
+      "county": "Monmouth",
+      "district": "MONMOUTH BEACH BORO",
+      "name": "Monmouth Beach",
+      "kind": "Borough",
+      "general_rate_pct": "0.887",
+      "effective_rate_pct": "0.937"
+    },
+    {
+      "county": "Monmouth",
+      "district": "NEPTUNE TWP",
+      "name": "Neptune",
+      "kind": "Township",
+      "general_rate_pct": "1.770",
+      "effective_rate_pct": "1.866"
+    },
+    {
+      "county": "Monmouth",
+      "district": "NEPTUNE CITY BORO",
+      "name": "Neptune City",
+      "kind": "Borough",
+      "general_rate_pct": "1.767",
+      "effective_rate_pct": "1.868"
+    },
+    {
+      "county": "Monmouth",
+      "district": "OCEAN TWP",
+      "name": "Ocean",
+      "kind": "Township",
+      "general_rate_pct": "1.320",
+      "effective_rate_pct": "1.323"
+    },
+    {
+      "county": "Monmouth",
+      "district": "OCEANPORT BORO",
+      "name": "Oceanport",
+      "kind": "Borough",
+      "general_rate_pct": "1.475",
+      "effective_rate_pct": "1.452"
+    },
+    {
+      "county": "Monmouth",
+      "district": "RED BANK BORO",
+      "name": "Red Bank",
+      "kind": "Borough",
+      "general_rate_pct": "1.822",
+      "effective_rate_pct": "1.780"
+    },
+    {
+      "county": "Monmouth",
+      "district": "ROOSEVELT BORO",
+      "name": "Roosevelt",
+      "kind": "Borough",
+      "general_rate_pct": "2.385",
+      "effective_rate_pct": "2.417"
+    },
+    {
+      "county": "Monmouth",
+      "district": "RUMSON BORO",
+      "name": "Rumson",
+      "kind": "Borough",
+      "general_rate_pct": "1.049",
+      "effective_rate_pct": "1.107"
+    },
+    {
+      "county": "Monmouth",
+      "district": "SEA BRIGHT BORO",
+      "name": "Sea Bright",
+      "kind": "Borough",
+      "general_rate_pct": "0.855",
+      "effective_rate_pct": "0.872"
+    },
+    {
+      "county": "Monmouth",
+      "district": "SEA GIRT BORO",
+      "name": "Sea Girt",
+      "kind": "Borough",
+      "general_rate_pct": "0.499",
+      "effective_rate_pct": "0.520"
+    },
+    {
+      "county": "Monmouth",
+      "district": "SHREWSBURY BORO",
+      "name": "Shrewsbury",
+      "kind": "Borough",
+      "general_rate_pct": "1.661",
+      "effective_rate_pct": "1.787"
+    },
+    {
+      "county": "Monmouth",
+      "district": "SHREWSBURY TWP",
+      "name": "Shrewsbury",
+      "kind": "Township",
+      "general_rate_pct": "1.542",
+      "effective_rate_pct": "1.899"
+    },
+    {
+      "county": "Monmouth",
+      "district": "LAKE COMO BORO",
+      "name": "Lake Como",
+      "kind": "Borough",
+      "general_rate_pct": "1.002",
+      "effective_rate_pct": "1.109"
+    },
+    {
+      "county": "Monmouth",
+      "district": "SPRING LAKE BORO",
+      "name": "Spring Lake",
+      "kind": "Borough",
+      "general_rate_pct": "0.457",
+      "effective_rate_pct": "0.444"
+    },
+    {
+      "county": "Monmouth",
+      "district": "SPRING LAKE HEIGHTS BOR",
+      "name": "Spring Lake Heights Bor",
+      "kind": "",
+      "general_rate_pct": "1.024",
+      "effective_rate_pct": "1.075"
+    },
+    {
+      "county": "Monmouth",
+      "district": "TINTON FALLS BORO",
+      "name": "Tinton Falls",
+      "kind": "Borough",
+      "general_rate_pct": "1.386",
+      "effective_rate_pct": "1.423"
+    },
+    {
+      "county": "Monmouth",
+      "district": "UNION BEACH BORO",
+      "name": "Union Beach",
+      "kind": "Borough",
+      "general_rate_pct": "2.145",
+      "effective_rate_pct": "2.254"
+    },
+    {
+      "county": "Monmouth",
+      "district": "UPPER FREEHOLD TWP",
+      "name": "Upper Freehold",
+      "kind": "Township",
+      "general_rate_pct": "1.848",
+      "effective_rate_pct": "1.965"
+    },
+    {
+      "county": "Monmouth",
+      "district": "WALL TWP",
+      "name": "Wall",
+      "kind": "Township",
+      "general_rate_pct": "2.127",
+      "effective_rate_pct": "1.352"
+    },
+    {
+      "county": "Monmouth",
+      "district": "WEST LONG BRANCH BORO",
+      "name": "West Long Branch",
+      "kind": "Borough",
+      "general_rate_pct": "1.266",
+      "effective_rate_pct": "1.302"
+    },
+    {
+      "county": "Morris",
+      "district": "BOONTON TOWN",
+      "name": "Boonton",
+      "kind": "Town",
+      "general_rate_pct": "3.478",
+      "effective_rate_pct": "2.334"
+    },
+    {
+      "county": "Morris",
+      "district": "BOONTON TWP",
+      "name": "Boonton",
+      "kind": "Township",
+      "general_rate_pct": "2.538",
+      "effective_rate_pct": "1.967"
+    },
+    {
+      "county": "Morris",
+      "district": "BUTLER BORO",
+      "name": "Butler",
+      "kind": "Borough",
+      "general_rate_pct": "2.511",
+      "effective_rate_pct": "2.377"
+    },
+    {
+      "county": "Morris",
+      "district": "CHATHAM BORO",
+      "name": "Chatham",
+      "kind": "Borough",
+      "general_rate_pct": "1.701",
+      "effective_rate_pct": "1.527"
+    },
+    {
+      "county": "Morris",
+      "district": "CHATHAM TWP",
+      "name": "Chatham",
+      "kind": "Township",
+      "general_rate_pct": "2.104",
+      "effective_rate_pct": "1.518"
+    },
+    {
+      "county": "Morris",
+      "district": "CHESTER BORO",
+      "name": "Chester",
+      "kind": "Borough",
+      "general_rate_pct": "2.328",
+      "effective_rate_pct": "2.221"
+    },
+    {
+      "county": "Morris",
+      "district": "CHESTER TWP",
+      "name": "Chester",
+      "kind": "Township",
+      "general_rate_pct": "2.587",
+      "effective_rate_pct": "2.053"
+    },
+    {
+      "county": "Morris",
+      "district": "DENVILLE TWP",
+      "name": "Denville",
+      "kind": "Township",
+      "general_rate_pct": "2.789",
+      "effective_rate_pct": "1.949"
+    },
+    {
+      "county": "Morris",
+      "district": "DOVER TOWN",
+      "name": "Dover",
+      "kind": "Town",
+      "general_rate_pct": "3.490",
+      "effective_rate_pct": "2.379"
+    },
+    {
+      "county": "Morris",
+      "district": "EAST HANOVER TWP",
+      "name": "East Hanover",
+      "kind": "Township",
+      "general_rate_pct": "2.652",
+      "effective_rate_pct": "1.564"
+    },
+    {
+      "county": "Morris",
+      "district": "FLORHAM PARK BORO",
+      "name": "Florham Park",
+      "kind": "Borough",
+      "general_rate_pct": "1.691",
+      "effective_rate_pct": "1.270"
+    },
+    {
+      "county": "Morris",
+      "district": "HANOVER TWP",
+      "name": "Hanover",
+      "kind": "Township",
+      "general_rate_pct": "2.052",
+      "effective_rate_pct": "1.541"
+    },
+    {
+      "county": "Morris",
+      "district": "HARDING TWP",
+      "name": "Harding",
+      "kind": "Township",
+      "general_rate_pct": "1.234",
+      "effective_rate_pct": "0.983"
+    },
+    {
+      "county": "Morris",
+      "district": "JEFFERSON TWP",
+      "name": "Jefferson",
+      "kind": "Township",
+      "general_rate_pct": "3.003",
+      "effective_rate_pct": "2.431"
+    },
+    {
+      "county": "Morris",
+      "district": "KINNELON BORO",
+      "name": "Kinnelon",
+      "kind": "Borough",
+      "general_rate_pct": "2.985",
+      "effective_rate_pct": "2.418"
+    },
+    {
+      "county": "Morris",
+      "district": "LINCOLN PARK BORO",
+      "name": "Lincoln Park",
+      "kind": "Borough",
+      "general_rate_pct": "2.171",
+      "effective_rate_pct": "2.220"
+    },
+    {
+      "county": "Morris",
+      "district": "MADISON BORO",
+      "name": "Madison",
+      "kind": "Borough",
+      "general_rate_pct": "2.254",
+      "effective_rate_pct": "1.535"
+    },
+    {
+      "county": "Morris",
+      "district": "MENDHAM BORO",
+      "name": "Mendham",
+      "kind": "Borough",
+      "general_rate_pct": "2.526",
+      "effective_rate_pct": "1.989"
+    },
+    {
+      "county": "Morris",
+      "district": "MENDHAM TWP",
+      "name": "Mendham",
+      "kind": "Township",
+      "general_rate_pct": "1.839",
+      "effective_rate_pct": "1.785"
+    },
+    {
+      "county": "Morris",
+      "district": "MINE HILL TWP",
+      "name": "Mine Hill",
+      "kind": "Township",
+      "general_rate_pct": "2.820",
+      "effective_rate_pct": "1.902"
+    },
+    {
+      "county": "Morris",
+      "district": "MONTVILLE TWP",
+      "name": "Montville",
+      "kind": "Township",
+      "general_rate_pct": "2.673",
+      "effective_rate_pct": "1.927"
+    },
+    {
+      "county": "Morris",
+      "district": "MORRIS TWP",
+      "name": "Morris",
+      "kind": "Township",
+      "general_rate_pct": "1.968",
+      "effective_rate_pct": "1.547"
+    },
+    {
+      "county": "Morris",
+      "district": "MORRIS PLAINS BORO",
+      "name": "Morris Plains",
+      "kind": "Borough",
+      "general_rate_pct": "2.548",
+      "effective_rate_pct": "1.927"
+    },
+    {
+      "county": "Morris",
+      "district": "MORRISTOWN TOWN",
+      "name": "Morristown",
+      "kind": "Town",
+      "general_rate_pct": "1.760",
+      "effective_rate_pct": "1.681"
+    },
+    {
+      "county": "Morris",
+      "district": "MOUNTAIN LAKES BORO",
+      "name": "Mountain Lakes",
+      "kind": "Borough",
+      "general_rate_pct": "2.299",
+      "effective_rate_pct": "2.096"
+    },
+    {
+      "county": "Morris",
+      "district": "MOUNT ARLINGTON BORO",
+      "name": "Mount Arlington",
+      "kind": "Borough",
+      "general_rate_pct": "2.203",
+      "effective_rate_pct": "1.931"
+    },
+    {
+      "county": "Morris",
+      "district": "MOUNT OLIVE TWP",
+      "name": "Mount Olive",
+      "kind": "Township",
+      "general_rate_pct": "3.366",
+      "effective_rate_pct": "2.378"
+    },
+    {
+      "county": "Morris",
+      "district": "NETCONG BORO",
+      "name": "Netcong",
+      "kind": "Borough",
+      "general_rate_pct": "3.447",
+      "effective_rate_pct": "2.836"
+    },
+    {
+      "county": "Morris",
+      "district": "PARSIPPANY TR HLS TWP",
+      "name": "Parsippany Tr Hls",
+      "kind": "Township",
+      "general_rate_pct": "3.452",
+      "effective_rate_pct": "2.452"
+    },
+    {
+      "county": "Morris",
+      "district": "LONG HILL TWP",
+      "name": "Long Hill",
+      "kind": "Township",
+      "general_rate_pct": "2.201",
+      "effective_rate_pct": "2.104"
+    },
+    {
+      "county": "Morris",
+      "district": "PEQUANNOCK TWP",
+      "name": "Pequannock",
+      "kind": "Township",
+      "general_rate_pct": "1.839",
+      "effective_rate_pct": "1.780"
+    },
+    {
+      "county": "Morris",
+      "district": "RANDOLPH TWP",
+      "name": "Randolph",
+      "kind": "Township",
+      "general_rate_pct": "2.932",
+      "effective_rate_pct": "2.263"
+    },
+    {
+      "county": "Morris",
+      "district": "RIVERDALE BORO",
+      "name": "Riverdale",
+      "kind": "Borough",
+      "general_rate_pct": "1.901",
+      "effective_rate_pct": "1.767"
+    },
+    {
+      "county": "Morris",
+      "district": "ROCKAWAY BORO",
+      "name": "Rockaway",
+      "kind": "Borough",
+      "general_rate_pct": "3.368",
+      "effective_rate_pct": "2.551"
+    },
+    {
+      "county": "Morris",
+      "district": "ROCKAWAY TWP",
+      "name": "Rockaway",
+      "kind": "Township",
+      "general_rate_pct": "2.463",
+      "effective_rate_pct": "2.209"
+    },
+    {
+      "county": "Morris",
+      "district": "ROXBURY TWP",
+      "name": "Roxbury",
+      "kind": "Township",
+      "general_rate_pct": "2.821",
+      "effective_rate_pct": "2.004"
+    },
+    {
+      "county": "Morris",
+      "district": "VICTORY GARDENS BORO",
+      "name": "Victory Gardens",
+      "kind": "Borough",
+      "general_rate_pct": "3.538",
+      "effective_rate_pct": "2.140"
+    },
+    {
+      "county": "Morris",
+      "district": "WASHINGTON TWP",
+      "name": "Washington",
+      "kind": "Township",
+      "general_rate_pct": "3.003",
+      "effective_rate_pct": "2.239"
+    },
+    {
+      "county": "Morris",
+      "district": "WHARTON BORO",
+      "name": "Wharton",
+      "kind": "Borough",
+      "general_rate_pct": "2.607",
+      "effective_rate_pct": "2.486"
+    },
+    {
+      "county": "Ocean",
+      "district": "BARNEGAT TWP",
+      "name": "Barnegat",
+      "kind": "Township",
+      "general_rate_pct": "3.083",
+      "effective_rate_pct": "1.848"
+    },
+    {
+      "county": "Ocean",
+      "district": "BARNEGAT LIGHT BORO",
+      "name": "Barnegat Light",
+      "kind": "Borough",
+      "general_rate_pct": "1.107",
+      "effective_rate_pct": "0.594"
+    },
+    {
+      "county": "Ocean",
+      "district": "BAY HEAD BORO",
+      "name": "Bay Head",
+      "kind": "Borough",
+      "general_rate_pct": "1.105",
+      "effective_rate_pct": "0.646"
+    },
+    {
+      "county": "Ocean",
+      "district": "BEACH HAVEN BORO",
+      "name": "Beach Haven",
+      "kind": "Borough",
+      "general_rate_pct": "1.426",
+      "effective_rate_pct": "0.765"
+    },
+    {
+      "county": "Ocean",
+      "district": "BEACHWOOD BORO",
+      "name": "Beachwood",
+      "kind": "Borough",
+      "general_rate_pct": "3.187",
+      "effective_rate_pct": "1.789"
+    },
+    {
+      "county": "Ocean",
+      "district": "BERKELEY TWP",
+      "name": "Berkeley",
+      "kind": "Township",
+      "general_rate_pct": "2.590",
+      "effective_rate_pct": "1.498"
+    },
+    {
+      "county": "Ocean",
+      "district": "BRICK TWP",
+      "name": "Brick",
+      "kind": "Township",
+      "general_rate_pct": "2.664",
+      "effective_rate_pct": "1.575"
+    },
+    {
+      "county": "Ocean",
+      "district": "TOMS RIVER TWP",
+      "name": "Toms River",
+      "kind": "Township",
+      "general_rate_pct": "1.902",
+      "effective_rate_pct": "1.523"
+    },
+    {
+      "county": "Ocean",
+      "district": "EAGLESWOOD TWP",
+      "name": "Eagleswood",
+      "kind": "Township",
+      "general_rate_pct": "2.987",
+      "effective_rate_pct": "2.024"
+    },
+    {
+      "county": "Ocean",
+      "district": "HARVEY CEDARS BORO",
+      "name": "Harvey Cedars",
+      "kind": "Borough",
+      "general_rate_pct": "1.112",
+      "effective_rate_pct": "0.658"
+    },
+    {
+      "county": "Ocean",
+      "district": "ISLAND HEIGHTS BORO",
+      "name": "Island Heights",
+      "kind": "Borough",
+      "general_rate_pct": "2.234",
+      "effective_rate_pct": "1.469"
+    },
+    {
+      "county": "Ocean",
+      "district": "JACKSON TWP",
+      "name": "Jackson",
+      "kind": "Township",
+      "general_rate_pct": "1.386",
+      "effective_rate_pct": "1.458"
+    },
+    {
+      "county": "Ocean",
+      "district": "LACEY TWP",
+      "name": "Lacey",
+      "kind": "Township",
+      "general_rate_pct": "2.735",
+      "effective_rate_pct": "1.771"
+    },
+    {
+      "county": "Ocean",
+      "district": "LAKEHURST BORO",
+      "name": "Lakehurst",
+      "kind": "Borough",
+      "general_rate_pct": "2.297",
+      "effective_rate_pct": "2.083"
+    },
+    {
+      "county": "Ocean",
+      "district": "LAKEWOOD TWP",
+      "name": "Lakewood",
+      "kind": "Township",
+      "general_rate_pct": "2.462",
+      "effective_rate_pct": "1.378"
+    },
+    {
+      "county": "Ocean",
+      "district": "LAVALLETTE BORO",
+      "name": "Lavallette",
+      "kind": "Borough",
+      "general_rate_pct": "1.014",
+      "effective_rate_pct": "0.619"
+    },
+    {
+      "county": "Ocean",
+      "district": "LITTLE EGG HARBOR TWP",
+      "name": "Little Egg Harbor",
+      "kind": "Township",
+      "general_rate_pct": "3.207",
+      "effective_rate_pct": "1.865"
+    },
+    {
+      "county": "Ocean",
+      "district": "LONG BEACH TWP",
+      "name": "Long Beach",
+      "kind": "Township",
+      "general_rate_pct": "0.913",
+      "effective_rate_pct": "0.665"
+    },
+    {
+      "county": "Ocean",
+      "district": "MANCHESTER TWP",
+      "name": "Manchester",
+      "kind": "Township",
+      "general_rate_pct": "1.455",
+      "effective_rate_pct": "1.514"
+    },
+    {
+      "county": "Ocean",
+      "district": "MANTOLOKING BORO",
+      "name": "Mantoloking",
+      "kind": "Borough",
+      "general_rate_pct": "0.912",
+      "effective_rate_pct": "0.531"
+    },
+    {
+      "county": "Ocean",
+      "district": "OCEAN TWP",
+      "name": "Ocean",
+      "kind": "Township",
+      "general_rate_pct": "1.578",
+      "effective_rate_pct": "1.567"
+    },
+    {
+      "county": "Ocean",
+      "district": "OCEAN GATE BORO",
+      "name": "Ocean Gate",
+      "kind": "Borough",
+      "general_rate_pct": "1.821",
+      "effective_rate_pct": "1.777"
+    },
+    {
+      "county": "Ocean",
+      "district": "PINE BEACH BORO",
+      "name": "Pine Beach",
+      "kind": "Borough",
+      "general_rate_pct": "2.028",
+      "effective_rate_pct": "1.714"
+    },
+    {
+      "county": "Ocean",
+      "district": "PLUMSTED TWP",
+      "name": "Plumsted",
+      "kind": "Township",
+      "general_rate_pct": "3.150",
+      "effective_rate_pct": "1.953"
+    },
+    {
+      "county": "Ocean",
+      "district": "POINT PLEASANT BORO",
+      "name": "Point Pleasant",
+      "kind": "Borough",
+      "general_rate_pct": "2.424",
+      "effective_rate_pct": "1.437"
+    },
+    {
+      "county": "Ocean",
+      "district": "PT PLEASANT BEACH BORO",
+      "name": "Pt Pleasant Beach",
+      "kind": "Borough",
+      "general_rate_pct": "1.803",
+      "effective_rate_pct": "1.095"
+    },
+    {
+      "county": "Ocean",
+      "district": "SEASIDE HEIGHTS BORO",
+      "name": "Seaside Heights",
+      "kind": "Borough",
+      "general_rate_pct": "1.284",
+      "effective_rate_pct": "1.432"
+    },
+    {
+      "county": "Ocean",
+      "district": "SEASIDE PARK BORO",
+      "name": "Seaside Park",
+      "kind": "Borough",
+      "general_rate_pct": "1.735",
+      "effective_rate_pct": "1.083"
+    },
+    {
+      "county": "Ocean",
+      "district": "SHIP BOTTOM BORO",
+      "name": "Ship Bottom",
+      "kind": "Borough",
+      "general_rate_pct": "1.241",
+      "effective_rate_pct": "0.702"
+    },
+    {
+      "county": "Ocean",
+      "district": "SOUTH TOMS RIVER BORO",
+      "name": "South Toms River",
+      "kind": "Borough",
+      "general_rate_pct": "3.520",
+      "effective_rate_pct": "2.123"
+    },
+    {
+      "county": "Ocean",
+      "district": "STAFFORD TWP",
+      "name": "Stafford",
+      "kind": "Township",
+      "general_rate_pct": "2.623",
+      "effective_rate_pct": "1.465"
+    },
+    {
+      "county": "Ocean",
+      "district": "SURF CITY BORO",
+      "name": "Surf City",
+      "kind": "Borough",
+      "general_rate_pct": "1.066",
+      "effective_rate_pct": "0.650"
+    },
+    {
+      "county": "Ocean",
+      "district": "TUCKERTON BORO",
+      "name": "Tuckerton",
+      "kind": "Borough",
+      "general_rate_pct": "3.201",
+      "effective_rate_pct": "1.958"
+    },
+    {
+      "county": "Passaic",
+      "district": "BLOOMINGDALE BORO",
+      "name": "Bloomingdale",
+      "kind": "Borough",
+      "general_rate_pct": "4.718",
+      "effective_rate_pct": "2.790"
+    },
+    {
+      "county": "Passaic",
+      "district": "CLIFTON CITY",
+      "name": "Clifton",
+      "kind": "City",
+      "general_rate_pct": "6.129",
+      "effective_rate_pct": "2.193"
+    },
+    {
+      "county": "Passaic",
+      "district": "HALEDON BORO",
+      "name": "Haledon",
+      "kind": "Borough",
+      "general_rate_pct": "5.428",
+      "effective_rate_pct": "2.771"
+    },
+    {
+      "county": "Passaic",
+      "district": "HAWTHORNE BORO",
+      "name": "Hawthorne",
+      "kind": "Borough",
+      "general_rate_pct": "3.144",
+      "effective_rate_pct": "2.316"
+    },
+    {
+      "county": "Passaic",
+      "district": "LITTLE FALLS TWP",
+      "name": "Little Falls",
+      "kind": "Township",
+      "general_rate_pct": "3.496",
+      "effective_rate_pct": "2.170"
+    },
+    {
+      "county": "Passaic",
+      "district": "NORTH HALEDON BORO",
+      "name": "North Haledon",
+      "kind": "Borough",
+      "general_rate_pct": "3.187",
+      "effective_rate_pct": "2.045"
+    },
+    {
+      "county": "Passaic",
+      "district": "PASSAIC CITY",
+      "name": "Passaic",
+      "kind": "City",
+      "general_rate_pct": "4.258",
+      "effective_rate_pct": "2.113"
+    },
+    {
+      "county": "Passaic",
+      "district": "PATERSON CITY",
+      "name": "Paterson",
+      "kind": "City",
+      "general_rate_pct": "5.335",
+      "effective_rate_pct": "2.421"
+    },
+    {
+      "county": "Passaic",
+      "district": "POMPTON LAKES BORO",
+      "name": "Pompton Lakes",
+      "kind": "Borough",
+      "general_rate_pct": "4.131",
+      "effective_rate_pct": "2.533"
+    },
+    {
+      "county": "Passaic",
+      "district": "PROSPECT PARK BORO",
+      "name": "Prospect Park",
+      "kind": "Borough",
+      "general_rate_pct": "6.231",
+      "effective_rate_pct": "2.913"
+    },
+    {
+      "county": "Passaic",
+      "district": "RINGWOOD BORO",
+      "name": "Ringwood",
+      "kind": "Borough",
+      "general_rate_pct": "4.259",
+      "effective_rate_pct": "2.627"
+    },
+    {
+      "county": "Passaic",
+      "district": "TOTOWA BORO",
+      "name": "Totowa",
+      "kind": "Borough",
+      "general_rate_pct": "2.934",
+      "effective_rate_pct": "1.511"
+    },
+    {
+      "county": "Passaic",
+      "district": "WANAQUE BORO",
+      "name": "Wanaque",
+      "kind": "Borough",
+      "general_rate_pct": "4.541",
+      "effective_rate_pct": "2.642"
+    },
+    {
+      "county": "Passaic",
+      "district": "WAYNE TWP",
+      "name": "Wayne",
+      "kind": "Township",
+      "general_rate_pct": "5.998",
+      "effective_rate_pct": "2.253"
+    },
+    {
+      "county": "Passaic",
+      "district": "WEST MILFORD TWP",
+      "name": "West Milford",
+      "kind": "Township",
+      "general_rate_pct": "4.214",
+      "effective_rate_pct": "2.489"
+    },
+    {
+      "county": "Passaic",
+      "district": "WOODLAND PARK BORO",
+      "name": "Woodland Park",
+      "kind": "Borough",
+      "general_rate_pct": "3.435",
+      "effective_rate_pct": "2.271"
+    },
+    {
+      "county": "Salem",
+      "district": "ALLOWAY TOWNSHIP",
+      "name": "Alloway Township",
+      "kind": "",
+      "general_rate_pct": "3.627",
+      "effective_rate_pct": "2.562"
+    },
+    {
+      "county": "Salem",
+      "district": "CARNEYS POINT TOWNSHIP",
+      "name": "Carneys Point Township",
+      "kind": "",
+      "general_rate_pct": "2.410",
+      "effective_rate_pct": "2.482"
+    },
+    {
+      "county": "Salem",
+      "district": "ELMER BORO",
+      "name": "Elmer",
+      "kind": "Borough",
+      "general_rate_pct": "4.102",
+      "effective_rate_pct": "2.999"
+    },
+    {
+      "county": "Salem",
+      "district": "ELSINBORO TWP",
+      "name": "Elsinboro",
+      "kind": "Township",
+      "general_rate_pct": "3.172",
+      "effective_rate_pct": "2.581"
+    },
+    {
+      "county": "Salem",
+      "district": "LOWER ALLOWAY CREEK TWP",
+      "name": "Lower Alloway Creek",
+      "kind": "Township",
+      "general_rate_pct": "2.004",
+      "effective_rate_pct": "1.058"
+    },
+    {
+      "county": "Salem",
+      "district": "MANNINGTON TWP",
+      "name": "Mannington",
+      "kind": "Township",
+      "general_rate_pct": "3.604",
+      "effective_rate_pct": "2.984"
+    },
+    {
+      "county": "Salem",
+      "district": "OLDMANS TWP",
+      "name": "Oldmans",
+      "kind": "Township",
+      "general_rate_pct": "2.699",
+      "effective_rate_pct": "2.230"
+    },
+    {
+      "county": "Salem",
+      "district": "PENNS GROVE BORO",
+      "name": "Penns Grove",
+      "kind": "Borough",
+      "general_rate_pct": "5.649",
+      "effective_rate_pct": "3.748"
+    },
+    {
+      "county": "Salem",
+      "district": "PENNSVILLE TWP",
+      "name": "Pennsville",
+      "kind": "Township",
+      "general_rate_pct": "5.199",
+      "effective_rate_pct": "3.714"
+    },
+    {
+      "county": "Salem",
+      "district": "PILESGROVE TWP",
+      "name": "Pilesgrove",
+      "kind": "Township",
+      "general_rate_pct": "3.746",
+      "effective_rate_pct": "2.740"
+    },
+    {
+      "county": "Salem",
+      "district": "PITTSGROVE TWP",
+      "name": "Pittsgrove",
+      "kind": "Township",
+      "general_rate_pct": "4.123",
+      "effective_rate_pct": "2.773"
+    },
+    {
+      "county": "Salem",
+      "district": "QUINTON TWP",
+      "name": "Quinton",
+      "kind": "Township",
+      "general_rate_pct": "3.841",
+      "effective_rate_pct": "2.656"
+    },
+    {
+      "county": "Salem",
+      "district": "SALEM CITY",
+      "name": "Salem",
+      "kind": "City",
+      "general_rate_pct": "8.628",
+      "effective_rate_pct": "4.505"
+    },
+    {
+      "county": "Salem",
+      "district": "UPPER PITTSGROVE TWP",
+      "name": "Upper Pittsgrove",
+      "kind": "Township",
+      "general_rate_pct": "3.098",
+      "effective_rate_pct": "2.395"
+    },
+    {
+      "county": "Salem",
+      "district": "WOODSTOWN BORO",
+      "name": "Woodstown",
+      "kind": "Borough",
+      "general_rate_pct": "4.153",
+      "effective_rate_pct": "3.184"
+    },
+    {
+      "county": "Somerset",
+      "district": "BEDMINSTER TWP",
+      "name": "Bedminster",
+      "kind": "Township",
+      "general_rate_pct": "1.204",
+      "effective_rate_pct": "1.249"
+    },
+    {
+      "county": "Somerset",
+      "district": "BERNARDS TWP",
+      "name": "Bernards",
+      "kind": "Township",
+      "general_rate_pct": "1.688",
+      "effective_rate_pct": "1.711"
+    },
+    {
+      "county": "Somerset",
+      "district": "BERNARDSVILLE BORO",
+      "name": "Bernardsville",
+      "kind": "Borough",
+      "general_rate_pct": "1.898",
+      "effective_rate_pct": "1.947"
+    },
+    {
+      "county": "Somerset",
+      "district": "BOUND BROOK BORO",
+      "name": "Bound Brook",
+      "kind": "Borough",
+      "general_rate_pct": "2.207",
+      "effective_rate_pct": "2.235"
+    },
+    {
+      "county": "Somerset",
+      "district": "BRANCHBURG TWP",
+      "name": "Branchburg",
+      "kind": "Township",
+      "general_rate_pct": "1.709",
+      "effective_rate_pct": "1.737"
+    },
+    {
+      "county": "Somerset",
+      "district": "BRIDGEWATER TWP",
+      "name": "Bridgewater",
+      "kind": "Township",
+      "general_rate_pct": "1.902",
+      "effective_rate_pct": "1.829"
+    },
+    {
+      "county": "Somerset",
+      "district": "FAR HILLS BORO",
+      "name": "Far Hills",
+      "kind": "Borough",
+      "general_rate_pct": "1.160",
+      "effective_rate_pct": "1.231"
+    },
+    {
+      "county": "Somerset",
+      "district": "FRANKLIN TWP",
+      "name": "Franklin",
+      "kind": "Township",
+      "general_rate_pct": "1.678",
+      "effective_rate_pct": "1.748"
+    },
+    {
+      "county": "Somerset",
+      "district": "GREEN BROOK TWP",
+      "name": "Green Brook",
+      "kind": "Township",
+      "general_rate_pct": "2.125",
+      "effective_rate_pct": "2.165"
+    },
+    {
+      "county": "Somerset",
+      "district": "HILLSBOROUGH TWP",
+      "name": "Hillsborough",
+      "kind": "Township",
+      "general_rate_pct": "2.160",
+      "effective_rate_pct": "2.083"
+    },
+    {
+      "county": "Somerset",
+      "district": "MANVILLE BORO",
+      "name": "Manville",
+      "kind": "Borough",
+      "general_rate_pct": "2.110",
+      "effective_rate_pct": "2.140"
+    },
+    {
+      "county": "Somerset",
+      "district": "MILLSTONE BORO",
+      "name": "Millstone",
+      "kind": "Borough",
+      "general_rate_pct": "2.154",
+      "effective_rate_pct": "2.030"
+    },
+    {
+      "county": "Somerset",
+      "district": "MONTGOMERY TWP",
+      "name": "Montgomery",
+      "kind": "Township",
+      "general_rate_pct": "3.438",
+      "effective_rate_pct": "2.060"
+    },
+    {
+      "county": "Somerset",
+      "district": "NORTH PLAINFIELD BORO",
+      "name": "North Plainfield",
+      "kind": "Borough",
+      "general_rate_pct": "4.543",
+      "effective_rate_pct": "2.595"
+    },
+    {
+      "county": "Somerset",
+      "district": "PEAPACK GLADSTONE BORO",
+      "name": "Peapack Gladstone",
+      "kind": "Borough",
+      "general_rate_pct": "1.577",
+      "effective_rate_pct": "1.631"
+    },
+    {
+      "county": "Somerset",
+      "district": "RARITAN BORO",
+      "name": "Raritan",
+      "kind": "Borough",
+      "general_rate_pct": "3.042",
+      "effective_rate_pct": "2.009"
+    },
+    {
+      "county": "Somerset",
+      "district": "ROCKY HILL BORO",
+      "name": "Rocky Hill",
+      "kind": "Borough",
+      "general_rate_pct": "2.081",
+      "effective_rate_pct": "2.071"
+    },
+    {
+      "county": "Somerset",
+      "district": "SOMERVILLE BORO",
+      "name": "Somerville",
+      "kind": "Borough",
+      "general_rate_pct": "4.079",
+      "effective_rate_pct": "2.581"
+    },
+    {
+      "county": "Somerset",
+      "district": "SO BOUND BROOK BORO",
+      "name": "So Bound Brook",
+      "kind": "Borough",
+      "general_rate_pct": "4.014",
+      "effective_rate_pct": "2.645"
+    },
+    {
+      "county": "Somerset",
+      "district": "WARREN TWP",
+      "name": "Warren",
+      "kind": "Township",
+      "general_rate_pct": "1.752",
+      "effective_rate_pct": "1.841"
+    },
+    {
+      "county": "Somerset",
+      "district": "WATCHUNG BORO",
+      "name": "Watchung",
+      "kind": "Borough",
+      "general_rate_pct": "1.952",
+      "effective_rate_pct": "2.031"
+    },
+    {
+      "county": "Sussex",
+      "district": "ANDOVER BORO",
+      "name": "Andover",
+      "kind": "Borough",
+      "general_rate_pct": "3.300",
+      "effective_rate_pct": "2.364"
+    },
+    {
+      "county": "Sussex",
+      "district": "ANDOVER TWP",
+      "name": "Andover",
+      "kind": "Township",
+      "general_rate_pct": "4.360",
+      "effective_rate_pct": "2.676"
+    },
+    {
+      "county": "Sussex",
+      "district": "BRANCHVILLE BORO",
+      "name": "Branchville",
+      "kind": "Borough",
+      "general_rate_pct": "2.516",
+      "effective_rate_pct": "2.036"
+    },
+    {
+      "county": "Sussex",
+      "district": "BYRAM TWP",
+      "name": "Byram",
+      "kind": "Township",
+      "general_rate_pct": "4.019",
+      "effective_rate_pct": "2.575"
+    },
+    {
+      "county": "Sussex",
+      "district": "FRANKFORD TWP",
+      "name": "Frankford",
+      "kind": "Township",
+      "general_rate_pct": "3.040",
+      "effective_rate_pct": "2.139"
+    },
+    {
+      "county": "Sussex",
+      "district": "FRANKLIN BORO",
+      "name": "Franklin",
+      "kind": "Borough",
+      "general_rate_pct": "2.515",
+      "effective_rate_pct": "2.566"
+    },
+    {
+      "county": "Sussex",
+      "district": "FREDON TWP",
+      "name": "Fredon",
+      "kind": "Township",
+      "general_rate_pct": "3.160",
+      "effective_rate_pct": "2.296"
+    },
+    {
+      "county": "Sussex",
+      "district": "GREEN TWP",
+      "name": "Green",
+      "kind": "Township",
+      "general_rate_pct": "2.274",
+      "effective_rate_pct": "2.401"
+    },
+    {
+      "county": "Sussex",
+      "district": "HAMBURG BORO",
+      "name": "Hamburg",
+      "kind": "Borough",
+      "general_rate_pct": "5.135",
+      "effective_rate_pct": "2.939"
+    },
+    {
+      "county": "Sussex",
+      "district": "HAMPTON TWP",
+      "name": "Hampton",
+      "kind": "Township",
+      "general_rate_pct": "3.495",
+      "effective_rate_pct": "2.143"
+    },
+    {
+      "county": "Sussex",
+      "district": "HARDYSTON TWP",
+      "name": "Hardyston",
+      "kind": "Township",
+      "general_rate_pct": "1.929",
+      "effective_rate_pct": "1.936"
+    },
+    {
+      "county": "Sussex",
+      "district": "HOPATCONG BORO",
+      "name": "Hopatcong",
+      "kind": "Borough",
+      "general_rate_pct": "2.214",
+      "effective_rate_pct": "2.111"
+    },
+    {
+      "county": "Sussex",
+      "district": "LAFAYETTE TWP",
+      "name": "Lafayette",
+      "kind": "Township",
+      "general_rate_pct": "2.987",
+      "effective_rate_pct": "2.013"
+    },
+    {
+      "county": "Sussex",
+      "district": "MONTAGUE TWP",
+      "name": "Montague",
+      "kind": "Township",
+      "general_rate_pct": "3.165",
+      "effective_rate_pct": "2.129"
+    },
+    {
+      "county": "Sussex",
+      "district": "NEWTON TOWN",
+      "name": "Newton",
+      "kind": "Town",
+      "general_rate_pct": "2.662",
+      "effective_rate_pct": "2.732"
+    },
+    {
+      "county": "Sussex",
+      "district": "OGDENSBURG BORO",
+      "name": "Ogdensburg",
+      "kind": "Borough",
+      "general_rate_pct": "4.154",
+      "effective_rate_pct": "2.682"
+    },
+    {
+      "county": "Sussex",
+      "district": "SANDYSTON TWP",
+      "name": "Sandyston",
+      "kind": "Township",
+      "general_rate_pct": "3.338",
+      "effective_rate_pct": "2.028"
+    },
+    {
+      "county": "Sussex",
+      "district": "SPARTA TWP",
+      "name": "Sparta",
+      "kind": "Township",
+      "general_rate_pct": "3.668",
+      "effective_rate_pct": "2.347"
+    },
+    {
+      "county": "Sussex",
+      "district": "STANHOPE BORO",
+      "name": "Stanhope",
+      "kind": "Borough",
+      "general_rate_pct": "4.660",
+      "effective_rate_pct": "2.932"
+    },
+    {
+      "county": "Sussex",
+      "district": "STILLWATER TWP",
+      "name": "Stillwater",
+      "kind": "Township",
+      "general_rate_pct": "3.771",
+      "effective_rate_pct": "2.265"
+    },
+    {
+      "county": "Sussex",
+      "district": "SUSSEX BORO",
+      "name": "Sussex",
+      "kind": "Borough",
+      "general_rate_pct": "3.615",
+      "effective_rate_pct": "2.578"
+    },
+    {
+      "county": "Sussex",
+      "district": "VERNON TWP",
+      "name": "Vernon",
+      "kind": "Township",
+      "general_rate_pct": "2.345",
+      "effective_rate_pct": "2.310"
+    },
+    {
+      "county": "Sussex",
+      "district": "WALPACK TWP",
+      "name": "Walpack",
+      "kind": "Township",
+      "general_rate_pct": "0.502",
+      "effective_rate_pct": "0.429"
+    },
+    {
+      "county": "Sussex",
+      "district": "WANTAGE TWP",
+      "name": "Wantage",
+      "kind": "Township",
+      "general_rate_pct": "3.002",
+      "effective_rate_pct": "2.203"
+    },
+    {
+      "county": "Union",
+      "district": "BERKELEY HEIGHTS TWP",
+      "name": "Berkeley Heights",
+      "kind": "Township",
+      "general_rate_pct": "4.401",
+      "effective_rate_pct": "1.820"
+    },
+    {
+      "county": "Union",
+      "district": "CLARK TWP",
+      "name": "Clark",
+      "kind": "Township",
+      "general_rate_pct": "2.269",
+      "effective_rate_pct": "1.899"
+    },
+    {
+      "county": "Union",
+      "district": "CRANFORD TWP",
+      "name": "Cranford",
+      "kind": "Township",
+      "general_rate_pct": "7.248",
+      "effective_rate_pct": "2.106"
+    },
+    {
+      "county": "Union",
+      "district": "ELIZABETH CITY",
+      "name": "Elizabeth",
+      "kind": "City",
+      "general_rate_pct": "2.017",
+      "effective_rate_pct": "2.113"
+    },
+    {
+      "county": "Union",
+      "district": "FANWOOD BORO",
+      "name": "Fanwood",
+      "kind": "Borough",
+      "general_rate_pct": "3.120",
+      "effective_rate_pct": "2.249"
+    },
+    {
+      "county": "Union",
+      "district": "GARWOOD BORO",
+      "name": "Garwood",
+      "kind": "Borough",
+      "general_rate_pct": "2.858",
+      "effective_rate_pct": "2.059"
+    },
+    {
+      "county": "Union",
+      "district": "HILLSIDE TWP",
+      "name": "Hillside",
+      "kind": "Township",
+      "general_rate_pct": "8.899",
+      "effective_rate_pct": "2.279"
+    },
+    {
+      "county": "Union",
+      "district": "KENILWORTH BORO",
+      "name": "Kenilworth",
+      "kind": "Borough",
+      "general_rate_pct": "6.625",
+      "effective_rate_pct": "2.002"
+    },
+    {
+      "county": "Union",
+      "district": "LINDEN CITY",
+      "name": "Linden",
+      "kind": "City",
+      "general_rate_pct": "7.345",
+      "effective_rate_pct": "2.037"
+    },
+    {
+      "county": "Union",
+      "district": "MOUNTAINSIDE BORO",
+      "name": "Mountainside",
+      "kind": "Borough",
+      "general_rate_pct": "2.100",
+      "effective_rate_pct": "1.566"
+    },
+    {
+      "county": "Union",
+      "district": "NEW PROVIDENCE BORO",
+      "name": "New Providence",
+      "kind": "Borough",
+      "general_rate_pct": "5.242",
+      "effective_rate_pct": "2.049"
+    },
+    {
+      "county": "Union",
+      "district": "PLAINFIELD CITY",
+      "name": "Plainfield",
+      "kind": "City",
+      "general_rate_pct": "8.926",
+      "effective_rate_pct": "2.460"
+    },
+    {
+      "county": "Union",
+      "district": "RAHWAY CITY",
+      "name": "Rahway",
+      "kind": "City",
+      "general_rate_pct": "7.584",
+      "effective_rate_pct": "2.542"
+    },
+    {
+      "county": "Union",
+      "district": "ROSELLE BORO",
+      "name": "Roselle",
+      "kind": "Borough",
+      "general_rate_pct": "9.147",
+      "effective_rate_pct": "2.819"
+    },
+    {
+      "county": "Union",
+      "district": "ROSELLE PARK BORO",
+      "name": "Roselle Park",
+      "kind": "Borough",
+      "general_rate_pct": "4.506",
+      "effective_rate_pct": "2.521"
+    },
+    {
+      "county": "Union",
+      "district": "SCOTCH PLAINS TWP",
+      "name": "Scotch Plains",
+      "kind": "Township",
+      "general_rate_pct": "12.350",
+      "effective_rate_pct": "2.137"
+    },
+    {
+      "county": "Union",
+      "district": "SPRINGFIELD TWP",
+      "name": "Springfield",
+      "kind": "Township",
+      "general_rate_pct": "2.411",
+      "effective_rate_pct": "2.188"
+    },
+    {
+      "county": "Union",
+      "district": "SUMMIT CITY",
+      "name": "Summit",
+      "kind": "City",
+      "general_rate_pct": "4.471",
+      "effective_rate_pct": "1.475"
+    },
+    {
+      "county": "Union",
+      "district": "UNION TWP",
+      "name": "Union",
+      "kind": "Township",
+      "general_rate_pct": "23.323",
+      "effective_rate_pct": "2.270"
+    },
+    {
+      "county": "Union",
+      "district": "WESTFIELD TOWN",
+      "name": "Westfield",
+      "kind": "Town",
+      "general_rate_pct": "2.292",
+      "effective_rate_pct": "1.810"
+    },
+    {
+      "county": "Union",
+      "district": "WINFIELD TWP",
+      "name": "Winfield",
+      "kind": "Township",
+      "general_rate_pct": "23.411",
+      "effective_rate_pct": "23.405"
+    },
+    {
+      "county": "Warren",
+      "district": "ALLAMUCHY TWP",
+      "name": "Allamuchy",
+      "kind": "Township",
+      "general_rate_pct": "3.227",
+      "effective_rate_pct": "1.926"
+    },
+    {
+      "county": "Warren",
+      "district": "ALPHA BORO",
+      "name": "Alpha",
+      "kind": "Borough",
+      "general_rate_pct": "3.485",
+      "effective_rate_pct": "2.396"
+    },
+    {
+      "county": "Warren",
+      "district": "BELVIDERE TOWN",
+      "name": "Belvidere",
+      "kind": "Town",
+      "general_rate_pct": "3.302",
+      "effective_rate_pct": "2.948"
+    },
+    {
+      "county": "Warren",
+      "district": "BLAIRSTOWN TWP",
+      "name": "Blairstown",
+      "kind": "Township",
+      "general_rate_pct": "3.134",
+      "effective_rate_pct": "2.144"
+    },
+    {
+      "county": "Warren",
+      "district": "FRANKLIN TWP",
+      "name": "Franklin",
+      "kind": "Township",
+      "general_rate_pct": "3.129",
+      "effective_rate_pct": "2.337"
+    },
+    {
+      "county": "Warren",
+      "district": "FRELINGHUYSEN TWP",
+      "name": "Frelinghuysen",
+      "kind": "Township",
+      "general_rate_pct": "2.858",
+      "effective_rate_pct": "2.202"
+    },
+    {
+      "county": "Warren",
+      "district": "GREENWICH TWP",
+      "name": "Greenwich",
+      "kind": "Township",
+      "general_rate_pct": "4.052",
+      "effective_rate_pct": "2.546"
+    },
+    {
+      "county": "Warren",
+      "district": "HACKETTSTOWN TOWN",
+      "name": "Hackettstown",
+      "kind": "Town",
+      "general_rate_pct": "3.477",
+      "effective_rate_pct": "2.686"
+    },
+    {
+      "county": "Warren",
+      "district": "HARDWICK TWP",
+      "name": "Hardwick",
+      "kind": "Township",
+      "general_rate_pct": "3.825",
+      "effective_rate_pct": "2.221"
+    },
+    {
+      "county": "Warren",
+      "district": "HARMONY TWP",
+      "name": "Harmony",
+      "kind": "Township",
+      "general_rate_pct": "2.665",
+      "effective_rate_pct": "1.592"
+    },
+    {
+      "county": "Warren",
+      "district": "HOPE TWP",
+      "name": "Hope",
+      "kind": "Township",
+      "general_rate_pct": "3.466",
+      "effective_rate_pct": "2.195"
+    },
+    {
+      "county": "Warren",
+      "district": "INDEPENDENCE TWP",
+      "name": "Independence",
+      "kind": "Township",
+      "general_rate_pct": "3.795",
+      "effective_rate_pct": "2.437"
+    },
+    {
+      "county": "Warren",
+      "district": "KNOWLTON TWP",
+      "name": "Knowlton",
+      "kind": "Township",
+      "general_rate_pct": "4.271",
+      "effective_rate_pct": "2.324"
+    },
+    {
+      "county": "Warren",
+      "district": "LIBERTY TWP",
+      "name": "Liberty",
+      "kind": "Township",
+      "general_rate_pct": "3.656",
+      "effective_rate_pct": "2.260"
+    },
+    {
+      "county": "Warren",
+      "district": "LOPATCONG TWP",
+      "name": "Lopatcong",
+      "kind": "Township",
+      "general_rate_pct": "3.042",
+      "effective_rate_pct": "2.410"
+    },
+    {
+      "county": "Warren",
+      "district": "MANSFIELD TWP",
+      "name": "Mansfield",
+      "kind": "Township",
+      "general_rate_pct": "3.563",
+      "effective_rate_pct": "2.483"
+    },
+    {
+      "county": "Warren",
+      "district": "OXFORD TWP",
+      "name": "Oxford",
+      "kind": "Township",
+      "general_rate_pct": "4.827",
+      "effective_rate_pct": "2.727"
+    },
+    {
+      "county": "Warren",
+      "district": "PHILLIPSBURG TOWN",
+      "name": "Phillipsburg",
+      "kind": "Town",
+      "general_rate_pct": "4.675",
+      "effective_rate_pct": "2.955"
+    },
+    {
+      "county": "Warren",
+      "district": "POHATCONG TWP",
+      "name": "Pohatcong",
+      "kind": "Township",
+      "general_rate_pct": "4.535",
+      "effective_rate_pct": "2.997"
+    },
+    {
+      "county": "Warren",
+      "district": "WASHINGTON BORO",
+      "name": "Washington",
+      "kind": "Borough",
+      "general_rate_pct": "5.890",
+      "effective_rate_pct": "2.975"
+    },
+    {
+      "county": "Warren",
+      "district": "WASHINGTON TWP",
+      "name": "Washington",
+      "kind": "Township",
+      "general_rate_pct": "4.110",
+      "effective_rate_pct": "2.691"
+    },
+    {
+      "county": "Warren",
+      "district": "WHITE TWP",
+      "name": "White",
+      "kind": "Township",
+      "general_rate_pct": "2.620",
+      "effective_rate_pct": "1.809"
+    }
+  ]
+}

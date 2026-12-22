@@ -4,6 +4,13 @@ Read this before asking a question, so nothing is asked twice. Newest first with
 
 ## 2026-12-21 (round 4: home data and sequencing)
 
+- **Reference data decisions** (made by Claude, routine):
+  - *IRS 2025–2027 figures* were transcribed from the official Rev. Procs. and Notices (2024-40, 2025-32, 2026-35; Notices 2024-80, 2025-67, 2026-66; HSA Rev. Procs. 2024-25, 2025-19, 2026-24). `verify-irs` confirmed all 180 figures appear in those PDFs. The 2025 standard deduction uses the OBBBA-amended amounts (15,750 / 31,500 / 23,625). A year whose figures aren't published yet uses the latest published year, labelled as an estimate.
+  - *Tax scope:* federal brackets, capital gains stacked on ordinary income, and NIIT only. No credits, AMT or state income tax; the app labels results as estimates.
+  - *NJ property tax* uses the **effective** rate (per $100 of market value), never the general rate (which applies to assessed value). Towns are matched by name and county, plus the type word ("Township", "City") when two towns share a name. Winfield Township's ~23% is a genuine outlier (mutual housing).
+  - *County rates* (outside NJ) need a free Census API key for the update script, because the Census API now refuses keyless requests. The dataset will be built once a maintainer adds a key. Until then, non-NJ towns use a rate the user enters.
+  - *Peers:* the Fed's published SCF 2025 medians and means by age are the headline figures. Percentiles (10th–95th) are computed from the public extract and labelled as computed; they match the published medians within 0.61%.
+  - *Vanguard How America Saves* is not included. Its site blocks automated access, so it needs manual transcription. Peer comparisons are post-MVP.
 - **Screens wait for the user's design.** Until then, build what doesn't depend on it: data connectors, reference data, CSV/OFX import, and the `finance_core` calculations behind Retirement, Investments and Home, all tested without screens. The Finances layout check-in is deferred. *Why:* the user's call; the UI will come from Claude Design.
 - **No scraping, confirmed.** No Zillow (or other listing-site) scraper, now or "on a backend". *Why:* the user's own principle; Zillow's terms forbid it, the project is open source, there's no backend, and anti-bot measures make it unreliable. Zillow's official API (Bridge) is gated to brokerages/MLS partners.
 - **Home values: Zillow Research public data.** Typical home value by town/ZIP comes from Zillow Research's downloadable ZHVI CSVs ("free for public use… with attribution"). The files are downloaded on the user's machine, cached, and shown as "Source: Zillow Research, as of …". They are not committed to the repo.

@@ -88,7 +88,12 @@ def check_imports() -> str:
     ]
     for name in names:
         importlib.import_module(name)
-    return f"{len(names)} modules"
+    from pyggy import reference
+
+    years = sorted(reference.tax_years())
+    if not years or not reference.nj_towns() or reference.scf_peers() is None:
+        raise RuntimeError("reference data is missing from the build")
+    return f"{len(names)} modules; tax years {years[0]}-{years[-1]}"
 
 
 CHECKS: dict[str, Callable[[], str]] = {

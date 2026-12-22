@@ -1,0 +1,240 @@
+{
+  "dataset": "irs_tax_year",
+  "schema": 1,
+  "tax_year": 2027,
+  "version": "2027.1",
+  "retrieved": "2026-12-21",
+  "sources": [
+    {
+      "name": "Rev. Proc. 2026-35 (2027 inflation adjustments)",
+      "url": "https://www.irs.gov/pub/irs-drop/rp-26-35.pdf"
+    },
+    {
+      "name": "Notice 2026-66 (2027 retirement plan limits)",
+      "url": "https://www.irs.gov/pub/irs-drop/n-26-66.pdf"
+    },
+    {
+      "name": "Rev. Proc. 2026-24 (2027 HSA limits)",
+      "url": "https://www.irs.gov/pub/irs-drop/rp-26-24.pdf"
+    }
+  ],
+  "statutory": {
+    "hsa_catch_up_55": "IRC \u00a7223(b)(3)(B): $1,000, not indexed",
+    "niit": "IRC \u00a71411: 3.8% over MAGI of $200,000 single/HoH, $250,000 MFJ, $125,000 MFS (not indexed)"
+  },
+  "filing_statuses": {
+    "single": "Single",
+    "mfj": "Married filing jointly / surviving spouse",
+    "hoh": "Head of household",
+    "mfs": "Married filing separately"
+  },
+  "standard_deduction": {
+    "single": "16600",
+    "mfj": "33200",
+    "hoh": "24925",
+    "mfs": "16600"
+  },
+  "ordinary_brackets": {
+    "format": "[rate, taxable income over]",
+    "mfj": [
+      [
+        "0.10",
+        "0"
+      ],
+      [
+        "0.12",
+        "25600"
+      ],
+      [
+        "0.22",
+        "104050"
+      ],
+      [
+        "0.24",
+        "218250"
+      ],
+      [
+        "0.32",
+        "416650"
+      ],
+      [
+        "0.35",
+        "529100"
+      ],
+      [
+        "0.37",
+        "793650"
+      ]
+    ],
+    "hoh": [
+      [
+        "0.10",
+        "0"
+      ],
+      [
+        "0.12",
+        "18250"
+      ],
+      [
+        "0.22",
+        "69650"
+      ],
+      [
+        "0.24",
+        "109100"
+      ],
+      [
+        "0.32",
+        "208300"
+      ],
+      [
+        "0.35",
+        "264550"
+      ],
+      [
+        "0.37",
+        "661350"
+      ]
+    ],
+    "single": [
+      [
+        "0.10",
+        "0"
+      ],
+      [
+        "0.12",
+        "12800"
+      ],
+      [
+        "0.22",
+        "52025"
+      ],
+      [
+        "0.24",
+        "109125"
+      ],
+      [
+        "0.32",
+        "208325"
+      ],
+      [
+        "0.35",
+        "264550"
+      ],
+      [
+        "0.37",
+        "661375"
+      ]
+    ],
+    "mfs": [
+      [
+        "0.10",
+        "0"
+      ],
+      [
+        "0.12",
+        "12800"
+      ],
+      [
+        "0.22",
+        "52025"
+      ],
+      [
+        "0.24",
+        "109125"
+      ],
+      [
+        "0.32",
+        "208325"
+      ],
+      [
+        "0.35",
+        "264550"
+      ],
+      [
+        "0.37",
+        "396825"
+      ]
+    ]
+  },
+  "ltcg_breakpoints": {
+    "format": "[max 0% rate amount, max 15% rate amount]",
+    "mfj": [
+      "102100",
+      "633600"
+    ],
+    "mfs": [
+      "51050",
+      "316800"
+    ],
+    "hoh": [
+      "68350",
+      "598400"
+    ],
+    "single": [
+      "51050",
+      "563200"
+    ]
+  },
+  "niit_thresholds": {
+    "single": "200000",
+    "hoh": "200000",
+    "mfj": "250000",
+    "mfs": "125000"
+  },
+  "retirement_401k": {
+    "elective_deferral": "25500",
+    "catch_up_50": "8500",
+    "catch_up_60_63": "11750",
+    "annual_additions_415c": "75000"
+  },
+  "ira": {
+    "limit": "7500",
+    "catch_up_50": "1100",
+    "roth_phaseout": {
+      "single": [
+        "158000",
+        "173000"
+      ],
+      "hoh": [
+        "158000",
+        "173000"
+      ],
+      "mfj": [
+        "250000",
+        "260000"
+      ],
+      "mfs": [
+        "0",
+        "10000"
+      ]
+    },
+    "deduction_phaseout_covered": {
+      "single": [
+        "83000",
+        "93000"
+      ],
+      "hoh": [
+        "83000",
+        "93000"
+      ],
+      "mfj": [
+        "133000",
+        "153000"
+      ],
+      "mfj_spouse_covered": [
+        "250000",
+        "260000"
+      ],
+      "mfs": [
+        "0",
+        "10000"
+      ]
+    }
+  },
+  "hsa": {
+    "self_only": "4500",
+    "family": "9000",
+    "catch_up_55": "1000"
+  }
+}

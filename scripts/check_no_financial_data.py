@@ -26,7 +26,7 @@ DATA_SUFFIXES = {
     ".pyggy-backup",
     ".pdf",
 }
-ALLOWED_DATA_DIRS = ("tests/fixtures/", "demo/", "src/reference_data/", "docs/")
+ALLOWED_DATA_DIRS = ("tests/fixtures/", "demo/", "src/pyggy/reference_data/", "docs/")
 SECRET_PATTERNS = [
     (re.compile(r"access-(sandbox|development|production)-[0-9a-f-]{36}"), "Plaid access token"),
     (re.compile(r"(?i)plaid[_-]?secret\s*[:=]\s*['\"]?[0-9a-f]{30}"), "Plaid secret"),

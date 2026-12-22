@@ -24,4 +24,4 @@ def test_keyring_roundtrip():
 
 
 def test_imports():
-    assert selftest.check_imports().endswith("modules")
+    assert "tax years 2025-" in selftest.check_imports()

@@ -1,0 +1,109 @@
+{
+  "dataset": "scf_networth_by_age",
+  "schema": 2,
+  "survey_year": 2025,
+  "version": "2025.1",
+  "retrieved": "2026-12-22",
+  "dollars": "2025 dollars",
+  "sources": [
+    {
+      "name": "Federal Reserve Bulletin, Changes in U.S. Family Finances (SCF 2025), Table 2",
+      "url": "https://www.federalreserve.gov/publications/files/scf26.pdf"
+    },
+    {
+      "name": "Federal Reserve Board, 2025 SCF summary extract public data",
+      "url": "https://www.federalreserve.gov/econres/files/scfp2025excel.zip"
+    }
+  ],
+  "published": {
+    "<35": {
+      "median": "33000",
+      "mean": "135400"
+    },
+    "35-44": {
+      "median": "155600",
+      "mean": "681900"
+    },
+    "45-54": {
+      "median": "253700",
+      "mean": "1244500"
+    },
+    "55-64": {
+      "median": "411900",
+      "mean": "1878000"
+    },
+    "65-74": {
+      "median": "431300",
+      "mean": "1897600"
+    },
+    "75+": {
+      "median": "504900",
+      "mean": "1962200"
+    }
+  },
+  "computed_percentiles": {
+    "<35": {
+      "p10": "-11700",
+      "p25": "3100",
+      "p50": "32800",
+      "p75": "145100",
+      "p90": "351200",
+      "p95": "476500",
+      "mean": "135700"
+    },
+    "35-44": {
+      "p10": "-800",
+      "p25": "18000",
+      "p50": "156000",
+      "p75": "467500",
+      "p90": "1233600",
+      "p95": "2382500",
+      "mean": "669300"
+    },
+    "45-54": {
+      "p10": "2100",
+      "p25": "54700",
+      "p50": "254700",
+      "p75": "942000",
+      "p90": "2557400",
+      "p95": "5219000",
+      "mean": "1243600"
+    },
+    "55-64": {
+      "p10": "1700",
+      "p25": "71800",
+      "p50": "411300",
+      "p75": "1416200",
+      "p90": "3457600",
+      "p95": "7545000",
+      "mean": "1871000"
+    },
+    "65-74": {
+      "p10": "6500",
+      "p25": "118100",
+      "p50": "431900",
+      "p75": "1312100",
+      "p90": "3656000",
+      "p95": "7301100",
+      "mean": "1870900"
+    },
+    "75+": {
+      "p10": "9400",
+      "p25": "144100",
+      "p50": "504600",
+      "p75": "1417000",
+      "p90": "4188300",
+      "p95": "6849500",
+      "mean": "1949700"
+    }
+  },
+  "method": "published: median and mean net worth by age of reference person, as printed by the Fed. computed_percentiles: weighted percentiles of NETWORTH by AGECL over all five implicates using WGT, from the public extract (rounded to $100). Public data are slightly altered for privacy, so computed medians differ from published ones by up to 0.6%.",
+  "age_groups": [
+    "<35",
+    "35-44",
+    "45-54",
+    "55-64",
+    "65-74",
+    "75+"
+  ]
+}

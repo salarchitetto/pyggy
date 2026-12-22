@@ -8,7 +8,10 @@ from PyInstaller.utils.hooks import collect_submodules, copy_metadata
 ROOT = Path(SPECPATH).parent
 
 hiddenimports = collect_submodules("keyring.backends") + ["sqlcipher3.dbapi2"]
-datas = [(str(ROOT / "src/pyggy/resources"), "pyggy/resources")]
+datas = [
+    (str(ROOT / "src/pyggy/resources"), "pyggy/resources"),
+    (str(ROOT / "src/pyggy/reference_data"), "pyggy/reference_data"),
+]
 datas += copy_metadata("keyring")  # keyring discovers backends via entry points
 
 # Qt modules we never use: keeps the bundle small and avoids any web engine.

@@ -30,6 +30,7 @@ dev = [
     "pre-commit>=4",
     "pyinstaller>=6.11",
     "types-openpyxl>=3.1.5.20261220",
+    "pypdf>=7.4.2",
 ]
 
 [build-system]
@@ -56,7 +57,7 @@ allowed-confusables = ["−"]
 "src/pyggy/storage/**" = ["S608"]
 # Names of keychain entries, not secrets.
 "src/pyggy/storage/secrets.py" = ["S105"]
-"scripts/**" = ["S603", "S607"]
+"scripts/**" = ["S603", "S607", "RUF001"]  # en dashes match the Fed bulletin text
 
 [tool.mypy]
 python_version = "3.12"
