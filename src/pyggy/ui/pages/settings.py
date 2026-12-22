@@ -6,6 +6,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -147,7 +148,8 @@ class SettingsPage(TabPage):
         self.household_text = QLabel()
         self.household_text.setWordWrap(True)
         hl.addWidget(self.household_text)
-        hl.addWidget(button("Redo the interview", lambda: window.go_to("profile")))
+        hl.addWidget(button("Redo the interview", self._interview))
+        hl.addWidget(button("Paychecks and other details", lambda: window.go_to("profile")))
         layout.addWidget(self.household)
 
         self.rsu = QGroupBox("RSU grant (for the What if view; never counted in net worth)")
@@ -248,6 +250,13 @@ class SettingsPage(TabPage):
             )
         self.export_button.setEnabled(not ctx.is_demo)
         self.restore_button.setEnabled(not ctx.is_demo)
+
+    def _interview(self) -> None:
+        from pyggy.ui.first_run import FirstRunDialog
+
+        dialog = FirstRunDialog(self.window_ref, start_step=3)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.open()
 
     def _save_assumptions(self) -> None:
         values = {}

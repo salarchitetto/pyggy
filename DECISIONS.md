@@ -131,3 +131,21 @@ The user accepted recommendations 1–20 with the changes below, and added 21–
 - **Repository: local only for now** (git, no remote). GitHub Actions workflows are written but can't run until a remote exists. *Why:* user's choice.
 - **Stack approved:** Python 3.12+ / uv, PySide6 Qt Widgets, SQLCipher via `sqlcipher3-wheels`, a hand-rolled numbered-SQL migrator, `keyring`, pyqtgraph, `ofxtools`, `QPdfWriter` for PDF, pytest + hypothesis, ruff, mypy (strict for `finance_core`), `import-linter`, pre-commit + gitleaks, PyInstaller one-folder plus Inno Setup / dmg / AppImage. *Why:* proposed and accepted.
 - **Minimal profile form and OFX/QFX import in scope.** *Why:* accepted. The Retirement tab needs age, income and a spending goal.
+
+## Round 6: remaining designed screens (built straight through)
+
+- **When to quit** follows the canvas note word for word, including "Fuck it." with a
+  remembered "Say it politely" switch. Its date is the same sum as Retirement, so the years
+  always agree. No country data ships: the canvas says the stay rules and Numbeo figures must
+  be checked before shipping. You add countries yourself, with your own figures, and a country
+  is never shown as "Now" when its age rule isn't met or it needs a pension.
+- **First run** has 5 steps and 7 questions. It opens once, on real data, when the interview
+  hasn't been done. "Redo the interview" in Settings opens the questions again. Answers go
+  into the profile (birth year, take-home, housing, emergency months, retirement spending)
+  and add any goals that are missing; skipped questions change nothing. Paychecks still live
+  on the detailed page, now called **Household** instead of Profile.
+- **Assumptions** in Settings (growth, inflation, "enough" multiple, large-purchase share,
+  tax rates) are saved and used by every tab marked "est.". The defaults stay as decided
+  earlier (7% growth, 2.5% inflation, 25 times spending, 5% of take-home).
+- **Plaid keys are tested before they are saved.** If the test fails, the old keys stay.
+  Saved keys show only their last four characters.

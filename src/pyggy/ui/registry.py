@@ -46,6 +46,6 @@ TAB_SPECS: tuple[TabSpec, ...] = (
     TabSpec("suggestions", "Suggestions", SuggestionsPage, icon="suggestions"),
     TabSpec("accounts", "Accounts", AccountsPage, toggleable=False, icon="accounts"),
     TabSpec("connections", "Connections", ConnectionsPage, toggleable=False, icon="connections"),
-    TabSpec("profile", "Profile", ProfilePage, toggleable=False, icon="review"),
+    TabSpec("profile", "Household", ProfilePage, toggleable=False, icon="review"),
     TabSpec("settings", "Settings", SettingsPage, toggleable=False, icon="settings"),
 )

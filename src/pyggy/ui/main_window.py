@@ -29,7 +29,7 @@ from pyggy.context import AppContext
 from pyggy.storage.db import Database, utcnow
 from pyggy.ui import theme
 from pyggy.ui.design import icons, tokens
-from pyggy.ui.tab_host import TabHost, TabSpec, UiState
+from pyggy.ui.tab_host import TabHost, TabPage, TabSpec, UiState
 from pyggy.ui.workers import Background
 from pyggy.viewmodels import format as fmt
 from pyggy.viewmodels.refresh import RefreshResult, run_refresh
@@ -57,6 +57,7 @@ class MainWindow(QMainWindow):
         self.snapshot: AppSnapshot | None = None
         self.ui_state = UiState()
         self.hosts: dict[str, TabHost] = {}
+        self.snapshot_listeners: list[Callable[[AppSnapshot], None]] = []
         self._refreshing = False
         self._pending_refresh = False
         self._quitting = False
@@ -248,6 +249,33 @@ class MainWindow(QMainWindow):
                 self.sidebar.setCurrentRow(row)
                 return
 
+    def _maybe_first_run(self) -> None:
+        snap = self.snapshot
+        if (
+            snap is None
+            or self.ctx.is_demo
+            or self.pref_bool("first_run_done", False)
+            or (snap.profile or {}).get("interview_done")
+            or not self.isVisible()
+        ):
+            return
+        from pyggy.ui.first_run import FirstRunDialog
+
+        self.prefs.setValue("first_run_done", True)
+        dialog = FirstRunDialog(self)
+        dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        dialog.open()
+
+    def page_for(self, tab_id: str) -> TabPage:
+        """The page for a tab, built if needed (used by First run to reuse page actions)."""
+        host = self.hosts.get(tab_id)
+        if host is None:
+            spec = next(s for s in self.specs if s.id == tab_id)
+            host = TabHost(spec, self)
+            self.hosts[tab_id] = host
+            self.stack.addWidget(host)
+        return host._ensure_page()
+
     def current_tab_id(self) -> str | None:
         item = self.sidebar.currentItem()
         return str(item.data(Qt.ItemDataRole.UserRole)) if item else None
@@ -316,7 +344,12 @@ class MainWindow(QMainWindow):
 
     def _on_refresh(self, result: RefreshResult) -> None:
         self._refreshing = False
+        first = self.snapshot is None
         self.snapshot = result.snapshot
+        if first:
+            QTimer.singleShot(0, self._maybe_first_run)
+        for listener in list(self.snapshot_listeners):
+            listener(result.snapshot)
         self.refresh_action.setEnabled(True)
         self._update_status()
         self._render_all()
