@@ -47,7 +47,7 @@ def system_prefers_reduced_motion() -> bool:
 
             enabled = ctypes.c_int(1)
             spi_get_client_area_animation = 0x1042
-            ctypes.windll.user32.SystemParametersInfoW(  # type: ignore[attr-defined]
+            ctypes.windll.user32.SystemParametersInfoW(  # type: ignore[attr-defined,unused-ignore]
                 spi_get_client_area_animation, 0, ctypes.byref(enabled), 0
             )
             return not enabled.value
