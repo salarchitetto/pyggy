@@ -1,0 +1,104 @@
+"""Real spending: what the household actually spent, month by month.
+
+Starting from "spending before repayments" (by category):
+- subtract money friends paid back;
+- subtract a partner's rent share, but **only in months when rent counts as spending**
+  (rent was paid from the user's own accounts that month), and never more than that rent;
+- rent paid by check is already included, under the rent category, once the user tags it.
+
+Pending transactions are never included. Run ``classify`` first: this module reads the kinds.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+from decimal import Decimal
+
+from finance_core.dates import Month
+from finance_core.models import Account, Transaction, TxnKind
+
+RENT_CATEGORY = "Rent"
+UNCATEGORIZED = "Uncategorized"
+ZERO = Decimal(0)
+
+
+@dataclass(frozen=True, slots=True)
+class SpendingOptions:
+    rent_category: str = RENT_CATEGORY
+    count_loan_payments: bool = True  # loan/mortgage payments count as spending
+
+
+@dataclass(frozen=True, slots=True)
+class MonthlySpending:
+    month: Month
+    by_category: Mapping[str, Decimal] = field(default_factory=dict)  # before repayments
+    gross: Decimal = ZERO  # spending before repayments
+    friend_repayments: Decimal = ZERO
+    partner_rent_share_received: Decimal = ZERO
+    partner_rent_share_applied: Decimal = ZERO  # 0 with no rent that month; never above rent
+    rent_spending: Decimal = ZERO
+
+    @property
+    def real(self) -> Decimal:
+        return self.gross - self.friend_repayments - self.partner_rent_share_applied
+
+
+def _spending_amount(txn: Transaction, account: Account, options: SpendingOptions) -> Decimal:
+    """How much this transaction adds to spending (negative for refunds)."""
+    kind = txn.kind
+    if kind is TxnKind.SPENDING or kind is TxnKind.REFUND or kind is TxnKind.RENT_BY_CHECK:
+        return -txn.amount
+    if kind is TxnKind.LOAN_PAYMENT and options.count_loan_payments and not account.is_liability:
+        return -txn.amount
+    return ZERO
+
+
+def monthly_spending(
+    transactions: Iterable[Transaction],
+    accounts: Mapping[str, Account],
+    options: SpendingOptions | None = None,
+) -> dict[Month, MonthlySpending]:
+    opts = options or SpendingOptions()
+    cats: dict[Month, dict[str, Decimal]] = defaultdict(lambda: defaultdict(lambda: ZERO))
+    friends: dict[Month, Decimal] = defaultdict(lambda: ZERO)
+    partner: dict[Month, Decimal] = defaultdict(lambda: ZERO)
+
+    for txn in transactions:
+        if txn.pending:
+            continue
+        account = accounts.get(txn.account_id)
+        if account is None:
+            continue
+        month = Month.of(txn.posted)
+        if txn.kind is TxnKind.FRIEND_REPAYMENT:
+            friends[month] += txn.amount
+            continue
+        if txn.kind is TxnKind.PARTNER_RENT_SHARE:
+            partner[month] += txn.amount
+            continue
+        amount = _spending_amount(txn, account, opts)
+        if amount == ZERO:
+            continue
+        if txn.kind is TxnKind.RENT_BY_CHECK:
+            category = opts.rent_category
+        else:
+            category = txn.category or UNCATEGORIZED
+        cats[month][category] += amount
+
+    result: dict[Month, MonthlySpending] = {}
+    for month in sorted(set(cats) | set(friends) | set(partner)):
+        by_cat = dict(sorted(cats[month].items()))
+        rent = by_cat.get(opts.rent_category, ZERO)
+        received = partner[month]
+        result[month] = MonthlySpending(
+            month=month,
+            by_category=by_cat,
+            gross=sum(by_cat.values(), ZERO),
+            friend_repayments=friends[month],
+            partner_rent_share_received=received,
+            partner_rent_share_applied=min(received, rent) if rent > ZERO else ZERO,
+            rent_spending=rent,
+        )
+    return result
