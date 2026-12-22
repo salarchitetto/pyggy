@@ -294,8 +294,8 @@ class MainWindow(QMainWindow):
         count = len(self.snapshot.review) if self.snapshot else 0
         for row in range(self.sidebar.count()):
             item = self.sidebar.item(row)
-            if item.data(Qt.ItemDataRole.UserRole) == "review":
-                item.setText(f"Review ({count})" if count else "Review")
+            if item.data(Qt.ItemDataRole.UserRole) == "where-it-went":
+                item.setText(f"Where it went ({count})" if count else "Where it went")
 
     # -- data -----------------------------------------------------------------
     def refresh(self, sync: bool = True) -> None:

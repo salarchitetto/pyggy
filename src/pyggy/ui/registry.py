@@ -12,7 +12,7 @@ from pyggy.ui.pages.profile import ProfilePage
 from pyggy.ui.pages.retirement import RetirementPage
 from pyggy.ui.pages.settings import SettingsPage
 from pyggy.ui.pages.this_month import ThisMonthPage
-from pyggy.ui.pages.transactions import ReviewPage, TransactionsPage
+from pyggy.ui.pages.where_it_went import WhereItWentPage
 from pyggy.ui.tab_host import TabSpec
 
 
@@ -34,10 +34,7 @@ def _placeholder(title: str, milestone: str, icon: str) -> TabSpec:
 TAB_SPECS: tuple[TabSpec, ...] = (
     TabSpec("finances", "Finances", FinancesPage, icon="finances"),
     TabSpec("this-month", "This month", ThisMonthPage, icon="this-month"),
-    TabSpec("review", "Review", ReviewPage, toggleable=False, icon="review"),
-    TabSpec(
-        "transactions", "Transactions", TransactionsPage, toggleable=False, icon="where-it-went"
-    ),
+    TabSpec("where-it-went", "Where it went", WhereItWentPage, icon="where-it-went"),
     TabSpec("retirement", "Retirement", RetirementPage, icon="retirement"),
     TabSpec("investments", "Investments", InvestmentsPage, icon="investments"),
     TabSpec("home", "Home", HomePage, icon="home"),

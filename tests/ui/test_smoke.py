@@ -58,7 +58,7 @@ def test_every_tab_renders_and_errors_are_contained(window):
 def test_demo_title_and_review_badge(window):
     assert "DEMO" in window.windowTitle()
     titles = [window.sidebar.item(r).text() for r in range(window.sidebar.count())]
-    assert "Review (2)" in titles
+    assert "Where it went (2)" in titles
 
 
 def test_hide_amounts(window):
@@ -74,7 +74,7 @@ def test_hide_amounts(window):
 def test_tabs_can_be_turned_off(window):
     window.set_enabled_tabs(["finances"])
     ids = [s.id for s in window.visible_specs()]
-    assert "retirement" not in ids and "review" in ids and "finances" in ids
+    assert "retirement" not in ids and "accounts" in ids and "finances" in ids
 
 
 def test_real_mode_window_with_no_banks(qtbot, tmp_path):
