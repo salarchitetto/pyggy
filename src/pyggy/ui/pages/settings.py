@@ -40,6 +40,7 @@ from pyggy.ui.dialogs import ask_text
 from pyggy.ui.pages.investments import scroll_body
 from pyggy.ui.tab_host import TabPage, UiState
 from pyggy.ui.widgets import Summary, button
+from pyggy.viewmodels import format as fmt
 from pyggy.viewmodels.snapshot import AppSnapshot
 
 ASSUMPTIONS = (
@@ -129,17 +130,43 @@ class SettingsPage(TabPage):
         self.plain_csv.clicked.connect(self.export_csv)
         self.plain_pdf = QPushButton("Export a PDF summary…")
         self.plain_pdf.clicked.connect(self.export_pdf)
-        self.export_button = QPushButton("&Export encrypted backup…")
+        self.export_button = QPushButton("&Save a backup to a file…")
         self.export_button.clicked.connect(self.export)
         self.restore_button = QPushButton("&Restore from backup…")
         self.restore_button.clicked.connect(self.restore)
+        backup_row = QHBoxLayout()
+        self.backup_now_button = QPushButton("Back up now")
+        self.backup_now_button.setProperty("kind", "primary")
+        self.backup_now_button.clicked.connect(self.backup_now)
+        self.backup_time = theme.caption(QLabel("Last backup: never"))
+        backup_row.addWidget(self.backup_now_button)
+        backup_row.addWidget(self.backup_time)
+        backup_row.addStretch()
+        dform.addLayout(backup_row)
+        self.weekly = QCheckBox("Back up automatically once a week")
+        self.weekly.toggled.connect(self._weekly_changed)
+        dform.addWidget(self.weekly)
+        dform.addWidget(
+            theme.caption(
+                QLabel(
+                    "Backups are encrypted with a passphrase you choose, so they can be "
+                    "restored on a new computer. If you lose the passphrase, the backups can’t "
+                    "be opened: it can’t be recovered. Keys and bank logins are never in them."
+                )
+            )
+        )
+        dform.addWidget(self.export_button)
+        dform.addWidget(self.restore_button)
+        dform.addWidget(theme.caption(QLabel("Exports are readable files, not encrypted.")))
         dform.addWidget(self.plain_csv)
         dform.addWidget(self.plain_pdf)
         self.lock = QCheckBox("Lock with a password: Pyggy asks for it when it opens")
         self.lock.toggled.connect(self._lock_changed)
         dform.addWidget(self.lock)
-        dform.addWidget(self.export_button)
-        dform.addWidget(self.restore_button)
+        self.delete_all = QPushButton("Delete all data…")
+        self.delete_all.setProperty("kind", "danger")
+        self.delete_all.clicked.connect(self.delete_everything)
+        dform.addWidget(self.delete_all)
         layout.addWidget(data)
         sync = QGroupBox("Syncing")
         sl = QVBoxLayout(sync)
@@ -353,8 +380,25 @@ class SettingsPage(TabPage):
                 f"Encrypted database: {ctx.db_path}\nKey stored in: "
                 f"{'your OS keychain' if ctx.key_source == 'keychain' else 'your passphrase'}"
             )
-        self.export_button.setEnabled(not ctx.is_demo)
-        self.restore_button.setEnabled(not ctx.is_demo)
+        for b in (
+            self.export_button,
+            self.restore_button,
+            self.backup_now_button,
+            self.weekly,
+            self.delete_all,
+        ):
+            b.setEnabled(not ctx.is_demo)
+        if not ctx.is_demo:
+
+            def show_weekly(on: Any) -> None:
+                self._syncing = True
+                self.weekly.setChecked(bool(on))
+                self._syncing = False
+
+            self.window_ref.read(
+                lambda db: planning.get_setting(db, "weekly_backup", False), show_weekly
+            )
+        self._show_backup_time()
 
     def _care_end_changed(self) -> None:
         if self._syncing:
@@ -591,6 +635,15 @@ class SettingsPage(TabPage):
         snap = self.window_ref.snapshot
         if snap is None:
             return
+        if (
+            QMessageBox.question(
+                self,
+                "Export a PDF summary",
+                "The PDF is not encrypted: anyone who opens it can read your figures. Continue?",
+            )
+            != QMessageBox.StandardButton.Yes
+        ):
+            return
         path, _ = QFileDialog.getSaveFileName(
             self, "Export a PDF summary", str(Path.home() / "pyggy-summary.pdf"), "PDF (*.pdf)"
         )
@@ -688,6 +741,119 @@ class SettingsPage(TabPage):
             return
         QMessageBox.information(self, "Restore", "Restored. Please start pyggy again.")
         self.window_ref.close()
+
+    # --- Back up now, weekly backups, Delete all data -----------------------------------
+
+    def _show_backup_time(self) -> None:
+        from pyggy.services.data_admin import last_backup
+
+        def done(when: Any) -> None:
+            self.backup_time.setText(
+                "Last backup: never"
+                if when is None
+                else f"Last backup: {fmt.when_short(when, utcnow_aware())}"
+            )
+
+        if not self.window_ref.ctx.is_demo:
+            self.window_ref.read(last_backup, done)
+
+    def _ensure_backup_passphrase(self) -> bool:
+        from pyggy.storage.secrets import BACKUP_PASSPHRASE
+
+        store = self.window_ref.ctx.secrets
+        if store.get(BACKUP_PASSPHRASE):
+            return True
+        passphrase = ask_text(
+            self,
+            "Backup passphrase",
+            f"Choose a passphrase of at least {MIN_PASSPHRASE_LENGTH} characters. Pyggy keeps "
+            "it in this computer’s password store so it can back up without asking. Write it "
+            "down somewhere safe: you need it to restore on a new computer, and if it’s lost "
+            "it can’t be recovered.",
+            secret=True,
+            confirm=True,
+        )
+        if not passphrase or len(passphrase) < MIN_PASSPHRASE_LENGTH:
+            return False
+        store.set(BACKUP_PASSPHRASE, passphrase)
+        return True
+
+    def _backup_folder(self) -> Path:
+        saved = self.window_ref.prefs.value("backup_folder", "")
+        return Path(str(saved)) if saved else Path.home() / "Pyggy backups"
+
+    def backup_now(self) -> None:
+        from pyggy.services.data_admin import backup_now
+
+        if not self._ensure_backup_passphrase():
+            return
+        folder = self._backup_folder()
+        if not self.window_ref.prefs.value("backup_folder", ""):
+            chosen = QFileDialog.getExistingDirectory(
+                self, "Where should backups go?", str(folder.parent)
+            )
+            if not chosen:
+                return
+            folder = Path(chosen) / "Pyggy backups"
+            self.window_ref.prefs.setValue("backup_folder", str(folder))
+        store = self.window_ref.ctx.secrets
+        self.backup_now_button.setEnabled(False)
+        self.backup_time.setText("Backing up…")
+
+        def done(result: Any) -> None:
+            self.backup_now_button.setEnabled(True)
+            dest, when = result
+            self.backup_time.setText(f"Last backup: {fmt.when_short(when, utcnow_aware())}")
+            self.window_ref.notify(f"Backed up to {dest}.")
+
+        self.window_ref.read(lambda db: backup_now(db, store, folder), done)
+
+    def _weekly_changed(self, on: bool) -> None:
+        if self._syncing:
+            return
+        if on and not self._ensure_backup_passphrase():
+            self._syncing = True
+            self.weekly.setChecked(False)
+            self._syncing = False
+            return
+        self.window_ref.write(
+            lambda db: planning.set_setting(db, "weekly_backup", on),
+            "Weekly backups on." if on else "Weekly backups off.",
+        )
+
+    def delete_everything(self) -> None:
+        from pyggy.paths import salt_path
+        from pyggy.services.data_admin import delete_everything
+
+        typed = ask_text(
+            self,
+            "Delete all data",
+            "This removes Pyggy’s database from this computer, its key, and every saved key "
+            "and bank token. Backups and exports you saved elsewhere are not deleted: remove "
+            "those yourself if you want them gone.\n\nType DELETE to confirm.",
+        )
+        if (typed or "").strip() != "DELETE":
+            return
+        ctx = self.window_ref.ctx
+        self.window_ref.background.wait()
+        try:
+            removed = delete_everything(ctx.db_path, salt_path(), ctx.secrets)
+        except Exception as exc:
+            QMessageBox.warning(self, "Delete all data", f"Something couldn’t be removed: {exc}")
+            return
+        QMessageBox.information(
+            self,
+            "Delete all data",
+            f"Removed {len(removed)} item(s). Backups and exports saved elsewhere are still "
+            "there. Pyggy will close now.",
+        )
+        self.window_ref.close()
+
+
+def utcnow_aware() -> Any:
+    from datetime import UTC, datetime
+
+    return datetime.now(UTC)
 
 
 class _CancelledError(Exception):

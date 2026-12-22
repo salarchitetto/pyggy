@@ -318,6 +318,31 @@ class MainWindow(QMainWindow):
         self.signin_banner.show_banks(tuple(c.institution for c in broken), since)
         self.signin_banner.setVisible(self.current_tab_id() != "connections")
 
+    def _maybe_weekly_backup(self) -> None:
+        """Weekly encrypted backup, quietly in the background, when it's switched on."""
+        if self.ctx.is_demo:
+            return
+        from pathlib import Path
+
+        from pyggy.services import data_admin
+
+        secrets = self.ctx.secrets
+        saved = self.prefs.value("backup_folder", "")
+        if not saved:
+            return
+        folder = Path(str(saved))
+
+        def work(db: Any) -> Any:
+            if not data_admin.weekly_due(db, secrets):
+                return None
+            return data_admin.backup_now(db, secrets, folder)
+
+        def done(result: Any) -> None:
+            if result is not None:
+                self.notify(f"Weekly backup saved to {result[0]}.")
+
+        self.read(work, done)
+
     def _maybe_first_run(self) -> None:
         snap = self.snapshot
         if (
@@ -441,6 +466,7 @@ class MainWindow(QMainWindow):
         self._show_signin(result.snapshot)
         if first:
             QTimer.singleShot(0, self._maybe_first_run)
+            QTimer.singleShot(2000, self._maybe_weekly_backup)
         for listener in list(self.snapshot_listeners):
             listener(result.snapshot)
         self.refresh_action.setEnabled(True)

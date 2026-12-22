@@ -18,6 +18,7 @@ from finance_core.ledger.real_spending import monthly_spending
 from finance_core.models import Account, KindSource, Provenance, Transaction, TxnKind
 from finance_core.networth import NetWorth, accounts_by_id, latest_snapshots, net_worth
 from pyggy import reference
+from pyggy.services import history as history_service
 from pyggy.services import housing
 from pyggy.services.housing import RentCastUsage, rentcast_usage
 from pyggy.services.market_data import Rate, latest_mortgage_rate
@@ -107,6 +108,7 @@ class AppSnapshot:
     last_backup: str | None = None
     assumptions: dict[str, Any] = field(default_factory=dict)
     countries: tuple[dict[str, Any], ...] = ()
+    goes_back_to: dict[str, date | None] = field(default_factory=dict)  # by account id
 
     @property
     def category_names(self) -> list[str]:
@@ -325,7 +327,8 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
         retirement=retirement_view,
         home=home_view,
         sync_runs=tuple(planning.list_sync_runs(db)),
-        last_backup=planning.get_setting(db, "last_backup"),
+        last_backup=_last_backup_text(db),
+        goes_back_to={a: c.earliest for a, c in history_service.coverage(db).items()},
         assumptions=planning.get_setting(db, "assumptions", {}) or {},
         countries=tuple(planning.get_setting(db, "countries", []) or []),
         planner=build_planner(
@@ -563,3 +566,12 @@ def _items_used(db: Database) -> int:
     from pyggy.services.plaid import production_items_used
 
     return production_items_used(db)
+
+
+def _last_backup_text(db: Database) -> str | None:
+    raw = planning.get_setting(db, "last_backup_at", None)
+    if raw:
+        when = datetime.fromisoformat(raw).astimezone()
+        return f"{when:%b} {when.day}, {when:%I:%M %p}".replace(" 0", " ")
+    old = planning.get_setting(db, "last_backup")
+    return str(old) if old else None

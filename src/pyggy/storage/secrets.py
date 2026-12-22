@@ -19,6 +19,7 @@ PLAID_SECRET_PRODUCTION = "plaid-secret-production"
 TIINGO_KEY = "tiingo-api-key"
 FRED_KEY = "fred-api-key"
 RENTCAST_KEY = "rentcast-api-key"
+BACKUP_PASSPHRASE = "backup-passphrase"  # for Back up now and weekly backups
 TOKEN_PREFIX = "token:"  # per-connection access tokens, e.g. "token:<connection id>"
 API_KEY_NAMES = frozenset(
     {

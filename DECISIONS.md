@@ -334,3 +334,34 @@ The user accepted recommendations 1–20 with the changes below, and added 21–
   - The Investments cushion column uses the table font.
   - The stale "restart Pyggy" note on Connections is gone, and singular/plural wording is
     fixed.
+
+## Round 10: history and storage
+
+- **Migration 4 is additive only.** Before an existing database is migrated, the encrypted
+  file is copied. If anything fails, or any table ends with fewer rows, the copy is put
+  back. The copy is deleted after the next launch that needs no migration.
+- **History kept:**
+  - Each Plaid investment transaction's subtype (contribution, match, dividend, reinvested
+    dividend, fee). Connections that lack it re-pull 24 months once.
+  - Daily property values and loan balances.
+  - Budgets, goals, profile, properties and Buy a home settings as they were (one row per
+    change), and each questionnaire answer with the date it changed.
+  - Older months use the oldest saved value until history exists.
+- **Net worth over time** (`finance_core.history`):
+  - Sources are saved > imported > estimated. A day with no record stays a gap.
+  - Bank and card balances are worked back from transactions only when every account
+    recorded from the start can be worked back. Otherwise there are no points, because a
+    partial total would look like a drop.
+  - An account seen for the first time is marked as added, not counted as a gain.
+  - An account with no data is left out and labelled, never counted as zero.
+- **Older balances** can be typed per account. A day Pyggy already saved is never replaced.
+  Accounts shows "Goes back to" for each account.
+- **Backups:**
+  - Back up now runs straight away and shows the time.
+  - Weekly backups are optional. Both use a passphrase kept in the system password store and
+    save to a folder the person picks; the newest 8 are kept.
+  - The "can't be recovered" warning is shown when the passphrase is chosen and on the
+    Settings card.
+- **Exports:** CSV and PDF both warn before saving.
+- **Delete all data** removes the database, its working files and safety copies, the salt,
+  and every key and token. It says backups and exports saved elsewhere are not deleted.

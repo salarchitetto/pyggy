@@ -4,12 +4,14 @@ from __future__ import annotations
 
 from decimal import Decimal
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
+    QLabel,
+    QLineEdit,
     QMessageBox,
     QTableWidgetItem,
 )
@@ -20,6 +22,7 @@ from pyggy.services.manual import create_manual_account, record_value
 from pyggy.storage.db import Database
 from pyggy.storage.repos import accounts as account_repo
 from pyggy.storage.repos import planning
+from pyggy.ui import theme
 from pyggy.ui.dialogs import ManualAccountDialog, ask_text
 from pyggy.ui.pages.common import METER_ROLE, MeterDelegate, make_table, selected_key
 from pyggy.ui.pages.investing import _fit, _item
@@ -70,6 +73,7 @@ class AccountsPage(TabPage):
             ("Import transactions…", self.import_transactions),
             ("Link an account", lambda: window.go_to("connections")),
             ("Update value…", self.update_value),
+            ("Add an older balance…", self.add_older_balance),
             ("Count in net worth", self.toggle_net_worth),
             ("Archive", self.archive),
             ("Import net-worth history…", self.import_history),
@@ -78,7 +82,7 @@ class AccountsPage(TabPage):
                 button(text, slot, kind="primary" if text == "Link an account" else None)
             )
         self.table = make_table(
-            ["Account", "Where", "Type", "Source", "As of", "Status", "Balance"]
+            ["Account", "Where", "Type", "Source", "Goes back to", "As of", "Status", "Balance"]
         )
         self.list_card.body.addWidget(self.table)
         row.addWidget(self.held, 2)
@@ -190,6 +194,7 @@ class AccountsPage(TabPage):
                 _item(acct.institution, False, True),
                 _item(a.type_label, False),
                 _item(source, False, True),
+                _goes_back(snapshot.goes_back_to.get(acct.id)),
                 _item(fmt.when_short(a.balance_as_of, now), False, True),
                 _item(status, False, True),
                 _item(fmt.thousands_cents(balance, hidden=hide) if balance is not None else "–"),
@@ -239,6 +244,59 @@ class AccountsPage(TabPage):
             )
 
         self.window_ref.write(work, f"Added {name}.")
+
+    def add_older_balance(self) -> None:
+        """Type in a balance from before Pyggy's records, for any account."""
+        from PySide6.QtCore import QDate
+        from PySide6.QtWidgets import QDateEdit, QDialog, QDialogButtonBox, QFormLayout
+
+        from pyggy.importers.networth_sheet import parse_money
+        from pyggy.services.history import add_older_balance
+
+        account = self._selected()
+        if account is None:
+            self.window_ref.notify("Pick an account first.")
+            return
+        dlg = QDialog(self)
+        dlg.setWindowTitle(f"Older balance: {account.name}")
+        form = QFormLayout(dlg)
+        when = QDateEdit(QDate.currentDate().addMonths(-1))
+        when.setCalendarPopup(True)
+        when.setDisplayFormat("MMM d, yyyy")
+        when.setMaximumDate(QDate.currentDate().addDays(-1))
+        amount = QLineEdit()
+        amount.setPlaceholderText("e.g. 12,500" + (" owed" if account.is_liability else ""))
+        form.addRow("Day", when)
+        form.addRow("Balance", amount)
+        form.addRow(theme.caption(QLabel("Pyggy won’t replace a day it already saved.")))
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(dlg.accept)
+        buttons.rejected.connect(dlg.reject)
+        form.addRow(buttons)
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+        try:
+            value = parse_money(amount.text())
+        except ValueError as exc:
+            QMessageBox.warning(self, "Older balance", str(exc))
+            return
+        if value is None:
+            return
+        from datetime import date as _date
+
+        qd = when.date()
+        d = _date(qd.year(), qd.month(), qd.day())
+
+        try:
+            with self.window_ref.ctx.open_db() as db:
+                add_older_balance(db, account.id, d, value)
+        except ValueError as exc:
+            QMessageBox.warning(self, "Older balance", str(exc))
+            return
+        self.window_ref.notify(f"Added {account.name}’s balance for {d:%b} {d.day}, {d.year}.")
+        self.window_ref.refresh(sync=False)
 
     def update_value(self) -> None:
         account = self._selected()
@@ -392,3 +450,17 @@ class AccountsPage(TabPage):
             lambda db: planning.save_networth_import(db, path.name, points),
             f"Imported {len(points)} rows of net-worth history.",
         )
+
+
+def _goes_back(earliest: Any) -> QTableWidgetItem:
+    """How far back this account's data really goes (some banks give less)."""
+    if earliest is None:
+        item = _item("no data yet", False, True)
+        item.setToolTip("Nothing recorded for this account yet. It isn't counted as zero.")
+        return item
+    item = _item(f"{earliest:%b %Y}", False, True)
+    item.setToolTip(
+        f"The oldest transaction or balance Pyggy has for this account is from "
+        f"{earliest:%B} {earliest.day}, {earliest.year}. Add older balances by hand or import them."
+    )
+    return item

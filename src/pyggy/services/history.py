@@ -101,3 +101,28 @@ def coverage(db: Database) -> dict[str, Coverage]:
         )
         for a in ids
     }
+
+
+class DayAlreadySavedError(ValueError):
+    """Pyggy already has this account's balance for that day."""
+
+
+def add_older_balance(db: Database, account_id: str, day: date, value: Decimal) -> None:
+    """A balance the person types in for a past day. Never replaces a day already saved."""
+    from datetime import UTC, time
+
+    from finance_core.models import BalanceSnapshot
+    from pyggy.storage.repos import snapshots
+
+    if day >= utcnow().date():
+        raise ValueError("choose a day in the past")
+    exists = db.execute(
+        "SELECT 1 FROM balance_snapshots WHERE account_id = ? AND substr(as_of, 1, 10) = ?",
+        (account_id, day.isoformat()),
+    ).fetchone()
+    if exists:
+        raise DayAlreadySavedError(
+            f"Pyggy already has a balance for {day:%b} {day.day}, {day.year}."
+        )
+    when = datetime.combine(day, time(12), UTC)
+    snapshots.append_balances(db, [BalanceSnapshot(account_id, when, value, None, "you")])
