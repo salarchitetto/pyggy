@@ -32,13 +32,45 @@ a = Analysis(
     noarchive=False,
 )
 pyz = PYZ(a.pure)
+
+import sys
+
+sys.path.insert(0, str(ROOT / "src"))
+from pyggy import __version__  # noqa: E402
+
+if sys.platform == "win32":
+    NAME, ICON = "Pyggy", ROOT / "packaging/windows/pyggy.ico"
+elif sys.platform == "darwin":
+    NAME, ICON = "Pyggy", ROOT / "packaging/macos/pyggy.icns"
+else:
+    NAME, ICON = "pyggy", ROOT / "packaging/linux/pyggy.png"
+
 exe = EXE(
     pyz,
     a.scripts,
     [],
     exclude_binaries=True,
-    name="pyggy",
+    name=NAME,
     console=False,
-    icon=str(ROOT / "packaging/linux/pyggy.png"),
+    icon=str(ICON),
 )
-coll = COLLECT(exe, a.binaries, a.datas, name="pyggy")
+coll = COLLECT(exe, a.binaries, a.datas, name=NAME)
+
+if sys.platform == "darwin":
+    app = BUNDLE(
+        coll,
+        name="Pyggy.app",
+        icon=str(ICON),
+        bundle_identifier="org.pyggy.app",
+        version=__version__,
+        info_plist={
+            "CFBundleName": "Pyggy",
+            "CFBundleDisplayName": "Pyggy",
+            "CFBundleShortVersionString": __version__,
+            "CFBundleVersion": __version__,
+            "NSHighResolutionCapable": True,
+            "LSMinimumSystemVersion": "12.0",
+            "LSApplicationCategoryType": "public.app-category.finance",
+            "NSHumanReadableCopyright": "MIT licensed. Not financial advice.",
+        },
+    )

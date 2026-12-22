@@ -99,20 +99,59 @@ def check_imports() -> str:
     return f"{len(names)} modules; tax years {years[0]}-{years[-1]}"
 
 
+def check_assets() -> str:
+    """Icon, mascot and fonts must be inside the build."""
+    import pyggy
+
+    base = Path(pyggy.__file__).parent
+    needed = [
+        base / "resources" / "icon.png",
+        base / "ui" / "design" / "mascot" / "monty.svg",
+        base / "ui" / "design" / "mascot" / "monty-head.svg",
+        base / "ui" / "design" / "pyggy-tokens.json",
+    ]
+    missing = [str(p.relative_to(base)) for p in needed if not p.is_file()]
+    fonts = list((base / "ui" / "design" / "fonts").glob("*.ttf"))
+    if missing or not fonts:
+        raise RuntimeError(f"missing: {', '.join(missing) or 'fonts'}")
+    return f"{len(needed)} files, {len(fonts)} fonts"
+
+
 CHECKS: dict[str, Callable[[], str]] = {
     "qt": check_qt,
     "sqlcipher": check_sqlcipher,
     "keyring": check_keyring,
     "imports": check_imports,
+    "assets": check_assets,
 }
 
 
-def run_selftest() -> int:
+def run_selftest(argv: list[str] | None = None) -> int:
+    """One line per check. ``PYGGY_SELFTEST_SKIP=keyring`` skips checks (build machines with
+    no keychain); ``--self-test-out=FILE`` also writes the report to a file, for Windows
+    builds that have no console to print to."""
+    import os
+    import sys
+
+    skip = {s.strip() for s in os.environ.get("PYGGY_SELFTEST_SKIP", "").split(",") if s.strip()}
+    out_file = next(
+        (a.split("=", 1)[1] for a in (argv or []) if a.startswith("--self-test-out=")), None
+    )
+    lines: list[str] = []
     failures = 0
     for name, check in CHECKS.items():
+        if name in skip:
+            lines.append(f"SKIP {name}")
+            continue
         try:
-            print(f"PASS {name}: {check()}")
+            lines.append(f"PASS {name}: {check()}")
         except Exception as exc:  # report every failure, never crash
             failures += 1
-            print(f"FAIL {name}: {type(exc).__name__}: {exc}")
+            lines.append(f"FAIL {name}: {type(exc).__name__}: {exc}")
+    report = "\n".join(lines) + "\n"
+    if sys.stdout is not None:
+        sys.stdout.write(report)
+        sys.stdout.flush()
+    if out_file:
+        Path(out_file).write_text(report, encoding="utf-8")
     return 1 if failures else 0

@@ -1,6 +1,7 @@
 """Render the app icon from Monty's head (src/pyggy/ui/design/mascot/monty-head.svg).
 
-Writes src/pyggy/resources/icon.png (window icon) and packaging/linux/pyggy.png (AppImage).
+Writes the window icon (src/pyggy/resources/icon.png) and the Linux (.png), Windows (.ico)
+and macOS (.icns) app icons under packaging/.
 """
 
 from __future__ import annotations
@@ -30,6 +31,8 @@ def main() -> None:
     QGuiApplication(sys.argv)
     render(256).save(str(ROOT / "src/pyggy/resources/icon.png"))
     render(256).save(str(ROOT / "packaging/linux/pyggy.png"))
+    render(256).save(str(ROOT / "packaging/windows/pyggy.ico"), "ICO")
+    render(512).save(str(ROOT / "packaging/macos/pyggy.icns"), "ICNS")
 
 
 if __name__ == "__main__":

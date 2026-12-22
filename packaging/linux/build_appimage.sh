@@ -16,17 +16,7 @@ echo "==> Self-test of the frozen build"
 build/dist/pyggy/pyggy --self-test
 
 echo "==> Third-party licences (PySide6/Qt are LGPL-3.0)"
-LIC="build/dist/pyggy/licenses"
-mkdir -p "$LIC"
-SITE="$(uv run python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
-for d in "$SITE"/*.dist-info; do
-  name="$(basename "$d" .dist-info)"
-  for f in "$d"/LICENSE* "$d"/licenses/* "$d"/COPYING*; do
-    [ -f "$f" ] && { mkdir -p "$LIC/$name"; cp "$f" "$LIC/$name/"; }
-  done
-done
-cp LICENSE "$LIC/pyggy-LICENSE"
-cp packaging/LICENSES-3RDPARTY/NOTICE.md "$LIC/"
+uv run python scripts/collect_licenses.py build/dist/pyggy/licenses
 
 echo "==> AppDir"
 APPDIR="build/AppDir"
@@ -52,6 +42,6 @@ mkdir -p dist
 OUT="dist/pyggy-$VERSION-$ARCH.AppImage"
 # Build to a temp name and rename: works even while an older copy is running.
 rm -f "$OUT.tmp"
-ARCH="$ARCH" "$APPIMAGETOOL" --no-appstream "$APPDIR" "$OUT.tmp"
+APPIMAGE_EXTRACT_AND_RUN=1 ARCH="$ARCH" "$APPIMAGETOOL" --no-appstream "$APPDIR" "$OUT.tmp"
 mv -f "$OUT.tmp" "$OUT"
 echo "Built $OUT"
