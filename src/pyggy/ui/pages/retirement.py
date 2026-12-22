@@ -11,7 +11,7 @@ from PySide6.QtWidgets import QCheckBox, QGridLayout, QHBoxLayout, QSlider, QVBo
 from finance_core.dates import Month
 from finance_core.retirement import Outlook, month_to_date
 from pyggy.ui.charts import Band, BarStrip, Series, TimeChart
-from pyggy.ui.pages.common import make_table
+from pyggy.ui.pages.common import make_table, plan_extras
 from pyggy.ui.pages.investing import _fit, _item
 from pyggy.ui.pages.investments import HoldingsTabs
 from pyggy.ui.tab_host import UiState
@@ -106,6 +106,25 @@ class RetirementPage(HoldingsTabs):
         self.home.setEnabled(False)
         self.home.setToolTip("Set up a home on the Buy a home tab first.")
         self.controls.body.addWidget(self.home)
+        self.freed = QCheckBox("Invest what childcare frees up")
+        self.freed.setToolTip("Off unless you tick it: Pyggy never assumes freed money is saved.")
+        self.freed.setChecked(self.window_ref.pref_bool("invest_freed", False))
+        self.freed.toggled.connect(self._freed_changed)
+        self.controls.body.addWidget(self.freed)
+        from PySide6.QtWidgets import QLineEdit
+
+        self.partner_row = QWidget()
+        pr = QHBoxLayout(self.partner_row)
+        pr.setContentsMargins(0, 0, 0, 0)
+        pr.addWidget(label("Partner invests a month  $"))
+        self.partner_edit = QLineEdit(
+            str(self.window_ref.prefs.value("partner_invests", "0") or "0")
+        )
+        self.partner_edit.setMaximumWidth(100)
+        self.partner_edit.editingFinished.connect(self._partner_changed)
+        pr.addWidget(self.partner_edit)
+        pr.addStretch()
+        self.controls.body.addWidget(self.partner_row)
         self.out_text = label("", wrap=True)
         self.controls.body.addWidget(self.out_text)
         row.addWidget(self.chart_card, 2)
@@ -151,6 +170,18 @@ class RetirementPage(HoldingsTabs):
         row.addWidget(slider)
         self.controls.body.addLayout(row)
         return slider
+
+    def _freed_changed(self, on: bool) -> None:
+        self.window_ref.prefs.setValue("invest_freed", on)
+        self._render()
+        quit_host = self.window_ref.hosts.get("quit")
+        if quit_host is not None and quit_host.page is not None and self.snapshot is not None:
+            quit_host.page.show_snapshot(self.snapshot, self.ui)
+
+    def _partner_changed(self) -> None:
+        text = self.partner_edit.text().replace("$", "").replace(",", "").strip() or "0"
+        self.window_ref.prefs.setValue("partner_invests", text)
+        self._freed_changed(self.freed.isChecked())
 
     def apply_shared(self) -> None:
         """When to quit's "Your numbers" are shared with these sliders."""
@@ -212,8 +243,10 @@ class RetirementPage(HoldingsTabs):
         if snap is None or r is None:
             return
         hide = self.ui.hide_amounts
+        self.freed.setVisible(bool(r.freed_childcare))
+        self.partner_row.setVisible(r.has_partner)
         growth, monthly, spending = self._values(r)
-        o = r.outlook(growth, monthly, spending)
+        o = r.outlook(growth, monthly, spending, **plan_extras(self.window_ref))
         self.summary.setText(retirement_summary(r, o, hide))
         when = fmt.when_short(r.invested_as_of, snap.generated_at, comma=True)
 

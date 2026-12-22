@@ -1,6 +1,7 @@
 """Setup, inside the app window (canvas "Start screen and linking accounts" and "Questions").
 
-Order: link accounts, check them, questions (Short 9 or Full 19, over up to six pages),
+Order: link accounts, check them, questions (Short 9 or Full 21, plus 2 with a partner and
+3 with children, over up to eight pages),
 finished, Today. Linking can be skipped; then pay and spending start empty and nothing says
 they were worked out from accounts. Every question can be skipped, answers are saved after
 each page, and "Redo the interview" in Settings opens the same pages, filled in.
@@ -79,7 +80,7 @@ class SetupView(ShadowSurface):
         self.step_label = label("", muted=True)
         head.addWidget(self.step_label)
         head.addStretch()
-        self.length = SegmentedSwitch(["Short, 9", "Full, 19"], 0)
+        self.length = SegmentedSwitch(["Short, 9", "Full, 21"], 0)
         self.length.changed.connect(self._length_changed)
         head.addWidget(self.length)
         main.addLayout(head)
@@ -240,9 +241,18 @@ class SetupView(ShadowSurface):
 
     # -- rendering -------------------------------------------------------------------------
     def _pages(self) -> list[tuple[str, str, str]]:
-        return qs.pages_for(self.full)
+        return qs.pages_for(self.full, self.answers)
+
+    def _update_counts(self) -> None:
+        """Short 9 / Full 21, plus 2 with a partner and 3 with children."""
+        for i, full in enumerate((False, True)):
+            n = len(qs.main_questions(full, self.answers))
+            b = self.length.group.button(i)
+            if b is not None:
+                b.setText(f"{'Full' if full else 'Short'}, {n}")
 
     def _show(self) -> None:
+        self._update_counts()
         self.stack.setCurrentIndex(self.step)
         pages = self._pages()
         self.length.setVisible(self.step == 2)
@@ -328,6 +338,7 @@ class SetupView(ShadowSurface):
                 h = self.q_body.findChild(QLabel, f"hint_{q_id}")
                 if h is not None:
                     h.setText(qs.hint(q_id, self.answers, _today()))
+        self._update_counts()  # a partner or children add their own page
         self._render_side()
 
     def _render_side(self) -> None:

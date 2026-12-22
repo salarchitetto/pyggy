@@ -72,36 +72,43 @@ def with_529(goals: Sequence[Mapping[str, Any]], plan: Plan529 | None) -> list[d
     return out
 
 
+COLLEGE_YEARS = 4  # the years a child is 18 to 21
+
+
 def college_draws(
     goals: Sequence[Mapping[str, Any]], plan: Plan529 | None, today: date
 ) -> tuple[list[CollegeDraw], list[str]]:
-    """College goals with an amount become a one-off draw on investments when they start,
-    less what the 529 is expected to hold by then (balance plus monthly, no growth assumed).
+    """College comes out of investments in the years each child is 18 to 21, at the yearly
+    amount the person set (canvas "With children"). The 529 pays first: its balance plus
+    what's added each month until then (no growth assumed), split evenly across children.
     Returns (draws, names of college goals with no amount yet)."""
     colleges = college_goals(goals)
-    draws, missing = [], []
+    draws: list[CollegeDraw] = []
+    missing: list[str] = []
     n = len(colleges) or 1
     for g in colleges:
-        target = _dec(g.get("target"))
-        if target <= 0:
+        yearly = _dec(g.get("yearly")) or _dec(g.get("target")) / COLLEGE_YEARS
+        if yearly <= 0:
             missing.append(str(g.get("name") or "College"))
             continue
         try:
             start = date.fromisoformat(str(g.get("date")))
         except ValueError:
             continue
-        months = max(0, months_between(today, start))
-        covered = ZERO
-        if plan is not None:
-            covered = (plan.balance + plan.monthly * months) / n
-        draws.append(
-            CollegeDraw(
-                str(g.get("id")),
-                str(g.get("name") or "College"),
-                months,
-                max(ZERO, target - covered),
-            )
-        )
+        first = max(0, months_between(today, start))
+        pot = (plan.balance + plan.monthly * first) / n if plan is not None else ZERO
+        for year in range(COLLEGE_YEARS):
+            from_529 = min(pot, yearly)
+            pot -= from_529
+            if yearly - from_529 > 0:
+                draws.append(
+                    CollegeDraw(
+                        str(g.get("id")),
+                        str(g.get("name") or "College"),
+                        first + 12 * year,
+                        yearly - from_529,
+                    )
+                )
     return draws, missing
 
 
@@ -124,3 +131,14 @@ def spending_off_for_childcare(
     if not spending_from_actuals or monthly <= 0 or ends is None or reach_year is None:
         return ZERO
     return monthly * 12 if ends.year <= reach_year else ZERO
+
+
+def freed_childcare(
+    profile: Mapping[str, Any], today: date, invest_it: bool
+) -> list[tuple[int, Decimal]]:
+    """Childcare money invested once it ends: only when the person ticks "Invest what
+    childcare frees up". Never assume freed money gets saved."""
+    monthly, ends = childcare(profile)
+    if not invest_it or monthly <= 0 or ends is None or ends <= today:
+        return []
+    return [(months_between(today, ends) + 1, monthly)]

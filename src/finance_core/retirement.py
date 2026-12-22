@@ -49,7 +49,10 @@ def project(
     inflation: Decimal,
     months: int,
     lumps: Sequence[LumpSum] = (),
+    extra: Sequence[tuple[int, Decimal]] = (),
 ) -> Projection:
+    """``extra``: (from month, amount a month) added on top of ``monthly`` from that month,
+    e.g. childcare money invested once it ends (only when the person ticks it)."""
     growth = (1 + float(rate)) ** (1 / 12) - 1
     infl = 1 + float(inflation)
     balance = float(start)
@@ -59,7 +62,8 @@ def project(
     for lump in lumps:
         lump_at[lump.month] = lump_at.get(lump.month, 0.0) + float(lump.amount)
     for m in range(1, months + 1):
-        contribution = float(monthly) * infl ** ((m - 1) // 12)
+        base = float(monthly) + sum(float(a) for start_m, a in extra if m >= start_m)
+        contribution = base * infl ** ((m - 1) // 12)
         balance = balance * (1 + growth) + contribution + lump_at.get(m, 0.0)
         contributed += contribution
         nominal.append(Decimal(str(round(balance, 2))))
@@ -102,11 +106,12 @@ def outlook(
     months: int = 720,
     lumps: Sequence[LumpSum] = (),
     multiple: Decimal = ENOUGH_MULTIPLE,
+    extra: Sequence[tuple[int, Decimal]] = (),
 ) -> Outlook:
     enough = enough_target(yearly_spending, multiple)
-    mid = project(invested, monthly, rate, inflation, months, lumps)
-    low = project(invested, monthly, LOW_RATE, inflation, months, lumps)
-    high = project(invested, monthly, HIGH_RATE, inflation, months, lumps)
+    mid = project(invested, monthly, rate, inflation, months, lumps, extra)
+    low = project(invested, monthly, LOW_RATE, inflation, months, lumps, extra)
+    high = project(invested, monthly, HIGH_RATE, inflation, months, lumps, extra)
     return Outlook(
         invested=invested,
         enough=enough,

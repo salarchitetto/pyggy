@@ -52,6 +52,8 @@ class HoldingsData:
     rsu_price: Decimal | None
     rsu_settings: Mapping[str, Any] = field(default_factory=dict)
     raw: Mapping[str, Any] = field(default_factory=dict)  # inputs, to re-price for tests
+    rsu_tax_default: Decimal | None = None  # from filing status, pay before tax and state
+    rsu_tax_basis: str = ""
 
     def with_test_prices(
         self, tests: Mapping[str, Decimal]
@@ -181,12 +183,27 @@ class RetirementData:
     peer_note: str = ""
     enough_multiple: Decimal = Decimal(25)
     enough_note: str = ""  # what Property changed about the spending "enough" must cover
-    college_lumps: tuple[Any, ...] = ()  # LumpSum draws for college goals with an amount
+    college_lumps: tuple[Any, ...] = ()
+    freed_childcare: tuple[tuple[int, Decimal], ...] = ()  # used only when ticked
+    has_partner: bool = False  # LumpSum draws for college goals with an amount
     household_note: str = ""  # childcare and college: what's counted, or not yet
 
     def outlook(
-        self, growth: Decimal, monthly: Decimal, spending: Decimal, lumps: Sequence[Any] = ()
+        self,
+        growth: Decimal,
+        monthly: Decimal,
+        spending: Decimal,
+        lumps: Sequence[Any] = (),
+        *,
+        invest_freed: bool = False,
+        partner_monthly: Decimal = ZERO,
     ) -> Outlook:
+        """``invest_freed``: the "Invest what childcare frees up" tick (off unless ticked).
+        ``partner_monthly``: "Partner invests a month", which starts at 0 and is never
+        guessed. Retirement and When to quit pass the same values, so they agree."""
+        extra: list[tuple[int, Decimal]] = list(self.freed_childcare) if invest_freed else []
+        if partner_monthly:
+            extra.append((1, partner_monthly))
         return outlook(
             self.invested,
             monthly,
@@ -196,6 +213,7 @@ class RetirementData:
             720,
             [*lumps, *self.college_lumps],  # college always counts once it has an amount
             self.enough_multiple,
+            extra,
         )
 
     def milestones(self, view: Outlook) -> tuple[list[Decimal], list[list[int | None]]]:

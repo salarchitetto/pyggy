@@ -397,3 +397,18 @@ The user accepted recommendations 1–20 with the changes below, and added 21–
     for drawing.
   - **Money invested** (from Investments): by month, by account and what counts.
   - **Real spending** and **Recurring and owed**, described above.
+- **Questions** are 9 short and 21 full. Full adds pay before tax and filing status. A
+  partner adds their own page (take-home and pay before tax, how costs are split: +2). After
+  "Yes", children get their own page (ages, childcare, college with follow-ups for the
+  yearly amount and the 529: +3).
+  - The 401(k) question asks the amount each paycheck and the match.
+  - The partner's pay is saved on the partner and never added to the person's income.
+  - "We pool everything" makes money between them a transfer and stops Real spending asking.
+- **College** comes out of investments in the years each child is 18 to 21, at the yearly
+  amount set. The 529 pays first (balance plus monthly until then, no growth).
+- **"Invest what childcare frees up"** and **"Partner invests a month"** (starts at 0, never
+  guessed) are one saved pair. Retirement, When to quit, Today, Goals and the PDF all use
+  them, so the years agree.
+- **RSU tax rate** on the What if starts from the federal bracket for the filing status and
+  pay before tax (the dated IRS table), plus Medicare. State tax isn't included and the
+  tooltip says so; the slider overrides it.

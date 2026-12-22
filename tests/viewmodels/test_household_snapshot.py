@@ -45,7 +45,7 @@ def test_children_flow_into_retirement_and_goals() -> None:
         after = build_app_snapshot(db, datetime.now(UTC), "demo")
         r0, r1 = before.retirement, after.retirement
         assert r0 is not None and r1 is not None
-        assert len(r1.college_lumps) == 1 and r1.college_lumps[0].amount < 0
+        assert len(r1.college_lumps) == 4 and all(x.amount < 0 for x in r1.college_lumps)
         assert "College, child 2 isn’t included yet" in r1.household_note
         o0 = r0.outlook(r0.growth_default, r0.monthly_default, r0.spending_default)
         o1 = r1.outlook(r1.growth_default, r1.monthly_default, r1.spending_default)

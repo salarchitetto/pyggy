@@ -21,6 +21,13 @@ PAGES = (
         "Tell Pyggy who it’s for",
         "Skip anything you’d rather not answer. Pyggy uses a sensible default and tells you.",
     ),
+    (
+        "partner",
+        "About your partner",
+        "Their pay is never added to yours. It’s used for the split, Buy a home, Retirement "
+        "and taxes when you file together.",
+    ),
+    ("kids", "Your children", "Ages only. Pyggy never asks for their names."),
     ("pay", "What comes in", ""),
     (
         "home",
@@ -208,69 +215,83 @@ QUESTIONS: tuple[Question, ...] = (
         "Childcare, college and a bigger safety cushion can all change your plan.",
         ("No", "Yes", "Planning to"),
         short=True,
-        followups=("kid_ages", "childcare", "college", "has_529", "balance_529", "invested_529"),
-        changes="Ages only, never names. Adds a Kids budget category, childcare and "
-        "college. Planning to: a What if on Retirement.",
+        changes="Their own page, shown only after Yes. Ages only, never names. Adds a Kids "
+        "budget category, childcare and college. Planning to: a What if on Retirement.",
     ),
+    # -- Children (their own page, only after "Yes") --------------------------------------
     Question(
         "kid_ages",
-        "you",
+        "kids",
         "kid_ages",
         "How old are they?",
         "Ages only. Pyggy never asks for their names.",
-        parent="kids",
+        short=True,
         when=_has_kids,
+        changes="Retirement and goals use each child’s age.",
     ),
     Question(
         "childcare",
-        "you",
+        "kids",
         "number",
         "What do you pay for childcare?",
         pre="$",
         post="a month, for all of them",
-        parent="kids",
+        short=True,
         when=_has_kids,
         changes="Counts as a cost now, and drops out of later years when it ends.",
     ),
     Question(
         "college",
-        "you",
+        "kids",
         "choice",
         "Would you like to help pay for college?",
         options=("No", "Some of it", "Half", "All of it"),
-        parent="kids",
+        short=True,
         when=_has_kids,
-        changes="One goal per child, starting the year they turn 18.",
+        followups=("college_yearly", "has_529", "balance_529", "invested_529"),
+        changes="One goal per child. Retirement takes the yearly amount out in the years each "
+        "child is 18 to 21, using the 529 first.",
+    ),
+    Question(
+        "college_yearly",
+        "kids",
+        "number",
+        "About how much a year, for each child?",
+        "Your share, in today’s dollars. Leave it blank to decide later.",
+        pre="$",
+        post="a year, for 4 years",
+        parent="college",
+        when=lambda a: _has_kids(a) and a.get("college") not in (None, "No"),
     ),
     Question(
         "has_529",
-        "you",
+        "kids",
         "choice",
         "Do you have a 529 plan?",
         "A savings account for education. Growth isn’t taxed when it’s spent on school costs.",
         ("Yes", "No", "Not sure"),
-        parent="kids",
+        parent="college",
         when=lambda a: _has_kids(a) and a.get("college") not in (None, "No"),
     ),
     Question(
         "balance_529",
-        "you",
+        "kids",
         "number",
         "How much is in it, and added each month?",
         pre="$",
         post="in it now",
-        parent="kids",
+        parent="college",
         when=lambda a: (
             _has_kids(a) and a.get("college") not in (None, "No") and a.get("has_529") == "Yes"
         ),
     ),
     Question(
         "invested_529",
-        "you",
+        "kids",
         "choice",
         "Is that money invested?",
         options=("Yes", "No, it’s in cash", "Not sure"),
-        parent="kids",
+        parent="college",
         when=lambda a: (
             _has_kids(a) and a.get("college") not in (None, "No") and a.get("has_529") == "Yes"
         ),
@@ -294,6 +315,29 @@ QUESTIONS: tuple[Question, ...] = (
         STATES,
         changes="State tax on gains.",
     ),
+    # -- Partner (its own page, only after "Me and a partner") ----------------------------
+    Question(
+        "partner_pay",
+        "partner",
+        "pair",
+        "What does your partner bring home, and earn before tax?",
+        "Never added to your own income. Leave out anything you don’t know.",
+        short=True,
+        when=lambda a: a.get("who") == "Me and a partner",
+        changes="The split, the share of both incomes on Buy a home, Retirement, and tax "
+        "when you file together.",
+    ),
+    Question(
+        "split",
+        "partner",
+        "choice",
+        "How do you split costs?",
+        "If you pool everything, money between you is a transfer, and Pyggy never asks about it.",
+        ("Half each", "By income", "We pool everything", "Something else"),
+        short=True,
+        when=lambda a: a.get("who") == "Me and a partner",
+        changes="Your share on Buy a home; pooling turns money between you into transfers.",
+    ),
     # -- Pay -----------------------------------------------------------------------------
     Question(
         "pay",
@@ -316,22 +360,41 @@ QUESTIONS: tuple[Question, ...] = (
         changes="If it varies, budgets use the lowest of the last 6 months.",
     ),
     Question(
+        "pay_gross",
+        "pay",
+        "number",
+        "What’s your pay before tax?",
+        "Yours alone. With your filing status, it sets the tax rate on RSUs and gains.",
+        pre="$",
+        post="a year",
+        changes="The tax rate on RSUs and gains.",
+    ),
+    Question(
+        "filing",
+        "pay",
+        "choice",
+        "How do you file taxes?",
+        "Brackets come from the IRS table for the year, with its date.",
+        ("Single", "Married, filing jointly", "Married, filing separately", "Head of household"),
+        changes="The tax rate on RSUs and gains.",
+    ),
+    Question(
         "match",
         "pay",
         "choice",
-        "Does a job match your retirement savings?",
-        "Pyggy tells you if you’re missing any of it.",
+        "Do you put money in a 401(k) or similar plan at work?",
+        "Your amount and your employer’s match both count as investing everywhere.",
         ("Yes", "No", "Not sure", "I work for myself"),
-        followups=("match_pct",),
-        changes="A suggestion when you’re not getting all of it.",
+        followups=("k401",),
+        changes="Both count as investing on every tab; the match is shown separately. A "
+        "suggestion when you’re not getting all of the match.",
     ),
     Question(
-        "match_pct",
+        "k401",
         "pay",
-        "number",
-        "How much of your pay do they match?",
-        pre="Up to",
-        post="% of pay. It’s usually on your benefits page.",
+        "pair",
+        "How much each paycheck, and what’s the match?",
+        "It’s on your pay stub or benefits page.",
         parent="match",
         when=lambda a: a.get("match") == "Yes",
     ),
@@ -496,15 +559,22 @@ QUESTIONS: tuple[Question, ...] = (
 BY_ID = {q.id: q for q in QUESTIONS}
 
 
-def main_questions(full: bool) -> list[Question]:
-    """The 9 (Short) or 19 (Full) top-level questions, in page order."""
-    return [q for q in QUESTIONS if not q.parent and (full or q.short)]
+def main_questions(full: bool, answers: Answers | None = None) -> list[Question]:
+    """The 9 (Short) or 21 (Full) top-level questions, in page order. A partner adds their
+    page (2 more) and children theirs (3 more), only once those answers say so."""
+    return [
+        q
+        for q in QUESTIONS
+        if not q.parent
+        and (full or q.short)
+        and (q.when is None or (answers is not None and q.applies(answers)))
+    ]
 
 
 def page_questions(page: str, answers: Answers, full: bool) -> list[Question]:
     """A page's questions, with any follow-ups that apply right after their parent."""
     out: list[Question] = []
-    for q in main_questions(full):
+    for q in main_questions(full, answers):
         if q.page != page:
             continue
         out.append(q)
@@ -512,8 +582,8 @@ def page_questions(page: str, answers: Answers, full: bool) -> list[Question]:
     return out
 
 
-def pages_for(full: bool) -> list[tuple[str, str, str]]:
-    return [p for p in PAGES if any(q.page == p[0] for q in main_questions(full))]
+def pages_for(full: bool, answers: Answers | None = None) -> list[tuple[str, str, str]]:
+    return [p for p in PAGES if any(q.page == p[0] for q in main_questions(full, answers))]
 
 
 def toggle_multi(question: Question, current: Sequence[str], option: str) -> list[str]:
@@ -623,6 +693,7 @@ def apply_answers(
                 or childcare_end_default(ages, today),
             }
         share = COLLEGE_SHARE.get(str(a.get("college") or ""))
+        yearly = _num(a.get("college_yearly"))
         if share:
             p["college_share"] = share
             for i, age in enumerate(ages):
@@ -634,7 +705,8 @@ def apply_answers(
                             "id": gid,
                             "name": f"College, child {i + 1}",
                             "saved": "0",
-                            "target": "",
+                            "target": str(float(yearly) * 4) if yearly else "",
+                            "yearly": yearly or "",
                             "monthly": "0",
                             "date": f"{start}-09-01",
                             "kind": "college",
@@ -642,6 +714,10 @@ def apply_answers(
                         }
                     )
                     ids.add(gid)
+                elif yearly:
+                    for g in out:
+                        if g.get("id") == gid:
+                            g["yearly"], g["target"] = yearly, str(float(yearly) * 4)
         if a.get("has_529"):
             plan = {"has": a["has_529"]}
             if a["has_529"] == "Yes":
@@ -664,7 +740,27 @@ def apply_answers(
     if a.get("steady"):
         p["pay_steady"] = a["steady"]
     if a.get("match"):
-        p["match"] = {"answer": a["match"], "pct": _num(a.get("match_pct"))}
+        k = a.get("k401") or {}
+        p["match"] = {
+            "answer": a["match"],
+            "pct": _num(k.get("match_pct")),
+            "per_paycheck": _num(k.get("per_paycheck")),
+        }
+    if _num(a.get("pay_gross")):
+        p["gross_income"] = _num(a.get("pay_gross"))  # yours alone: never the partner's
+    if a.get("filing"):
+        p["filing_status"] = a["filing"]
+    if a.get("who") == "Me and a partner":
+        partner = dict(p.get("partner") or {})
+        pay = a.get("partner_pay") or {}
+        if _num(pay.get("take_home")):
+            partner["take_home_month"] = _num(pay.get("take_home"))
+        if _num(pay.get("gross")):
+            partner["gross_income"] = _num(pay.get("gross"))
+        if a.get("split"):
+            partner["split"] = a["split"]
+            partner["pooled"] = a["split"] == "We pool everything"
+        p["partner"] = partner
     own = a.get("own")
     if own is not None:
         chosen = set(own)

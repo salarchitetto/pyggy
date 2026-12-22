@@ -43,9 +43,11 @@ def test_college_draws_need_an_amount() -> None:
     plan = plan_529({"plan_529": {"has": "Yes", "balance": "6200", "monthly": "100"}}, None)
     draws, missing = college_draws(GOALS, plan, date(2026, 12, 22))
     assert missing == ["College, child 2"]
-    d = draws[0]
-    assert d.month == 129
-    assert d.amount == Dec(40000) - (Dec(6200) + Dec(100) * 129) / 2
+    # $40,000 over the 4 years at 18 to 21: $10,000 a year; the 529 pays first
+    pot = (Dec(6200) + Dec(100) * 129) / 2  # 9,550 for this child
+    assert [d.month for d in draws] == [129, 141, 153, 165]
+    assert draws[0].amount == Dec(10000) - pot
+    assert [d.amount for d in draws[1:]] == [Dec(10000)] * 3
 
 
 def test_childcare_drops_out_when_it_ends() -> None:
@@ -61,3 +63,11 @@ def test_rentcast_slows_down_past_the_cap() -> None:
     assert refresh_days(3, 40) == 7  # weekly is fine
     assert refresh_days(10, 40) == 8  # 10 towns weekly would be ~43 a month
     assert refresh_days(40, 40) == 31
+
+
+def test_freed_childcare_only_when_ticked() -> None:
+    from finance_core.household import freed_childcare
+
+    profile = {"childcare": {"monthly": "1450", "ends": "2028-09-01"}}
+    assert freed_childcare(profile, date(2026, 12, 22), False) == []
+    assert freed_childcare(profile, date(2026, 12, 22), True) == [(22, Dec(1450))]

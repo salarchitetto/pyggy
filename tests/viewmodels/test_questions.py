@@ -9,7 +9,7 @@ from pyggy.viewmodels.questions import (
 )
 
 
-def test_short_is_nine_full_is_nineteen() -> None:
+def test_short_is_nine_full_is_twenty_one() -> None:
     short = [q.id for q in main_questions(False)]
     assert short == [
         "who",
@@ -22,8 +22,12 @@ def test_short_is_nine_full_is_nineteen() -> None:
         "saving",
         "retired_spending",
     ]
-    assert len(main_questions(True)) == 19
+    assert len(main_questions(True)) == 21
     assert len(pages_for(False)) == 5 and len(pages_for(True)) == 6  # Short has no "Yours"
+    two = {"who": "Me and a partner"}
+    both = {**two, "kids": "Yes"}
+    assert len(main_questions(False, two)) == 11 and len(main_questions(True, two)) == 23
+    assert len(main_questions(False, both)) == 14 and len(main_questions(True, both)) == 26
 
 
 def test_blank_defaults_except_talk() -> None:
@@ -33,16 +37,16 @@ def test_blank_defaults_except_talk() -> None:
 
 
 def test_children_followups_only_when_they_apply() -> None:
-    none = [q.id for q in page_questions("you", {"kids": "No"}, False)]
-    assert "kid_ages" not in none
-    kids = [q.id for q in page_questions("you", {"kids": "Yes"}, False)]
-    assert kids[:5] == ["who", "kids", "kid_ages", "childcare", "college"]
+    assert page_questions("kids", {"kids": "No"}, False) == []
+    assert "kids" not in [p[0] for p in pages_for(False, {"kids": "No"})]
+    kids = [q.id for q in page_questions("kids", {"kids": "Yes"}, False)]
+    assert kids == ["kid_ages", "childcare", "college"]
     with_529 = [
         q.id
-        for q in page_questions("you", {"kids": "Yes", "college": "Half", "has_529": "Yes"}, False)
+        for q in page_questions("kids", {"kids": "Yes", "college": "Half", "has_529": "Yes"}, False)
     ]
-    assert {"has_529", "balance_529", "invested_529"} <= set(with_529)
-    no_help = [q.id for q in page_questions("you", {"kids": "Yes", "college": "No"}, False)]
+    assert {"college_yearly", "has_529", "balance_529", "invested_529"} <= set(with_529)
+    no_help = [q.id for q in page_questions("kids", {"kids": "Yes", "college": "No"}, False)]
     assert "has_529" not in no_help
 
 

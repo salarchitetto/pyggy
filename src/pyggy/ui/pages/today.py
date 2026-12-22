@@ -160,7 +160,14 @@ class TodayPage(TabPage):
             )
         r = snap.retirement
         if r is not None:
-            o = r.outlook(r.growth_default, r.monthly_default, r.spending_default)
+            from pyggy.ui.pages.common import plan_extras
+
+            o = r.outlook(
+                r.growth_default,
+                r.monthly_default,
+                r.spending_default,
+                **plan_extras(self.window_ref),
+            )
             reach = month_to_date(r.today, o.reach_mid) if o.reach_mid is not None else None
             if o.progress >= 1:
                 self.t_mon.set("0", "you could quit today", when, estimate=True)

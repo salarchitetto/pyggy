@@ -224,6 +224,47 @@ class Pair529Answer(Answer):
         return {"balance": b, "monthly": m} if b or m else None
 
 
+TWO_NUMBERS: dict[str, tuple[tuple[str, str, str], tuple[str, str, str]]] = {
+    # question: ((key, before, after), (key, before, after))
+    "partner_pay": (
+        ("take_home", "$", "a month take-home, and $"),
+        ("gross", "", "a year before tax"),
+    ),
+    "k401": (
+        ("per_paycheck", "$", "each paycheck, with a match of"),
+        ("match_pct", "", "% of pay"),
+    ),
+}
+
+
+class TwoNumbersAnswer(Answer):
+    """Two amounts in one sentence, e.g. take-home and pay before tax."""
+
+    def __init__(self, q: Question, current: Any) -> None:
+        super().__init__()
+        cur = dict(current or {})
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        self.keys: list[str] = []
+        self.edits: list[QLineEdit] = []
+        for key, pre, post in TWO_NUMBERS[q.id]:
+            if pre:
+                lay.addWidget(label(pre))
+            edit = QLineEdit(str(cur.get(key) or ""))
+            edit.setMaximumWidth(120)
+            edit.setAccessibleName(f"{q.title}: {post}")
+            edit.textChanged.connect(lambda _t: self.changed.emit())
+            lay.addWidget(edit)
+            lay.addWidget(label(post, muted=True))
+            self.keys.append(key)
+            self.edits.append(edit)
+        lay.addStretch()
+
+    def value(self) -> Any:
+        vals = {k: e.text().strip() for k, e in zip(self.keys, self.edits, strict=True)}
+        return vals if any(vals.values()) else None
+
+
 class ListAnswer(Answer):
     """A list you add to: press Enter, pick a suggestion (towns), or paste a comma-separated
     list (towns). Duplicates are ignored. Towns are stored with their state."""
@@ -382,4 +423,6 @@ def make_answer(q: Question, current: Any, answers: dict[str, Any], **kw: Any) -
         return ThemeAnswer(q, current)
     if q.id == "balance_529":
         return Pair529Answer(q, current)
+    if q.id in TWO_NUMBERS:
+        return TwoNumbersAnswer(q, current)
     return NumberAnswer(q, current, kw.get("placeholder", ""))

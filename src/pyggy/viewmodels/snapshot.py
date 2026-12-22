@@ -200,6 +200,7 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
         "rsu_settings": rsu_settings,
     }
     holdings_view = build_holdings(**common)
+    holdings_view = _with_rsu_rate(holdings_view, db, now)
     retirement_ids = {
         a.id
         for a in accounts
@@ -414,10 +415,19 @@ def _with_household(r: RetirementData, db: Database) -> RetirementData:
     """Childcare and college in Retirement (and so in When to quit and Today)."""
     import dataclasses
 
-    from finance_core.household import college_draws, plan_529, spending_off_for_childcare
+    from finance_core.household import (
+        college_draws,
+        freed_childcare,
+        plan_529,
+        spending_off_for_childcare,
+    )
     from finance_core.retirement import LumpSum, month_to_date
 
     profile = planning.get_setting(db, "profile", {}) or {}
+    partner = isinstance(profile.get("partner"), dict) and bool(profile["partner"].get("name"))
+    r = dataclasses.replace(
+        r, has_partner=partner or profile.get("household") == "Me and a partner"
+    )
     if profile.get("has_kids") != "Yes":
         return r
     goals = planning.get_setting(db, "goals", []) or []
@@ -431,13 +441,16 @@ def _with_household(r: RetirementData, db: Database) -> RetirementData:
     if off:
         notes.append("childcare drops out of retirement spending once it ends")
     if draws:
-        notes.append("college is paid from investments when each child turns 18, after the 529")
+        notes.append(
+            "college comes out of investments in the years each child is 18 to 21, after the 529"
+        )
     if missing:
         notes.append(f"{', '.join(missing)} isn’t included yet: set an amount on Goals")
     return dataclasses.replace(
         r,
         spending_default=max(Decimal(0), r.spending_default - off),
         college_lumps=tuple(LumpSum(d.month, -d.amount) for d in draws),
+        freed_childcare=tuple(freed_childcare(profile, r.today, True)),
         household_note=("Counts children: " + "; ".join(notes) + ".") if notes else "",
     )
 
@@ -628,3 +641,40 @@ def _recurring_owed(
         pooled=pooled,
         partner_name=str((partner or {}).get("name") or ""),
     )
+
+
+FILING = {
+    "Single": "single",
+    "Married, filing jointly": "mfj",
+    "Married, filing separately": "mfs",
+    "Head of household": "hoh",
+}
+
+
+def _with_rsu_rate(h: Any, db: Database, now: datetime) -> Any:
+    """The RSU what-if's starting tax rate: the federal bracket for the person's filing status
+    and pay before tax (the dated IRS table), plus Medicare. The slider can override it."""
+    import dataclasses
+
+    from finance_core.rsu import rsu_tax_rate
+    from finance_core.tax import FilingStatus, choose_year
+    from pyggy.reference import tax_years
+
+    profile = planning.get_setting(db, "profile", {}) or {}
+    status_raw = FILING.get(str(profile.get("filing_status") or ""), "")
+    gross = profile.get("gross_income")
+    if not status_raw or not gross:
+        return h
+    years = tax_years()
+    if not years:
+        return h
+    choice = choose_year(years, now.astimezone().year)
+    ty = choice.tax_year
+    status = FilingStatus(status_raw)
+    taxable = max(Decimal(0), Decimal(str(gross)) - ty.standard_deduction[status])
+    rate = rsu_tax_rate(taxable, status, ty)
+    basis = (
+        f"Federal {ty.year} brackets for your filing status and pay (IRS, retrieved "
+        f"{ty.retrieved}), plus Medicare. State tax isn’t included: move the slider to add it."
+    )
+    return dataclasses.replace(h, rsu_tax_default=rate, rsu_tax_basis=basis)

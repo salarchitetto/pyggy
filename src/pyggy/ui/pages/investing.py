@@ -424,6 +424,7 @@ class WhatIfView(QWidget):
         self.rsu_text = label("", wrap=True)
         self.rsu_price = self._slider_row(self.rsu.body, "Share price", 1, 500, 50)
         self.rsu_tax = self._slider_row(self.rsu.body, "Tax rate", 10, 55, 35)
+        self.rsu_tax.sliderMoved.connect(lambda _v: setattr(self, "_tax_moved", True))
         self.rsu.body.addWidget(self.rsu_text)
         self.rsu_table = make_table(["Year", "Shares", "Status", "Before tax", "After tax"])
         self.rsu.body.addWidget(self.rsu_table)
@@ -476,6 +477,11 @@ class WhatIfView(QWidget):
             self.rsu_price.blockSignals(True)
             self.rsu_price.setValue(int(data.rsu_price))
             self.rsu_price.blockSignals(False)
+        if data.rsu_tax_default is not None and not getattr(self, "_tax_moved", False):
+            self.rsu_tax.blockSignals(True)
+            self.rsu_tax.setValue(round(float(data.rsu_tax_default) * 100))
+            self.rsu_tax.blockSignals(False)
+            self.rsu_tax.setToolTip(data.rsu_tax_basis)
         self._render()
 
     def _render(self) -> None:

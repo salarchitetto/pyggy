@@ -220,13 +220,17 @@ def test_setup_saves_each_page(window, qtbot):
     sv._length_changed(0)
     sv.widgets["who"]._click("Just me")
     sv.widgets["kids"]._click("Yes")
-    assert "kid_ages" in sv.widgets  # follow-ups appear when they apply
+    assert "kid_ages" not in sv.widgets  # children get their own page
+    assert sv.length.group.button(0).text() == "Short, 12"  # 9 + 3 with children
+    sv._next()  # saves page 1, then the children's page
+    assert sv._pages()[sv.page_i][0] == "kids" and "kid_ages" in sv.widgets
     sv.widgets["kid_ages"]._add()
-    sv._next()  # saves page 1
-    qtbot.waitUntil(
-        lambda: (window.snapshot.profile or {}).get("household") == "Just me", timeout=10000
-    )
+    sv._next()
+    qtbot.waitUntil(lambda: bool((window.snapshot.profile or {}).get("kids")), timeout=10000)
+    assert window.snapshot.profile["household"] == "Just me"
     assert [k["age"] for k in window.snapshot.profile["kids"]] == [5]
+    qtbot.waitUntil(lambda: not window._refreshing and not window._pending_refresh, timeout=10000)
+    window.background.wait()
     window.hide_setup()
     assert window.current_tab_id() == "today"
 

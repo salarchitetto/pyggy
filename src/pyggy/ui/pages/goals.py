@@ -212,7 +212,14 @@ class GoalsPage(TabPage):
         self._loading = False
         ret = snapshot.retirement
         if ret is not None:
-            o = ret.outlook(ret.growth_default, ret.monthly_default, ret.spending_default)
+            from pyggy.ui.pages.common import plan_extras
+
+            o = ret.outlook(
+                ret.growth_default,
+                ret.monthly_default,
+                ret.spending_default,
+                **plan_extras(self.window_ref),
+            )
             self.enough.setText(
                 f"Your long-term goal, “enough”, is on the Retirement tab: "
                 f"{fmt.money(ret.invested, hidden=hide)} of "

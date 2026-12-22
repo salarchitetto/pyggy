@@ -20,7 +20,7 @@ from finance_core.abroad import CountryOutcome, CountryRule, country_outcome
 from finance_core.retirement import month_to_date
 from pyggy.storage.repos import planning
 from pyggy.ui.dialogs import ask_text
-from pyggy.ui.pages.common import make_table
+from pyggy.ui.pages.common import make_table, plan_extras
 from pyggy.ui.pages.investing import _fit, _item
 from pyggy.ui.pages.investments import scroll_body
 from pyggy.ui.tab_host import TabPage, UiState
@@ -170,6 +170,20 @@ class QuitPage(TabPage):
             edit.editingFinished.connect(self._numbers_changed)
             r_.addWidget(edit)
             self.numbers.body.addLayout(r_)
+        from PySide6.QtWidgets import QCheckBox
+
+        self.freed = QCheckBox("Invest what childcare frees up")
+        self.freed.setChecked(window.pref_bool("invest_freed", False))
+        self.freed.toggled.connect(self._freed_changed)
+        self.numbers.body.addWidget(self.freed)
+        self.partner_line = QHBoxLayout()
+        self.partner_label = label("Partner invests a month")
+        self.partner_edit = QLineEdit(str(window.prefs.value("partner_invests", "0") or "0"))
+        self.partner_edit.setMaximumWidth(110)
+        self.partner_edit.editingFinished.connect(self._partner_changed)
+        self.partner_line.addWidget(self.partner_label, 1)
+        self.partner_line.addWidget(self.partner_edit)
+        self.numbers.body.addLayout(self.partner_line)
         self.numbers.body.addWidget(
             label(
                 "Extra covers health insurance and trips home. The "
@@ -211,6 +225,15 @@ class QuitPage(TabPage):
             shared.get("spending", r.spending_default),
             shared.get("monthly", r.monthly_default),
         )
+
+    def _freed_changed(self, on: bool) -> None:
+        self.window_ref.prefs.setValue("invest_freed", on)
+        self._rerender()
+
+    def _partner_changed(self) -> None:
+        text = self.partner_edit.text().replace("$", "").replace(",", "").strip() or "0"
+        self.window_ref.prefs.setValue("partner_invests", text)
+        self._rerender()
 
     def _numbers_changed(self) -> None:
         self.window_ref.prefs.setValue("abroad_extra", self.extra.text().strip())
@@ -271,12 +294,21 @@ class QuitPage(TabPage):
         if r is None:
             return
         hide = ui.hide_amounts
+        self.freed.setVisible(bool(r.freed_childcare))
+        self.freed.blockSignals(True)
+        self.freed.setChecked(self.window_ref.pref_bool("invest_freed", False))
+        self.freed.blockSignals(False)
+        for w in (self.partner_label, self.partner_edit):
+            w.setVisible(r.has_partner)
+        if not self.partner_edit.hasFocus():
+            saved = self.window_ref.prefs.value("partner_invests", "0") or "0"
+            self.partner_edit.setText(str(saved))
         spend, invest = self._plan(r)
         if not self.f_spend.hasFocus():
             self.f_spend.setText(f"{spend:,.0f}")
         if not self.f_invest.hasFocus():
             self.f_invest.setText(f"{invest:,.0f}")
-        o = r.outlook(r.growth_default, invest, spend)
+        o = r.outlook(r.growth_default, invest, spend, **plan_extras(self.window_ref))
         reach = month_to_date(r.today, o.reach_mid) if o.reach_mid is not None else None
         ahead = r.plan_now is None or r.actual_now >= r.plan_now
         self.big.setText(quit_line(o.progress, reach, ahead, self.polite.isChecked(), r.today))

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Any
 
 from PySide6.QtCore import QModelIndex, QPersistentModelIndex, QRectF, Qt
 from PySide6.QtGui import QColor, QPainter
@@ -135,3 +136,16 @@ class MeterDelegate(QStyledItemDelegate):
         mark = bar.left() + bar.width() / 1.25
         painter.fillRect(QRectF(mark - 1, bar.top() - 4, 2, 16), QColor(c["ink"]))
         painter.restore()
+
+
+def plan_extras(window: Any) -> dict[str, Any]:
+    """The "Invest what childcare frees up" tick and "Partner invests a month": one saved
+    pair, used by Retirement, When to quit, Today, Goals and the PDF, so they all agree."""
+    from decimal import Decimal, InvalidOperation
+
+    prefs = window.prefs
+    try:
+        partner = Decimal(str(prefs.value("partner_invests", "0") or "0"))
+    except InvalidOperation:
+        partner = Decimal(0)
+    return {"invest_freed": window.pref_bool("invest_freed", False), "partner_monthly": partner}
