@@ -1,0 +1,40 @@
+"""Load the demo household into a database.
+
+Demo mode always uses its own **in-memory** database, regenerated at each launch, so it can
+never mix with, or overwrite, real data.
+"""
+
+from __future__ import annotations
+
+from datetime import date
+
+from pyggy.demo.household import DemoHousehold, build_demo
+from pyggy.services.sync import store_result
+from pyggy.storage.db import Database, connect
+from pyggy.storage.keys import new_key
+from pyggy.storage.repos import accounts as account_repo
+from pyggy.storage.repos import ledger, planning, snapshots
+
+
+def load_demo(db: Database, end: date | None = None) -> DemoHousehold:
+    demo = build_demo(end)
+    store_result(db, demo.result, "demo")
+    with db.transaction():
+        for account, snaps in demo.manual_accounts:
+            account_repo.upsert_account(db, account, keep_user_fields=False)
+            snapshots.append_balances(db, snaps)
+        for config_id, config in demo.payroll.items():
+            planning.save_payroll(db, config_id, config, "Example Corp")
+        for rule in demo.rules:
+            ledger.save_rule(db, rule)
+        for override in demo.overrides:
+            ledger.set_override(db, override)
+        planning.set_setting(db, "profile", demo.profile)
+    planning.save_networth_import(db, "demo-networth-history.csv", demo.networth_history)
+    return demo
+
+
+def open_demo_database(end: date | None = None) -> Database:
+    db = connect(":memory:", new_key())
+    load_demo(db, end)
+    return db

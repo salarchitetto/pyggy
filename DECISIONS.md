@@ -4,6 +4,15 @@ Read this before asking a question, so nothing is asked twice. Newest first with
 
 ## 2026-12-21 (round 3)
 
+- **Small decisions made during M2–M4** (made by Claude, routine; the user can override any of them):
+  - *Savings-rate inputs:* "payroll contributions" in decision 13 counts pre-tax **and Roth** 401(k), payroll HSA, and the employer match, in both the numerator and the denominator. None of it reaches checking.
+  - *Loan and mortgage payments* count as spending in full by default, because the principal/interest split isn't in the transaction data. There is an option to turn this off.
+  - *Unmatched credit-card payment* (card not linked): goes to the review queue with the hint "tag as spending if this card isn't linked".
+  - *Partner rent share* is never subtracted beyond that month's rent.
+  - *Transfer matching:* equal and opposite amounts on two of the user's accounts within 5 days, closest date wins.
+  - *Net-worth spreadsheet dates:* a month alone ("Jan 2024") means the end of that month, and a year alone means Dec 31.
+  - *Demo mode* uses its own in-memory database, regenerated each launch, so it never touches real data.
+  - *Accounts are archived, never deleted*, so history stays intact. Provider-removed transactions are hidden, not deleted.
 - **Bare-bones UI for now.** The user is designing the UI separately in Claude Design and wants to drop it in later. Consequences: plain Qt widgets with no custom styling; all styling lives in one replaceable place (`pyggy/ui/theme.py`); every screen reads from plain view-model objects built from `finance_core` results, so a new design swaps widgets without touching data or maths. Decisions 7–10 (sidebar, Fusion palette, tiles, privacy toggle) stay as functional requirements but get no visual polish until the design arrives.
 - **Linux first.** Package and test only the Linux AppImage for now. Windows (Inno Setup) and macOS (.dmg) packaging and the release workflow are deferred until a GitHub remote exists or those machines are available. *Why:* the user wants to see it running locally right away. This replaces the earlier "all three OSes before features" step.
 - **AppImage self-test:** the build fails unless the frozen app passes `--self-test` (Qt loads, SQLCipher encrypts and rejects a wrong key, the keychain round-trips a secret). *Why:* these native pieces are the most likely to break when packaged.

@@ -12,6 +12,7 @@ dependencies = [
     "keyring>=25",
     "sqlcipher3-wheels>=0.5",
     "platformdirs>=4",
+    "openpyxl>=3.1",
 ]
 
 [project.gui-scripts]
@@ -27,6 +28,7 @@ dev = [
     "import-linter>=2.1",
     "pre-commit>=4",
     "pyinstaller>=6.11",
+    "types-openpyxl>=3.1.5.20261220",
 ]
 
 [build-system]
