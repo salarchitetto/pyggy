@@ -277,6 +277,8 @@ QPushButton[segment="true"]:checked {{ background: transparent; color: {c["ink"]
     font-weight: 600; }}
 QFrame[segmented="true"] {{ background: {c["card"]}; border: 1px solid {c["rule"]};
     border-radius: {r_selector}px; }}
+QFrame[segmented="true"][onHero="true"] {{ background: rgba(255,255,255,0.10); border: none; }}
+QFrame[onHero="true"] QPushButton[segment="true"] {{ color: {c["heroink"]}; padding: 0 10px; }}
 
 QLineEdit, QSpinBox, QDoubleSpinBox, QDateEdit, QComboBox, QPlainTextEdit {{
     background: {c["card"]}; color: {c["ink"]}; border: 1px solid {c["rule"]};

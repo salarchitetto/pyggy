@@ -75,3 +75,38 @@ def test_notes(view):
 def test_empty_state(view):
     v = replace(view, has_data=False)
     assert summary_text(v).startswith("Nothing here yet.")
+
+
+def test_flow_breakdown_adds_up_to_real_spending() -> None:
+    from decimal import Decimal as Dec
+
+    from finance_core.cashflow import MonthlyCashFlow
+    from finance_core.dates import Month
+    from finance_core.ledger.real_spending import MonthlySpending
+    from pyggy.viewmodels.finances import flow_breakdown
+
+    m = Month(2026, 11)
+    cats = {f"C{i}": Dec(100 - i) for i in range(10)} | {"Rent": Dec(2000)}
+    sp = MonthlySpending(
+        m,
+        by_category=cats,
+        gross=sum(cats.values()),
+        partner_rent_share_applied=Dec(800),
+        friend_repayments=Dec(50),
+    )
+    real = sp.gross - Dec(800) - Dec(50)
+    flow = MonthlyCashFlow(
+        month=m,
+        take_home=Dec(5000),
+        other_income=Dec(0),
+        spending=sp,
+        invested_from_checking=Dec(700),
+        payroll_employee=Dec(0),
+        payroll_match=Dec(0),
+    )
+    assert flow.real_spending == real
+    fb = flow_breakdown([flow], "The last full month", "November")
+    assert abs(fb.spent - real) < Dec("0.01")  # categories add up to real spending
+    assert fb.categories[0][0] == "Rent"
+    assert len(fb.categories) == 9 and fb.categories[-1][0] == "Everything else"
+    assert fb.left_over == Dec(5000) - real - Dec(700)

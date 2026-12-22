@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import calendar
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -37,6 +37,52 @@ class RunwaySegment:
 
 
 @dataclass(frozen=True)
+class FlowBreakdown:
+    """Where take-home pay went (Finances, "Where your pay went"): spending by category,
+    invested and what was left. Categories add up to real spending."""
+
+    label: str  # "2026 so far" or "The last full month"
+    period: str  # "This year" or the month's name, for the switch
+    take_home: Decimal
+    categories: tuple[tuple[str, Decimal], ...]  # largest first; top 8, then "Everything else"
+    invested: Decimal
+    left_over: Decimal  # may be negative when more went out than came in
+
+    @property
+    def spent(self) -> Decimal:
+        return sum((v for _n, v in self.categories), ZERO)
+
+
+def flow_breakdown(
+    flows: Sequence[MonthlyCashFlow],
+    label: str,
+    period: str,
+    top: int = 8,
+) -> FlowBreakdown:
+    """Categories come before repayments in the ledger, so a partner's rent share comes off
+    Rent and any other repayments are spread across categories in proportion; that way the
+    categories add up to the same real spending as the month table."""
+    take = sum((f.take_home for f in flows), ZERO)
+    real = sum((f.real_spending for f in flows), ZERO)
+    invested = sum((f.invested_from_checking for f in flows), ZERO)
+    totals: dict[str, Decimal] = {}
+    for m in (f.spending for f in flows):
+        for name, amount in m.by_category.items():
+            totals[name] = totals.get(name, ZERO) + amount
+        if m.partner_rent_share_applied and "Rent" in totals:
+            totals["Rent"] -= m.partner_rent_share_applied
+    totals = {k: v for k, v in totals.items() if v > 0}
+    gross = sum(totals.values(), ZERO)
+    if gross > 0 and real > 0 and gross != real:
+        totals = {k: v * real / gross for k, v in totals.items()}
+    ranked = sorted(totals.items(), key=lambda kv: kv[1], reverse=True)
+    head = [(k, v) for k, v in ranked if k != "Everything else"][:top]
+    rest = sum((v for k, v in ranked if (k, v) not in head), ZERO)
+    cats = head + ([("Everything else", rest)] if rest > 0 else [])
+    return FlowBreakdown(label, period, take, tuple(cats), invested, take - real - invested)
+
+
+@dataclass(frozen=True)
 class FinancesView:
     today: date
     has_data: bool
@@ -57,6 +103,9 @@ class FinancesView:
     accounts: tuple[AccountLine, ...]
     reauth_banks: tuple[str, ...] = ()
     net_worth_series: tuple[Decimal, ...] = ()  # month ends, oldest first, then today
+    net_worth_dates: tuple[date, ...] = ()  # the date of each point in net_worth_series
+    flow_year: FlowBreakdown | None = None
+    flow_month: FlowBreakdown | None = None
     notes: tuple[str, ...] = field(default_factory=tuple)
 
     @property
@@ -237,14 +286,23 @@ def build_finances(
     )
     del recent
 
-    series = []
-    for back in range(6, 0, -1):
-        end = month.shift(-back).last_day
-        at = datetime.combine(end, datetime.max.time(), now.tzinfo)
-        point = net_worth(accounts, balances, at)
-        if point.lines:
-            series.append(point.total)
+    # Twice a month for the last year (the 15th and each month end), then today: enough
+    # points for the 3-month, 6-month and this-year views on the net worth tile.
+    series: list[Decimal] = []
+    series_dates: list[date] = []
+    for back in range(12, -1, -1):
+        m = month.shift(-back)
+        for d in (m.first_day.replace(day=15), m.last_day):
+            if d >= today:
+                continue
+            point = net_worth(
+                accounts, balances, datetime.combine(d, datetime.max.time(), now.tzinfo)
+            )
+            if point.lines:
+                series.append(point.total)
+                series_dates.append(d)
     series.append(nw.total)
+    series_dates.append(today)
 
     paychecks = sum(
         1
@@ -274,4 +332,26 @@ def build_finances(
         accounts=tuple(lines),
         reauth_banks=tuple(reauth_banks),
         net_worth_series=tuple(series),
+        net_worth_dates=tuple(series_dates),
+        flow_year=_flow(
+            year_flows,
+            lambda m: m.year == today.year and m <= Month.of(today),
+            f"{today.year} so far",
+            "This year",
+        ),
+        flow_month=_flow(
+            year_flows,
+            lambda m: m == Month.of(today).shift(-1),
+            "The last full month",
+            calendar.month_name[Month.of(today).shift(-1).month],
+        ),
     )
+
+
+def _flow(
+    flows: Sequence[MonthlyCashFlow], keep: Callable[[Month], bool], label: str, period: str
+) -> FlowBreakdown | None:
+    chosen = [f for f in flows if keep(f.month)]
+    if not chosen or not any(f.take_home for f in chosen):
+        return None
+    return flow_breakdown(chosen, label, period)

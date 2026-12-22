@@ -11,12 +11,14 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
 
 from PySide6.QtCore import QElapsedTimer, QPoint, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QBrush,
     QColor,
+    QFont,
     QMouseEvent,
     QPainter,
     QPainterPath,
@@ -549,6 +551,7 @@ class TimeChart(QWidget):
         self.y_format: Callable[[float], str] = axis_label
         self.margins = (64, 14, 18, 22)  # left, top, right, bottom
         self.reveal = Reveal(self, f"time:{id(self)}")
+        self.zero_based = True  # False: the axis hugs the data (e.g. a checking balance)
         self._from: list[list[float | None]] | None = None
         self._t = 1.0
         self.setFixedHeight(height)
@@ -613,6 +616,10 @@ class TimeChart(QWidget):
         if self.target:
             values.append(self.target[0])
         top = max(values, default=1.0)
+        if not self.zero_based and values:
+            low = min(values)
+            step = nice_step((top - low) or abs(top) or 1.0)
+            return step * (low // step), step * max(1, -(-top // step))
         bottom = min(0.0, min(values, default=0.0))
         step = nice_step(top - bottom)
         return bottom, step * max(1, -(-top // step))
@@ -653,11 +660,18 @@ class TimeChart(QWidget):
             v += step
         painter.setPen(QColor(c["muted"]))
         for i, text in self.x_labels.items():
-            painter.drawText(
-                QRectF(self._x(i) - 40, plot.bottom() + 4, 80, 16),
-                Qt.AlignmentFlag.AlignCenter,
-                text,
-            )
+            if i == 0:  # the end labels sit inside the plot instead of being cut off
+                rect, align = (
+                    QRectF(plot.left(), plot.bottom() + 4, 120, 16),
+                    Qt.AlignmentFlag.AlignLeft,
+                )
+            elif i == self.n - 1:
+                rect = QRectF(plot.right() - 120, plot.bottom() + 4, 120, 16)
+                align = Qt.AlignmentFlag.AlignRight
+            else:
+                rect = QRectF(self._x(i) - 40, plot.bottom() + 4, 80, 16)
+                align = Qt.AlignmentFlag.AlignCenter
+            painter.drawText(rect, align, text)
         if self.now_index is not None:
             x = self._x(self.now_index)
             painter.setPen(QPen(QColor(c["mark"]), 1, Qt.PenStyle.DashLine))
@@ -782,3 +796,286 @@ class BarStrip(QWidget):
                 painter.setBrush(QColor(c["inv"]))
             painter.drawPath(rounded_top_bar(rect, tokens.radius("bar")))
         painter.end()
+
+
+class HeroChart(Sparkline):
+    """The net-worth line on the big lead tile (Finances): curved, fading, drawn in once,
+    with the pulsing dot on today and a hover that snaps to the nearest real point."""
+
+    def __init__(self, height: int = 96) -> None:
+        super().__init__()
+        self.setFixedHeight(height)
+        self.dates: list[date] = []
+        self.setMouseTracking(True)
+
+    def set_points(self, values: Sequence[Decimal], dates: Sequence[date], hidden: bool) -> None:
+        self.dates = list(dates)
+        self.set_values(values, hidden)
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802 - Qt API
+        if self.hidden or len(self.values) < 2:
+            return
+        w = self.width() - 6
+        i = round(max(0.0, min(1.0, event.position().x() / w)) * (len(self.values) - 1))
+        when = self.dates[i] if i < len(self.dates) else None
+        title = "Today" if i == len(self.values) - 1 else (f"{when:%b} {when.day}" if when else "")
+        QToolTip.showText(
+            event.globalPosition().toPoint(),
+            tooltip_html(title, [("Net worth", Decimal(str(self.values[i])))]),
+            self,
+        )
+
+    def leaveEvent(self, event: object) -> None:  # noqa: N802 - Qt API
+        QToolTip.hideText()
+
+
+@dataclass(frozen=True)
+class FlowData:
+    take_home: Decimal
+    names: tuple[str, ...]
+    values: tuple[Decimal, ...]  # spending categories
+    invested: Decimal
+    left_over: Decimal
+
+
+class FlowChart(QWidget):
+    """Where your pay went: take-home flows into spending, investing and what was left, and
+    spending flows on into its categories (ported from the canvas drawing). Opens with the
+    ribbons growing left to right; switching period reshapes it in 0.55 s."""
+
+    def __init__(self, height: int = 330) -> None:
+        super().__init__()
+        self.setFixedHeight(height)
+        self.setMouseTracking(True)
+        self.data: FlowData | None = None
+        self.shown: list[float] = []
+        self.hidden = False
+        self.hot = -1
+        self.reveal = Reveal(self, f"flow:{id(self)}")
+        self.money: Callable[[Decimal], str] = lambda v: f"${v:,.0f}"
+        theme.manager().changed.connect(self.update)
+
+    def set_data(self, data: FlowData, hidden: bool) -> None:
+        target = [float(v) for v in data.values] + [
+            float(data.invested),
+            max(0.0, float(data.left_over)),
+        ]
+        old = self.shown
+        self.data, self.hidden = data, hidden
+        if len(old) == len(target) and old != target and self.reveal.progress >= 1.0:
+
+            def step(t: float, a: list[float] = old, b: list[float] = target) -> None:
+                self.shown = [x + (y - x) * t for x, y in zip(a, b, strict=True)]
+                self.update()
+
+            motion().animate(0.0, 1.0, "chart_change", step, parent=self)
+        else:
+            self.shown = target
+        self.reveal.maybe_start()
+        self.update()
+
+    def showEvent(self, event: object) -> None:  # noqa: N802 - Qt API
+        super().showEvent(event)  # type: ignore[arg-type]
+        self.reveal.maybe_start()
+
+    def _layout(self) -> dict[str, object]:
+        w, h = self.width(), self.height()
+        v = self.shown
+        total = sum(v) or 1.0
+        top, hh = 6.0, h - 12.0
+        narrow = w < 960
+        x0, x1, x2 = (84.0 if narrow else 118.0), w * (0.38 if narrow else 0.43), w - 232.0
+        unit = (hh - 24) / total
+        cats = v[:-2]
+        spent = sum(cats)
+
+        def slot(k: float) -> float:
+            return max(14.0, k * unit)
+
+        gap = (hh - sum(slot(k) for k in cats)) / max(1, len(cats) - 1)
+        rows, y = [], top
+        for k in cats:
+            z, sl = max(3.0, k * unit), slot(k)
+            rows.append((y + (sl - z) / 2, z))
+            y += sl + gap
+        hs = [spent * unit, v[-2] * unit, v[-1] * unit]
+        ys = [top, top + hs[0] + 12, top + hs[0] + hs[1] + 24]
+        return {
+            "x0": x0,
+            "x1": x1,
+            "x2": x2,
+            "unit": unit,
+            "rows": rows,
+            "hs": hs,
+            "ys": ys,
+            "sy": top + 12,
+            "total": total,
+            "spent": spent,
+        }
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802 - Qt API
+        if not self.shown:
+            return
+        g = self._layout()
+        x, y = event.position().x(), event.position().y()
+        ys: list[float] = g["ys"]  # type: ignore[assignment]
+        x1: float = g["x1"]  # type: ignore[assignment]
+        hot = -1
+        if x > x1 + 20:
+            rows: list[tuple[float, float]] = g["rows"]  # type: ignore[assignment]
+            hot = min(range(len(rows)), key=lambda i: abs(rows[i][0] + rows[i][1] / 2 - y))
+            if x < x1 + 160 and y > ys[1]:
+                hot = len(rows) if y < ys[2] else len(rows) + 1
+        else:
+            n = len(self.shown) - 2
+            hot = n + 2 if y < ys[1] else (n if y < ys[2] else n + 1)
+        if hot != self.hot:
+            self.hot = hot
+            self.update()
+
+    def leaveEvent(self, event: object) -> None:  # noqa: N802 - Qt API
+        self.hot = -1
+        self.update()
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt API
+        if self.data is None or not self.shown:
+            return
+        mgr = theme.manager()
+        c = mgr.colors
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        g = self._layout()
+        x0, x1, x2 = (float(g[k]) for k in ("x0", "x1", "x2"))  # type: ignore[arg-type]
+        unit, total, spent, sy = (float(g[k]) for k in ("unit", "total", "spent", "sy"))  # type: ignore[arg-type]
+        rows: list[tuple[float, float]] = g["rows"]  # type: ignore[assignment]
+        hs: list[float] = g["hs"]  # type: ignore[assignment]
+        ys: list[float] = g["ys"]  # type: ignore[assignment]
+        o = self.reveal.progress
+        n = len(rows)
+        group_cols = [QColor(c["spend"]), QColor(c["inv"]), QColor(c["takeline"])]
+        bw = 11.0
+
+        def alpha(i: int) -> float:
+            if self.hot < 0:
+                return 1.0
+            if self.hot == n + 2:  # all spending
+                return 1.0 if i < n else 0.35
+            return 1.7 if self.hot == i else 0.35
+
+        def ribbon(
+            xa: float,
+            ya: float,
+            ha: float,
+            xb: float,
+            yb: float,
+            hb: float,
+            color: QColor,
+            a: float,
+        ) -> None:
+            end = xa + (xb - xa) * o
+            m = (xa + xb) / 2
+            path = QPainterPath(QPointF(xa, ya))
+            path.cubicTo(m, ya, m, yb, xb, yb)
+            path.lineTo(xb, yb + hb)
+            path.cubicTo(m, yb + hb, m, ya + ha, xa, ya + ha)
+            path.closeSubpath()
+            p.save()
+            p.setClipRect(QRectF(xa, 0, end - xa, self.height()))
+            col = QColor(color)
+            col.setAlphaF(max(0.0, min(1.0, a)))
+            p.fillPath(path, col)
+            p.restore()
+
+        def bar(x: float, y: float, hh: float, color: QColor) -> None:
+            path = QPainterPath()
+            path.addRoundedRect(QRectF(x, y, bw, max(3.0, hh)), 4, 4)
+            p.fillPath(path, color)
+
+        font = theme.make_font("quiet_table", mgr.small, mgr.family)
+        bold = QFont(font)
+        bold.setWeight(QFont.Weight.DemiBold)
+        muted = QColor(c["muted"])
+        ink = QColor(c["ink"])
+        mask = QColor(c["mask"])
+
+        def text(
+            s: str, x: float, y: float, align: Qt.AlignmentFlag, f: QFont, col: QColor
+        ) -> float:
+            p.setFont(f)
+            p.setPen(col)
+            width = p.fontMetrics().horizontalAdvance(s)
+            left = x - width if align == Qt.AlignmentFlag.AlignRight else x
+            p.drawText(QPointF(left, y), s)
+            return width
+
+        def amount(s: str, x: float, y: float, align: Qt.AlignmentFlag, f: QFont) -> None:
+            if self.hidden:
+                left = x - 48 if align == Qt.AlignmentFlag.AlignRight else x
+                p.fillRect(QRectF(left, y - 10, 48, 11), mask)
+            else:
+                text(s, x, y, align, f, muted)
+
+        bar(x0, sy, total * unit, QColor(c["hero"]))
+        a_y = sy
+        for i in range(3):
+            fade = alpha(n + i) if i else (0.5 if self.hot in (n, n + 1) else 1.0)
+            ribbon(x0 + bw, a_y, hs[i], x1, ys[i], hs[i], group_cols[i], 0.26 * fade)
+            a_y += hs[i]
+        if o > 0.3:
+            p.setOpacity(min(1.0, (o - 0.3) * 2))
+            for i in range(3):
+                bar(x1, ys[i], hs[i], group_cols[i])
+            b_y = ys[0]
+            p.setOpacity(1.0)
+            for i, (y, z) in enumerate(rows):
+                k = self.shown[i] * unit
+                ribbon(x1 + bw, b_y, k, x2, y, z, group_cols[0], 0.24 * alpha(i))
+                b_y += k
+        p.setOpacity(max(0.0, min(1.0, (o - 0.6) * 2.5)))
+        right = float(self.width())
+        for i, (y, z) in enumerate(rows):
+            bar(x2, y, z, group_cols[0])
+            cy = y + z / 2 + 4.5
+            name_font = bold if self.hot == i else font
+            text(self.data.names[i], x2 + 20, cy, Qt.AlignmentFlag.AlignLeft, name_font, ink)
+            if self.hidden:
+                p.fillRect(QRectF(right - 52, cy - 10, 48, 11), mask)
+            else:
+                text(
+                    self.money(Decimal(str(self.shown[i]))),
+                    right - 46,
+                    cy,
+                    Qt.AlignmentFlag.AlignRight,
+                    font,
+                    ink,
+                )
+                text(
+                    f"{self.shown[i] / total:.0%}",
+                    right - 4,
+                    cy,
+                    Qt.AlignmentFlag.AlignRight,
+                    font,
+                    muted,
+                )
+        mid = sy + total * unit / 2
+        text("Take-home", x0 - 12, mid, Qt.AlignmentFlag.AlignRight, bold, ink)
+        amount(
+            self.money(self.data.take_home), x0 - 12, mid + 17, Qt.AlignmentFlag.AlignRight, font
+        )
+        groups = [
+            ("Spent", Decimal(str(spent))),
+            ("Invested", self.data.invested),
+            ("Left over", self.data.left_over),
+        ]
+        for i, (name, value) in enumerate(groups):
+            y = ys[i] + hs[i] / 2 + 5
+            width = text(name, x1 + 20, y, Qt.AlignmentFlag.AlignLeft, bold, ink)
+            share = f"{value / Decimal(str(total)):.0%}" if total else ""
+            amount(
+                f"{self.money(value)}, {share}",
+                x1 + 28 + width,
+                y,
+                Qt.AlignmentFlag.AlignLeft,
+                font,
+            )
+        p.end()

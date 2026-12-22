@@ -145,3 +145,25 @@ def test_home_tabs_follow_the_household(window):
     assert "home" in ids and "property" not in ids  # demo household rents, thinking of buying
     title = next(s.title for s in window.specs if s.id == "home")
     assert title == "Buy a home"
+
+
+def test_finances_arrange_review_and_views(window, qtbot):
+    host = _select(window, "finances")
+    page = host.page
+    assert page.order == ["review", "checking", "accounts"]
+    page._toggle_arrange()
+    page._move("accounts", -1)
+    page._toggle_arrange()
+    assert page.order == ["review", "accounts", "checking"]
+    assert "accounts,checking" in str(window.prefs.value("finances_order"))
+    for i in (0, 1, 2):  # this year, last month, by month
+        page.view_switch.set_current(i)
+        page._render_pay()
+    assert page.figs.isVisibleTo(page) and not page.flow.isVisibleTo(page)
+    window.hide_action.setChecked(True)  # hidden amounts still render
+    window.hide_action.setChecked(False)
+    first = next(r for r in window.snapshot.review if not r.txn.pending)
+    page._accept(first, "Everything else")
+    qtbot.waitUntil(
+        lambda: first.txn.id not in {r.txn.id for r in window.snapshot.review}, timeout=10000
+    )

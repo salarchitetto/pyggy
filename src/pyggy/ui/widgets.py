@@ -151,6 +151,7 @@ class Tile(DepthMixin, QFrame):
         top.addStretch()
         top.addWidget(self.when)
         lay.addLayout(top)
+        self.top = top
         fig_row = QHBoxLayout()
         fig_row.setSpacing(6)
         self.figure = MoneyLabel(style="lead_figure" if lead else "tile_figure")
@@ -167,6 +168,10 @@ class Tile(DepthMixin, QFrame):
         lay.addLayout(self.extra)
         lay.addStretch()
         self.set_empty(False)
+
+    def add_header_widget(self, widget: QWidget) -> None:
+        """A small control in the tile's top row (e.g. the net-worth range switch)."""
+        self.top.insertWidget(self.top.indexOf(self.when), widget)
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt API
         if self._empty:
@@ -349,7 +354,9 @@ class SegmentedSwitch(QFrame):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(theme.manager().color("mist"))
+        on_hero = bool(self.property("onHero"))
+        hl = QColor(255, 255, 255, 46) if on_hero else theme.manager().color("mist")
+        painter.setBrush(hl)
         r = max(2, tokens.radius("selector") - 3)
         painter.drawRoundedRect(self._hl, r, r)
         painter.end()
