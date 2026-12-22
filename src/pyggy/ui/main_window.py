@@ -548,6 +548,10 @@ class MainWindow(QMainWindow):
         self.background.run(task, self._on_refresh, self._on_refresh_error)
 
     def _on_refresh(self, result: RefreshResult) -> None:
+        import shiboken6
+
+        if self._quitting or not shiboken6.isValid(self.sync_banner):
+            return  # the window closed while the refresh was running
         self._refreshing = False
         first = self.snapshot is None
         homes_before = self.homes()
