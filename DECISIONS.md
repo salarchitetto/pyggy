@@ -4,6 +4,17 @@ Read this before asking a question, so nothing is asked twice. Newest first with
 
 ## 2026-12-21 (round 3)
 
+- **M6 Plaid decisions** (made by Claude, routine unless noted):
+  - *Hosted Link is justified:* Plaid says to use it "only when Plaid Link SDKs cannot be used". Its SDKs need a webview or a page served from a local server, and pyggy allows neither, so this case qualifies. The app opens the link in the system browser, then polls `/link/token/get` every 3 s (up to 30 min) instead of using a redirect or webhook.
+  - *Plaid calls:* a small httpx client rather than the official SDK. Calls are limited to `/link/token/create|get`, `/item/public_token/exchange`, `/accounts/get`, `/transactions/sync`, `/investments/holdings/get` and `/investments/transactions/get`, plus `/sandbox/public_token/create` in Sandbox. `/accounts/balance/get`, `/…/refresh` and `/item/remove` are never called. A test asserts the paid balance endpoint is never hit.
+  - *Link token:* `products=["transactions"]`, `required_if_supported_products=["investments","liabilities"]`, `transactions.days_requested=730`. Update mode sends `access_token` with no products. `client_user_id` is a random id, never personal data.
+  - *Keys:* client ID, per-environment secrets (sandbox and production) and access tokens are stored only in the OS keychain. The database stores the environment and Item ids, never tokens (a test checks this).
+  - *Slot counter:* counts each new Production Item and never decreases. Linking in Production asks for confirmation and shows "N of 10 used" and the banks already linked, pointing to Reconnect for repairs. At 10 it warns that more logins need a paid Plaid plan; the user decides.
+  - *Investment history:* full 24 months on every sync for the first 7 days after linking (Plaid may still be loading it), then the last 45 days. `PRODUCT_NOT_READY` is shown as "still loading", not as an error.
+  - *Errors:* login problems (`ITEM_LOGIN_REQUIRED` etc.) mark the bank "Sign-in needed" and prompt for Reconnect. One bank failing never stops the others. A `/transactions/sync` mutation during paging restarts from the saved cursor, up to 3 times. The cursor is saved in the same database transaction as the data.
+  - *Refresh semantics:* F5 / Sync now syncs banks and then recalculates. After the user edits something, the app only recalculates.
+  - *Tray and start-at-login:* both off by default. Start-at-login launches `--real --tray`. If no tray is available (GNOME without the AppIndicator extension), the options are disabled with an explanation.
+  - *Liabilities details* (`/liabilities/get`: APRs, minimum payments) are not fetched yet. Loan and card balances already come from `/accounts/get`. To be added when a tab needs them.
 - **M5 shell decisions** (made by Claude, routine):
   - *Demo database:* changed from in-memory to a throwaway **encrypted temp file**, deleted when the app quits. Background threads need their own connections, and separate connections can't share an in-memory database. It still never touches real data.
   - *Threading:* every task (refresh, writes, imports, backups) opens its own database connection on a worker thread. The UI thread never runs SQL.

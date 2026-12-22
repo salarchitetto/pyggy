@@ -1,0 +1,324 @@
+"""Plaid setup, linking (Hosted Link in the system browser) and syncing.
+
+Login slots: Plaid's free Trial plan allows 10 Production Items, counted for the plan's
+lifetime. Removing an Item does not give one back (decision 3). pyggy therefore:
+- counts every Production Item it creates and never decreases the count;
+- re-authenticates broken logins in update mode, which reuses the same Item;
+- never removes Items itself.
+"""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from enum import StrEnum
+from typing import Any
+
+import httpx
+
+from pyggy.connectors.plaid.client import Credentials, Environment, PlaidClient, PlaidError
+from pyggy.connectors.plaid.connector import MissingTokenError, PlaidConnector, token_name
+from pyggy.services.sync import SyncSummary, store_result
+from pyggy.storage.db import Database
+from pyggy.storage.repos import accounts as account_repo
+from pyggy.storage.repos import planning
+from pyggy.storage.repos.accounts import Connection
+from pyggy.storage.secrets import (
+    PLAID_CLIENT_ID,
+    PLAID_SECRET_PRODUCTION,
+    PLAID_SECRET_SANDBOX,
+    SecretStore,
+)
+
+TRIAL_ITEM_LIMIT = 10
+ENV_SETTING = "plaid_environment"
+USER_ID_SETTING = "plaid_user_id"
+ITEMS_CREATED_SETTING = "plaid_production_items_created"
+SECRET_NAMES = {
+    Environment.SANDBOX: PLAID_SECRET_SANDBOX,
+    Environment.PRODUCTION: PLAID_SECRET_PRODUCTION,
+}
+
+
+class PlaidNotConfiguredError(RuntimeError):
+    pass
+
+
+# -- keys and environment -----------------------------------------------------------
+
+
+def get_environment(db: Database) -> Environment:
+    return Environment(planning.get_setting(db, ENV_SETTING, Environment.SANDBOX.value))
+
+
+def set_environment(db: Database, env: Environment) -> None:
+    planning.set_setting(db, ENV_SETTING, env.value)
+
+
+def save_keys(secrets: SecretStore, client_id: str, secret: str, env: Environment) -> None:
+    if not client_id.strip() or not secret.strip():
+        raise ValueError("Enter both the client ID and the secret.")
+    secrets.set(PLAID_CLIENT_ID, client_id.strip())
+    secrets.set(SECRET_NAMES[env], secret.strip())
+
+
+def has_keys(secrets: SecretStore, env: Environment) -> bool:
+    return bool(secrets.get(PLAID_CLIENT_ID) and secrets.get(SECRET_NAMES[env]))
+
+
+def credentials(secrets: SecretStore, env: Environment) -> Credentials:
+    client_id, secret = secrets.get(PLAID_CLIENT_ID), secrets.get(SECRET_NAMES[env])
+    if not client_id or not secret:
+        raise PlaidNotConfiguredError(f"Add your Plaid {env.value} keys in Connections first.")
+    return Credentials(client_id, secret, env)
+
+
+ClientFactory = Callable[[Credentials], PlaidClient]
+
+
+def default_client_factory(transport: httpx.BaseTransport | None = None) -> ClientFactory:
+    return lambda creds: PlaidClient(creds, transport)
+
+
+def user_id(db: Database) -> str:
+    """A random, stable id for Plaid's ``client_user_id``. Contains nothing personal."""
+    existing = planning.get_setting(db, USER_ID_SETTING)
+    if existing:
+        return str(existing)
+    new = f"pyggy-{uuid.uuid4().hex}"
+    planning.set_setting(db, USER_ID_SETTING, new)
+    return new
+
+
+def test_keys(make_client: ClientFactory, creds: Credentials) -> None:
+    """Creating a link token is free and fails fast on bad keys."""
+    with make_client(creds) as client:
+        client.create_link_token("pyggy-key-check")
+
+
+# -- login-slot accounting ----------------------------------------------------------
+
+
+def production_items_used(db: Database) -> int:
+    counted = int(planning.get_setting(db, ITEMS_CREATED_SETTING, 0) or 0)
+    known = sum(
+        1
+        for c in account_repo.list_connections(db)
+        if c.connector == "plaid" and c.environment == Environment.PRODUCTION.value
+    )
+    return max(counted, known)
+
+
+def linked_institutions(db: Database, env: Environment) -> list[str]:
+    return sorted(
+        c.institution
+        for c in account_repo.list_connections(db)
+        if c.connector == "plaid" and c.environment == env.value
+    )
+
+
+# -- linking ----------------------------------------------------------------------
+
+
+class LinkState(StrEnum):
+    PENDING = "pending"
+    SUCCESS = "success"
+    EXITED = "exited"
+
+
+@dataclass(frozen=True, slots=True)
+class LinkStart:
+    link_token: str
+    url: str
+    update_mode: bool
+
+
+@dataclass(frozen=True, slots=True)
+class LinkStatus:
+    state: LinkState
+    public_token: str | None = None
+    institution_id: str | None = None
+    institution_name: str = ""
+    message: str = ""
+
+
+def start_link(
+    db: Database,
+    secrets: SecretStore,
+    make_client: ClientFactory,
+    reconnect: Connection | None = None,
+) -> LinkStart:
+    """Start Hosted Link. With ``reconnect``, use update mode for that Item (no new slot)."""
+    env = (
+        Environment(reconnect.environment)
+        if reconnect and reconnect.environment
+        else get_environment(db)
+    )
+    access_token = None
+    if reconnect is not None:
+        access_token = secrets.get(token_name(reconnect.id))
+        if not access_token:
+            raise MissingTokenError("This connection's token is missing; it can't be repaired.")
+    with make_client(credentials(secrets, env)) as client:
+        resp = client.create_link_token(user_id(db), access_token=access_token)
+    url = resp.get("hosted_link_url")
+    if not url:
+        raise PlaidError(
+            0,
+            "API_ERROR",
+            "NO_HOSTED_LINK",
+            "Plaid did not return a Hosted Link URL for these keys.",
+        )
+    return LinkStart(resp["link_token"], url, reconnect is not None)
+
+
+def check_link(
+    db: Database,
+    secrets: SecretStore,
+    make_client: ClientFactory,
+    start: LinkStart,
+    env: Environment | None = None,
+) -> LinkStatus:
+    """Poll /link/token/get. A session is done when it has results, an exit or a finish time."""
+    with make_client(credentials(secrets, env or get_environment(db))) as client:
+        resp = client.get_link_token(start.link_token)
+    return parse_link_status(resp, start.update_mode)
+
+
+def parse_link_status(resp: dict[str, Any], update_mode: bool) -> LinkStatus:
+    for session in resp.get("link_sessions") or []:
+        results = (session.get("results") or {}).get("item_add_results") or []
+        if results:
+            first = results[0]
+            inst = first.get("institution") or {}
+            return LinkStatus(
+                LinkState.SUCCESS,
+                first.get("public_token"),
+                inst.get("institution_id"),
+                inst.get("name") or "",
+            )
+        success = session.get("on_success") or {}
+        if success.get("public_token"):
+            inst = (success.get("metadata") or {}).get("institution") or {}
+            return LinkStatus(
+                LinkState.SUCCESS,
+                success["public_token"],
+                inst.get("institution_id"),
+                inst.get("name") or "",
+            )
+        exit_info = session.get("exit") or session.get("on_exit")
+        if exit_info:
+            err = exit_info.get("error") or {}
+            msg = (
+                err.get("display_message")
+                or err.get("error_message")
+                or "The bank sign-in was closed before finishing."
+            )
+            return LinkStatus(LinkState.EXITED, message=str(msg))
+        if session.get("finished_at"):
+            if update_mode:
+                return LinkStatus(LinkState.SUCCESS, message="Reconnected.")
+            return LinkStatus(LinkState.EXITED, message="The sign-in finished without a bank.")
+    return LinkStatus(LinkState.PENDING)
+
+
+def complete_new_link(
+    db: Database,
+    secrets: SecretStore,
+    make_client: ClientFactory,
+    status: LinkStatus,
+    env: Environment | None = None,
+) -> Connection:
+    """Exchange the public token, keep the access token in the keychain, record the slot."""
+    if status.state is not LinkState.SUCCESS or not status.public_token:
+        raise ValueError("link did not succeed")
+    env = env or get_environment(db)
+    with make_client(credentials(secrets, env)) as client:
+        resp = client.exchange_public_token(status.public_token)
+    item_id = str(resp["item_id"])
+    connection = Connection(
+        id=f"plaid-{item_id}",
+        connector="plaid",
+        institution=status.institution_name or "Bank",
+        external_id=item_id,
+        environment=env.value,
+    )
+    secrets.set(token_name(connection.id), str(resp["access_token"]))
+    with db.transaction():
+        counted = int(planning.get_setting(db, ITEMS_CREATED_SETTING, 0) or 0)
+        is_new = account_repo.get_connection(db, connection.id) is None
+        account_repo.upsert_connection(db, connection)
+        if env is Environment.PRODUCTION and is_new:
+            used = max(counted + 1, production_items_used(db))
+            planning.set_setting(db, ITEMS_CREATED_SETTING, used)
+    return account_repo.get_connection(db, connection.id) or connection
+
+
+def link_sandbox_test_bank(
+    db: Database,
+    secrets: SecretStore,
+    make_client: ClientFactory,
+) -> Connection:
+    """Sandbox only: link Plaid's fake 'First Platypus Bank' without a browser."""
+    creds = credentials(secrets, Environment.SANDBOX)
+    with make_client(creds) as client:
+        public = client.sandbox_public_token()["public_token"]
+    status = LinkStatus(LinkState.SUCCESS, public, "ins_109508", "First Platypus Bank (Sandbox)")
+    return complete_new_link(db, secrets, make_client, status, Environment.SANDBOX)
+
+
+def mark_reconnected(db: Database, connection_id: str) -> None:
+    account_repo.set_connection_status(db, connection_id, "ok")
+
+
+# -- syncing --------------------------------------------------------------------------
+
+
+@dataclass(frozen=True, slots=True)
+class SyncOutcome:
+    connection: Connection
+    summary: SyncSummary | None = None
+    error: str | None = None
+    needs_reauth: bool = False
+
+
+def sync_connection(
+    db: Database,
+    secrets: SecretStore,
+    make_client: ClientFactory,
+    connection: Connection,
+    now: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> SyncOutcome:
+    env = Environment(connection.environment or Environment.SANDBOX.value)
+    run = planning.start_sync_run(db, "plaid", connection.id)
+    try:
+        creds = credentials(secrets, env)
+        connector = PlaidConnector(lambda _env: make_client(creds), secrets, now)
+        result = connector.fetch(connection)
+        summary = store_result(db, result, "plaid")
+    except PlaidError as exc:
+        status = "needs_reauth" if exc.needs_reauth else "error"
+        account_repo.set_connection_status(db, connection.id, status)
+        planning.finish_sync_run(db, run, "error", str(exc))
+        return SyncOutcome(connection, error=exc.user_message, needs_reauth=exc.needs_reauth)
+    except (PlaidNotConfiguredError, MissingTokenError) as exc:
+        account_repo.set_connection_status(db, connection.id, "error")
+        planning.finish_sync_run(db, run, "error", str(exc))
+        return SyncOutcome(connection, error=str(exc))
+    planning.finish_sync_run(db, run, "ok", f"{summary.transactions} transactions")
+    return SyncOutcome(connection, summary)
+
+
+def sync_all(
+    db: Database,
+    secrets: SecretStore,
+    make_client: ClientFactory,
+) -> list[SyncOutcome]:
+    """Sync every Plaid connection, one after another. One failure doesn't stop the rest."""
+    return [
+        sync_connection(db, secrets, make_client, c)
+        for c in account_repo.list_connections(db)
+        if c.connector == "plaid" and c.status != "disconnected"
+    ]

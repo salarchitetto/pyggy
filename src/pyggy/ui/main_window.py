@@ -7,16 +7,19 @@ from collections.abc import Callable, Sequence
 from typing import Any, TypeVar
 
 from PySide6.QtCore import QSettings, Qt, QTimer
-from PySide6.QtGui import QAction, QCloseEvent, QKeySequence, QShortcut
+from PySide6.QtGui import QAction, QCloseEvent, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
+    QApplication,
     QHBoxLayout,
     QLabel,
     QListWidget,
     QListWidgetItem,
     QMainWindow,
+    QMenu,
     QMessageBox,
     QSplitter,
     QStackedWidget,
+    QSystemTrayIcon,
     QToolBar,
     QWidget,
 )
@@ -28,10 +31,12 @@ from pyggy.ui import theme
 from pyggy.ui.tab_host import TabHost, TabSpec, UiState
 from pyggy.ui.workers import Background
 from pyggy.viewmodels import format as fmt
-from pyggy.viewmodels.snapshot import AppSnapshot, build_app_snapshot
+from pyggy.viewmodels.refresh import RefreshResult, run_refresh
+from pyggy.viewmodels.snapshot import AppSnapshot
 
 log = logging.getLogger(__name__)
 T = TypeVar("T")
+SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000  # decision 1: every 6 hours while open
 
 
 class MainWindow(QMainWindow):
@@ -51,6 +56,14 @@ class MainWindow(QMainWindow):
         self.snapshot: AppSnapshot | None = None
         self.ui_state = UiState()
         self.hosts: dict[str, TabHost] = {}
+        self._refreshing = False
+        self._pending_refresh = False
+        self._quitting = False
+        self.last_sync_message = ""
+        self.tray_icon: QSystemTrayIcon | None = None
+        self.sync_timer = QTimer(self)
+        self.sync_timer.setInterval(SYNC_INTERVAL_MS)
+        self.sync_timer.timeout.connect(lambda: self.refresh(sync=True))
 
         title = f"{APP_NAME} {__version__}" + (" — DEMO (fictional data)" if ctx.is_demo else "")
         self.setWindowTitle(title)
@@ -79,6 +92,8 @@ class MainWindow(QMainWindow):
         self.statusBar().addPermanentWidget(self.status)
         self.set_theme(self.theme_name())
         self._rebuild_sidebar()
+        self.set_auto_sync(self.pref_bool("auto_sync", True))
+        self.set_tray(self.pref_bool("tray", False))
 
     # -- actions --------------------------------------------------------------
     def _build_actions(self) -> None:
@@ -190,26 +205,47 @@ class MainWindow(QMainWindow):
                 item.setText(f"Review ({count})" if count else "Review")
 
     # -- data -----------------------------------------------------------------
-    def refresh(self) -> None:
-        if self.background.busy:
+    def refresh(self, sync: bool = True) -> None:
+        """Recalculate. With ``sync`` (the default, e.g. F5), sync linked banks first."""
+        if self._refreshing:
+            self._pending_refresh = True
             return
+        self._refreshing = True
         self.refresh_action.setEnabled(False)
-        self.status.setText("Refreshing…")
+        self.status.setText(
+            "Syncing and refreshing…" if sync and not self.ctx.is_demo else "Refreshing…"
+        )
         ctx = self.ctx
 
-        def build() -> AppSnapshot:
-            with ctx.open_db() as db:
-                return build_app_snapshot(db, utcnow(), ctx.mode)
+        def task() -> RefreshResult:
+            return run_refresh(ctx, sync=sync)
 
-        self.background.run(build, self._on_snapshot, self._on_refresh_error)
+        self.background.run(task, self._on_refresh, self._on_refresh_error)
 
-    def _on_snapshot(self, snapshot: AppSnapshot) -> None:
-        self.snapshot = snapshot
+    def _on_refresh(self, result: RefreshResult) -> None:
+        self._refreshing = False
+        self.snapshot = result.snapshot
         self.refresh_action.setEnabled(True)
         self._update_status()
         self._render_all()
+        if result.synced:
+            self.last_sync_message = result.summary()
+            self.notify(self.last_sync_message)
+            self._update_status()
+            reauth = [o.connection.institution for o in result.outcomes if o.needs_reauth]
+            if reauth and self.isVisible():
+                QMessageBox.information(
+                    self,
+                    "Reconnect needed",
+                    "Sign in again for: " + ", ".join(reauth) + ".\nGo to Connections and "
+                    "click Reconnect. This reuses the same Plaid login (free).",
+                )
+        if self._pending_refresh:
+            self._pending_refresh = False
+            QTimer.singleShot(0, lambda: self.refresh(sync=False))
 
     def _on_refresh_error(self, message: str, details: str) -> None:
+        self._refreshing = False
         self.refresh_action.setEnabled(True)
         self.status.setText("Refresh failed")
         log.error("refresh failed: %s", details)
@@ -219,11 +255,15 @@ class MainWindow(QMainWindow):
         if self.snapshot is None:
             return
         mode = "Demo (fictional data)" if self.ctx.is_demo else "My data"
-        self.status.setText(
-            f"{mode} · recalculated {fmt.as_of(self.snapshot.generated_at, utcnow())}"
-        )
+        parts = [mode, f"recalculated {fmt.as_of(self.snapshot.generated_at, utcnow())}"]
+        if not self.ctx.is_demo:
+            last = self.snapshot.last_sync
+            parts.append(
+                f"banks synced {fmt.as_of(last, utcnow())}" if last else "no banks synced yet"
+            )
+        self.status.setText(" · ".join(parts))
 
-    def read(self, fn: Callable[[Database], T], on_done: Callable[[T], None]) -> None:
+    def read(self, fn: Callable[[Database], T], on_done: Callable[[T], Any]) -> None:
         """Run ``fn`` with its own database connection off the UI thread."""
         ctx = self.ctx
 
@@ -238,7 +278,7 @@ class MainWindow(QMainWindow):
 
         def done(_result: Any) -> None:
             self.notify(message)
-            QTimer.singleShot(0, self.refresh)
+            QTimer.singleShot(0, lambda: self.refresh(sync=False))
 
         self.read(fn, done)
 
@@ -249,6 +289,9 @@ class MainWindow(QMainWindow):
         QMessageBox.warning(self, title, message)
 
     # -- preferences --------------------------------------------------------
+    def pref_bool(self, key: str, default: bool) -> bool:
+        return bool(self.prefs.value(key, default, type=bool))
+
     def theme_name(self) -> str:
         return str(self.prefs.value("theme", "system"))
 
@@ -260,7 +303,60 @@ class MainWindow(QMainWindow):
         self.ui_state = UiState(hide_amounts=hidden)
         self._render_all()
 
+    def set_auto_sync(self, on: bool) -> None:
+        self.prefs.setValue("auto_sync", on)
+        if on and not self.ctx.is_demo:
+            self.sync_timer.start()
+        else:
+            self.sync_timer.stop()
+
+    def set_tray(self, on: bool) -> None:
+        self.prefs.setValue("tray", on)
+        available = QSystemTrayIcon.isSystemTrayAvailable()
+        if on and available and self.tray_icon is None:
+            icon = QSystemTrayIcon(QApplication.windowIcon() or QIcon(), self)
+            icon.setToolTip("pyggy")
+            menu = QMenu(self)
+            menu.addAction("Open pyggy", self.show_from_tray)
+            menu.addAction("Sync now", lambda: self.refresh(sync=True))
+            menu.addSeparator()
+            menu.addAction("Quit pyggy", self.quit_app)
+            icon.setContextMenu(menu)
+            icon.activated.connect(
+                lambda reason: (
+                    self.show_from_tray()
+                    if reason == QSystemTrayIcon.ActivationReason.Trigger
+                    else None
+                )
+            )
+            icon.show()
+            self.tray_icon = icon
+        elif not on and self.tray_icon is not None:
+            self.tray_icon.hide()
+            self.tray_icon.deleteLater()
+            self.tray_icon = None
+        QApplication.setQuitOnLastWindowClosed(self.tray_icon is None)
+
+    def show_from_tray(self) -> None:
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def quit_app(self) -> None:
+        self._quitting = True
+        self.close()
+        QApplication.quit()
+
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802 - Qt API
+        if self.tray_icon is not None and not self._quitting:
+            event.ignore()
+            self.hide()
+            self.tray_icon.showMessage(
+                "pyggy is still running",
+                "It keeps syncing in the tray. Right-click the icon to quit.",
+            )
+            return
+        self.sync_timer.stop()
         self.background.wait(10_000)
         self.ctx.close()
         super().closeEvent(event)

@@ -21,3 +21,7 @@ def test_keyring_roundtrip():
         selftest.check_keyring()
     except Exception as exc:  # locked or headless keychain on CI
         pytest.skip(f"keychain unavailable: {exc}")
+
+
+def test_imports():
+    assert selftest.check_imports().endswith("modules")

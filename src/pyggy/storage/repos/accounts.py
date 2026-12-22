@@ -25,6 +25,7 @@ class Connection:
     status: str = "ok"
     sync_cursor: str | None = None
     last_synced_at: datetime | None = None
+    created_at: datetime | None = None  # set by the database on first insert
 
 
 def _account(row: tuple[Any, ...]) -> Account:
@@ -128,6 +129,16 @@ def upsert_connection(db: Database, conn: Connection) -> None:
 def list_connections(db: Database) -> list[Connection]:
     rows = db.execute(
         "SELECT id, connector, institution, external_id, environment, status, sync_cursor, "
-        "last_synced_at FROM connections ORDER BY created_at"
+        "last_synced_at, created_at FROM connections ORDER BY created_at"
     ).fetchall()
-    return [Connection(r[0], r[1], r[2], r[3], r[4], r[5], r[6], to_ts(r[7])) for r in rows]
+    return [
+        Connection(r[0], r[1], r[2], r[3], r[4], r[5], r[6], to_ts(r[7]), to_ts(r[8])) for r in rows
+    ]
+
+
+def get_connection(db: Database, connection_id: str) -> Connection | None:
+    return next((c for c in list_connections(db) if c.id == connection_id), None)
+
+
+def set_connection_status(db: Database, connection_id: str, status: str) -> None:
+    db.execute("UPDATE connections SET status = ? WHERE id = ?", (status, connection_id))

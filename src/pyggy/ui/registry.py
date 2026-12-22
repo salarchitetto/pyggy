@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pyggy.ui.pages.accounts import AccountsPage
+from pyggy.ui.pages.connections import ConnectionsPage
 from pyggy.ui.pages.overview import OverviewPage
 from pyggy.ui.pages.placeholder import PlaceholderPage
 from pyggy.ui.pages.profile import ProfilePage
@@ -32,6 +33,7 @@ TAB_SPECS: tuple[TabSpec, ...] = (
     TabSpec("review", "Review", ReviewPage, toggleable=False),
     TabSpec("transactions", "Transactions", TransactionsPage, toggleable=False),
     TabSpec("accounts", "Accounts", AccountsPage, toggleable=False),
+    TabSpec("connections", "Connections", ConnectionsPage, toggleable=False),
     TabSpec("profile", "Profile", ProfilePage, toggleable=False),
     TabSpec("settings", "Settings", SettingsPage, toggleable=False),
 )

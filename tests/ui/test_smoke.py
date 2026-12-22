@@ -74,3 +74,24 @@ def test_tabs_can_be_turned_off(window):
     window.set_enabled_tabs(["overview"])
     ids = [s.id for s in window.visible_specs()]
     assert "retirement" not in ids and "review" in ids and "overview" in ids
+
+
+def test_real_mode_window_with_no_banks(qtbot, tmp_path):
+    from pyggy.context import REAL, AppContext
+    from pyggy.storage.keys import new_key
+    from pyggy.storage.secrets import MemorySecretStore
+
+    ctx = AppContext(REAL, tmp_path / "r.db", new_key(), MemorySecretStore(), "keychain")
+    prefs = QSettings(str(tmp_path / "p.ini"), QSettings.Format.IniFormat)
+    win = MainWindow(ctx, settings=prefs)
+    qtbot.addWidget(win)
+    win.show()
+    win.refresh(sync=True)
+    qtbot.waitUntil(lambda: win.snapshot is not None, timeout=20000)
+    assert win.sync_timer.isActive()  # auto-sync on by default in real mode
+    host = _select(win, "connections")
+    assert host.currentWidget() is host.page
+    page = host.page
+    assert page.body.isEnabled() and "No sandbox keys" in page.keys_state.text()
+    assert "0 of 10" in page.slots.text()
+    win.background.wait()

@@ -26,6 +26,7 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     group.add_argument("--real", action="store_true", help="open your own data")
     parser.add_argument("--data-dir", type=Path, help="use this folder for your data")
     parser.add_argument("--self-test", action="store_true", help="check bundled libraries")
+    parser.add_argument("--tray", action="store_true", help="start hidden in the system tray")
     args, _unknown = parser.parse_known_args(list(argv[1:]))  # Qt adds its own flags
     return args
 
@@ -65,6 +66,8 @@ def run(argv: Sequence[str]) -> int:
         return 1
     log.info("started in %s mode", ctx.mode)
     window = MainWindow(ctx, settings=prefs)
-    window.show()
-    QTimer.singleShot(0, window.refresh)
+    if not (args.tray and window.tray_icon is not None):
+        window.show()
+    auto = window.pref_bool("auto_sync", True)
+    QTimer.singleShot(0, lambda: window.refresh(sync=auto))
     return app.exec()

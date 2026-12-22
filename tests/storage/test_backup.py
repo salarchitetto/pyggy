@@ -14,7 +14,7 @@ from pyggy.storage.db import connect
 from pyggy.storage.keys import new_key
 from pyggy.storage.repos import accounts as acc_repo
 from pyggy.storage.repos import snapshots
-from pyggy.storage.secrets import PLAID_SECRET, TOKEN_PREFIX, MemorySecretStore
+from pyggy.storage.secrets import PLAID_SECRET_SANDBOX, TOKEN_PREFIX, MemorySecretStore
 
 PASS = "a long test passphrase"
 
@@ -30,7 +30,7 @@ def test_backup_roundtrip_to_new_computer(tmp_path, db):
     _populate(db)
     old_store = MemorySecretStore()
     old_store.set(TOKEN_PREFIX + "conn1", "access-sandbox-fake")  # pyggy: allow-secret-scan
-    old_store.set(PLAID_SECRET, "fake-secret")
+    old_store.set(PLAID_SECRET_SANDBOX, "fake-secret")
     dest = tmp_path / "move.pyggy-backup"
     info = export_backup(db, dest, PASS, old_store)
     assert info.secret_count == 1  # token only; API keys not opted in
@@ -46,7 +46,7 @@ def test_backup_roundtrip_to_new_computer(tmp_path, db):
     assert (
         new_store.get(TOKEN_PREFIX + "conn1") == "access-sandbox-fake"
     )  # pyggy: allow-secret-scan
-    assert new_store.get(PLAID_SECRET) is None
+    assert new_store.get(PLAID_SECRET_SANDBOX) is None
     restored = connect(target, key)
     assert [a.id for a in acc_repo.list_accounts(restored)] == ["chk"]
     assert snapshots.list_balances(restored)[0].current == Decimal("42.00")

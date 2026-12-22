@@ -14,11 +14,14 @@ INDEX_NAME = "__index__"
 
 DB_KEY = "db-key"
 PLAID_CLIENT_ID = "plaid-client-id"
-PLAID_SECRET = "plaid-secret"
+PLAID_SECRET_SANDBOX = "plaid-secret-sandbox"
+PLAID_SECRET_PRODUCTION = "plaid-secret-production"
 TIINGO_KEY = "tiingo-api-key"
 FRED_KEY = "fred-api-key"
 TOKEN_PREFIX = "token:"  # per-connection access tokens, e.g. "token:<connection id>"
-API_KEY_NAMES = frozenset({PLAID_CLIENT_ID, PLAID_SECRET, TIINGO_KEY, FRED_KEY})
+API_KEY_NAMES = frozenset(
+    {PLAID_CLIENT_ID, PLAID_SECRET_SANDBOX, PLAID_SECRET_PRODUCTION, TIINGO_KEY, FRED_KEY}
+)
 
 
 class SecretStoreError(RuntimeError):

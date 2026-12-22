@@ -49,5 +49,9 @@ fi
 
 echo "==> AppImage"
 mkdir -p dist
-ARCH="$ARCH" "$APPIMAGETOOL" --no-appstream "$APPDIR" "dist/pyggy-$VERSION-$ARCH.AppImage"
-echo "Built dist/pyggy-$VERSION-$ARCH.AppImage"
+OUT="dist/pyggy-$VERSION-$ARCH.AppImage"
+# Build to a temp name and rename: works even while an older copy is running.
+rm -f "$OUT.tmp"
+ARCH="$ARCH" "$APPIMAGETOOL" --no-appstream "$APPDIR" "$OUT.tmp"
+mv -f "$OUT.tmp" "$OUT"
+echo "Built $OUT"

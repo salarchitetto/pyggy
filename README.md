@@ -11,6 +11,16 @@ I afford without derailing retirement?
 
 Try it: `uv run pyggy --demo`
 
+## Linking banks (Plaid, with your own keys)
+
+1. Create a free developer account at dashboard.plaid.com. Sandbox keys (fake banks) work right away.
+2. In pyggy: **Connections** → paste your client ID and secret → **Test keys**.
+3. Sandbox: **Add Sandbox test bank**. Real banks: switch to Production (apply for Plaid's free
+   Trial plan first) and click **Link a bank…**. The bank sign-in opens in your browser on Plaid's site.
+
+The free Trial plan allows **10 bank logins for the lifetime of your Plaid account**, and removing a
+bank doesn't give one back. pyggy counts them and uses **Reconnect** (free) to fix broken logins.
+
 ## Principles
 
 - **Native window.** No browser UI, no local web server, no Electron.

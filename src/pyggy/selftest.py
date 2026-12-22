@@ -74,10 +74,28 @@ def check_qt() -> str:
     return f"PySide6 {pyside_version} / Qt {qVersion()}"
 
 
+def check_imports() -> str:
+    """Modules loaded lazily at runtime must still be bundled in the frozen build."""
+    import importlib
+
+    names = [
+        "httpx",
+        "openpyxl",
+        "pyggy.connectors.plaid.connector",
+        "pyggy.importers.networth_sheet",
+        "pyggy.demo.household",
+        "pyggy.ui.main_window",
+    ]
+    for name in names:
+        importlib.import_module(name)
+    return f"{len(names)} modules"
+
+
 CHECKS: dict[str, Callable[[], str]] = {
     "qt": check_qt,
     "sqlcipher": check_sqlcipher,
     "keyring": check_keyring,
+    "imports": check_imports,
 }
 
 

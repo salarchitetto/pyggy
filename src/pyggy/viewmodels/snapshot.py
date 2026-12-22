@@ -18,6 +18,7 @@ from finance_core.networth import NetWorth, accounts_by_id, latest_snapshots, ne
 from pyggy.storage.db import Database
 from pyggy.storage.repos import accounts as account_repo
 from pyggy.storage.repos import ledger, planning, snapshots
+from pyggy.storage.repos.accounts import Connection
 from pyggy.viewmodels.labels import ACCOUNT_TYPE_LABELS, KIND_LABELS, SOURCE_LABELS
 
 CASH_FLOW_MONTHS = 12
@@ -44,6 +45,12 @@ class TxnRow:
 
 
 @dataclass(frozen=True, slots=True)
+class ConnectionRow:
+    connection: Connection
+    account_count: int
+
+
+@dataclass(frozen=True, slots=True)
 class AppSnapshot:
     generated_at: datetime
     mode: str  # "demo" or "real"
@@ -55,6 +62,9 @@ class AppSnapshot:
     review: tuple[TxnRow, ...]
     profile: dict[str, Any] = field(default_factory=dict)
     last_sync: datetime | None = None
+    connections: tuple[ConnectionRow, ...] = ()
+    plaid_environment: str = "sandbox"
+    plaid_items_used: int = 0
 
     @property
     def data_as_of(self) -> Provenance:
@@ -123,4 +133,24 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
         review=tuple(r for r in rows if r.needs_review),
         profile=planning.get_setting(db, "profile", {}) or {},
         last_sync=last_sync,
+        connections=tuple(
+            ConnectionRow(c, _account_count(db, c.id))
+            for c in connections
+            if c.connector == "plaid"
+        ),
+        plaid_environment=str(planning.get_setting(db, "plaid_environment", "sandbox")),
+        plaid_items_used=_items_used(db),
     )
+
+
+def _account_count(db: Database, connection_id: str) -> int:
+    row = db.execute(
+        "SELECT count(*) FROM accounts WHERE connection_id = ? AND archived = 0", (connection_id,)
+    ).fetchone()
+    return int(row[0])
+
+
+def _items_used(db: Database) -> int:
+    from pyggy.services.plaid import production_items_used
+
+    return production_items_used(db)
