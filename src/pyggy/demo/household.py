@@ -773,3 +773,82 @@ def demo_price_history(
     vx[-1] = (vx[-1][0], (prev * Decimal("0.9795")).quantize(Decimal("0.01")))
     dividend = (prev * Decimal("0.0195")).quantize(Decimal("0.0001"))
     return closes, {"demo-sec-vxus": [(last, dividend)]}
+
+
+def example_properties(end: date) -> list[dict[str, object]]:
+    """A made-up owner household's properties for the demo's Property tab (the demo couple
+    rents). Invented addresses and numbers, marked as an example, never in net worth."""
+    y = end.year
+    return [
+        {
+            "id": "demo-home",
+            "example": True,
+            "name": "12 Birch Court",
+            "kind": "home",
+            "address": "12 Birch Court",
+            "value": "455000",
+            "bought_year": 2016,
+            "bought_price": "352000",
+            "tax_assessment": "418000",
+            "tax_year": "8400",
+            "insurance_year": "1800",
+            "loan": {
+                "balance": "241800",
+                "rate": "4.125",
+                "payment": "1520",
+                "lender": "Example Mortgage Co",
+            },
+            "estimate": {
+                "value": "455000",
+                "low": "431000",
+                "high": "478000",
+                "at": f"{end:%Y-%m}-01T12:00:00+00:00",
+            },
+            "upcoming": [
+                {
+                    "label": "Property tax, 12 Birch Court",
+                    "date": f"{y + 1}-02-01",
+                    "amount": "2100",
+                },
+                {
+                    "label": "Insurance renews, 12 Birch Court",
+                    "date": f"{y + 1}-04-15",
+                    "amount": "1800",
+                },
+            ],
+            "repairs": [
+                {"item": "Roof", "installed": 2009},
+                {"item": "Water heater", "installed": 2017},
+            ],
+            "repair_savings": {"saved": "5000", "target": "10000"},
+        },
+        {
+            "id": "demo-rental",
+            "example": True,
+            "name": "7 Quarry Lane, Unit B",
+            "kind": "rental",
+            "address": "7 Quarry Lane, Unit B",
+            "value": "248000",
+            "bought_year": 2020,
+            "bought_price": "205000",
+            "tax_year": "3900",
+            "insurance_year": "1150",
+            "rent_month": "2400",
+            "other_costs_month": "280",
+            "loan": {
+                "balance": "133900",
+                "rate": "6.25",
+                "payment": "960",
+                "lender": "Example Bank",
+            },
+            "estimate": {
+                "value": "248000",
+                "low": "232000",
+                "high": "263000",
+                "at": f"{end:%Y-%m}-01T12:00:00+00:00",
+            },
+            "upcoming": [{"label": "Lease ends, 7 Quarry Lane", "date": f"{y + 1}-06-30"}],
+            "repairs": [{"item": "Heating", "installed": 2018}],
+            "repair_savings": {"saved": "0", "target": "0"},
+        },
+    ]

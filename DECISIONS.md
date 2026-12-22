@@ -234,3 +234,15 @@ The user accepted recommendations 1–20 with the changes below, and added 21–
   - Market hours come from a NYSE rules calendar (holidays, weekend observance, 1 pm closes).
   - "Since you last opened" is a timestamp stored in the encrypted database when Pyggy closes.
   - The demo gets fictional daily closes and one fictional dividend, labelled demo.
+- **Property (step 5):**
+  - Properties live in the encrypted database. Adding one for real data creates by-hand value
+    and mortgage accounts, so net worth moves by the difference.
+  - RentCast value checks are at most monthly per property, and the person's own figure always
+    wins.
+  - Value is flat after today.
+  - The "enough" rules: rent after costs reduces the spending "enough" covers, and a home
+    mortgage paid off by the "enough" year drops out. That mortgage rule applies only when
+    retirement spending comes from actual spending, not a typed-in figure, so it isn't counted
+    twice.
+  - The demo shows a made-up example owner household (invented addresses and numbers, not the
+    mockup's) and never adds it to net worth.

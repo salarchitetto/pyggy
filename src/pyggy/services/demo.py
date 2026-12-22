@@ -10,7 +10,14 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from pyggy.connectors.housing import ListingRecord
-from pyggy.demo.household import LISTINGS, TOWNS, DemoHousehold, build_demo, demo_price_history
+from pyggy.demo.household import (
+    LISTINGS,
+    TOWNS,
+    DemoHousehold,
+    build_demo,
+    demo_price_history,
+    example_properties,
+)
 from pyggy.services import housing
 from pyggy.services.sync import store_result
 from pyggy.storage.db import Database, connect
@@ -35,6 +42,7 @@ def load_demo(db: Database, end: date | None = None) -> DemoHousehold:
             ledger.set_override(db, override)
         planning.set_setting(db, "profile", demo.profile)
         planning.set_setting(db, "towns", TOWNS)
+        planning.set_setting(db, "properties", example_properties(end_day))
         closes, dividends = demo_price_history(end_day)
         for sec_id, rows in closes.items():
             snapshots.record_prices(db, sec_id, rows, "demo")

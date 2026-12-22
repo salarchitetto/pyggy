@@ -36,6 +36,7 @@ from pyggy.viewmodels.investing import (
 )
 from pyggy.viewmodels.labels import ACCOUNT_TYPE_LABELS, KIND_LABELS, SOURCE_LABELS
 from pyggy.viewmodels.planner import PlannerData, build_planner
+from pyggy.viewmodels.property import PropertyData, build_property
 from pyggy.viewmodels.this_month import ThisMonthView, build_this_month
 from pyggy.viewmodels.today import TodayView, build_today
 
@@ -99,6 +100,7 @@ class AppSnapshot:
     retirement: RetirementData | None = None
     home: HomeData | None = None
     this_month: ThisMonthView | None = None
+    owned: PropertyData | None = None  # the Property tab
     today: TodayView | None = None
     planner: PlannerData | None = None
     sync_runs: tuple[Any, ...] = ()
@@ -188,6 +190,23 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
         if trailing
         else Decimal(0),
         assumptions=planning.get_setting(db, "assumptions", {}) or {},
+    )
+    props_raw = [
+        p for p in (planning.get_setting(db, "properties", []) or []) if isinstance(p, dict)
+    ]
+    retirement_view = _with_property(
+        retirement_view, props_raw, profile_raw := (planning.get_setting(db, "profile", {}) or {})
+    )
+    del profile_raw
+    property_view = build_property(
+        props_raw,
+        now.astimezone().date(),
+        _mortgage_points(db),
+        {
+            str(p.get("value_account_id")): _account_history(db, str(p.get("value_account_id")))
+            for p in props_raw
+            if p.get("value_account_id")
+        },
     )
     home_settings = planning.get_setting(db, "home", {}) or {}
     towns_raw = planning.get_setting(db, "towns", []) or []
@@ -318,6 +337,7 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
             now=now,
         ),
         this_month=this_month,
+        owned=property_view,
         today=_build_today(
             db,
             now,
@@ -330,6 +350,43 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
             classification.posted,
         ),
     )
+
+
+def _with_property(
+    r: RetirementData, props_raw: list[dict[str, Any]], profile: dict[str, Any]
+) -> RetirementData:
+    """Apply the user's "enough" rules for property (decisions, round 8): net rent reduces
+    the spending "enough" covers; a home mortgage paid off by the "enough" year drops out,
+    when retirement spending comes from actual spending (not a typed-in figure)."""
+    import dataclasses
+
+    from finance_core.property import enough_spending_adjustment
+    from finance_core.retirement import month_to_date
+    from pyggy.viewmodels.property import to_property
+
+    props = [to_property(p) for p in props_raw if not p.get("example")]
+    if not props:
+        return r
+    base = r.outlook(r.growth_default, r.monthly_default, r.spending_default)
+    reach = month_to_date(r.today, base.reach_mid).year if base.reach_mid is not None else None
+    typed = bool(profile.get("retirement_spending_goal"))
+    off, note = enough_spending_adjustment(props, not typed, reach, r.today)
+    if off <= 0:
+        return r
+    spending = max(Decimal(0), r.spending_default - off)
+    return dataclasses.replace(
+        r, spending_default=spending, enough_note=f"Spending for “enough” leaves out {note}."
+    )
+
+
+def _mortgage_points(db: Database) -> list[tuple[date, Decimal]]:
+    from pyggy.services.market_data import market_points
+
+    return market_points(db, "MORTGAGE30US", 2)
+
+
+def _account_history(db: Database, account_id: str) -> list[tuple[date, Decimal]]:
+    return [(b.as_of.date(), b.current) for b in snapshots.list_balances(db, account_id)]
 
 
 def _build_today(

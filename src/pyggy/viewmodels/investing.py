@@ -179,6 +179,7 @@ class RetirementData:
     years: tuple[YearRow, ...]
     peer_note: str = ""
     enough_multiple: Decimal = Decimal(25)
+    enough_note: str = ""  # what Property changed about the spending "enough" must cover
 
     def outlook(
         self, growth: Decimal, monthly: Decimal, spending: Decimal, lumps: Sequence[Any] = ()
