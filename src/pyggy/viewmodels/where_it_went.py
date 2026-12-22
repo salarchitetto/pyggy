@@ -98,6 +98,7 @@ def build_where(
     review_count: int,
     period: int = 0,
     by_merchant: bool = False,
+    large_share: Decimal = LARGE_SHARE,
 ) -> WhereView:
     month = Month.of(today)
     prev = month.shift(-1)
@@ -190,7 +191,7 @@ def build_where(
                 t
                 for t in posted
                 if t.posted.year == today.year
-                and _spend(t, accounts) >= month_pay * LARGE_SHARE > 0
+                and _spend(t, accounts) >= month_pay * large_share > 0
                 and _category(t) not in ("Rent",)
                 and t.kind is TxnKind.SPENDING
             ),

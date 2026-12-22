@@ -178,11 +178,21 @@ class RetirementData:
     peers: tuple[PeerRow, ...]
     years: tuple[YearRow, ...]
     peer_note: str = ""
+    enough_multiple: Decimal = Decimal(25)
 
     def outlook(
         self, growth: Decimal, monthly: Decimal, spending: Decimal, lumps: Sequence[Any] = ()
     ) -> Outlook:
-        return outlook(self.invested, monthly, spending, growth, self.inflation, 720, lumps)
+        return outlook(
+            self.invested,
+            monthly,
+            spending,
+            growth,
+            self.inflation,
+            720,
+            lumps,
+            self.enough_multiple,
+        )
 
     def milestones(self, view: Outlook) -> tuple[list[Decimal], list[list[int | None]]]:
         amounts = default_milestones(self.invested, view.enough)
@@ -219,6 +229,7 @@ def build_retirement(
     plan_points: Sequence[Any],
     peers: ScfPeers | None,
     trailing_spending: Decimal,
+    assumptions: Mapping[str, Any] | None = None,
 ) -> RetirementData:
     today = now.astimezone().date()
     month = Month.of(today)
@@ -295,6 +306,7 @@ def build_retirement(
             contributed = by_year[y]
             years.append(YearRow(y, contributed, ends[y] - prev - contributed, ends[y]))
         prev = ends[y]
+    a = assumptions or {}
     return RetirementData(
         today,
         age,
@@ -302,8 +314,8 @@ def build_retirement(
         as_of,
         monthly,
         spending,
-        DEFAULT_GROWTH,
-        DEFAULT_INFLATION,
+        Decimal(str(a.get("growth", DEFAULT_GROWTH))),
+        Decimal(str(a.get("inflation", DEFAULT_INFLATION))),
         rate,
         invested_year,
         take_home + k401,
@@ -316,4 +328,5 @@ def build_retirement(
         tuple(peer_rows),
         tuple(years),
         note,
+        Decimal(str(a.get("enough_multiple", 25))),
     )

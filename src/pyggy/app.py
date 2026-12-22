@@ -66,6 +66,8 @@ def run(argv: Sequence[str]) -> int:
         return 1
     log.info("started in %s mode", ctx.mode)
     window = MainWindow(ctx, settings=prefs)
+    if window.pref_bool("hide_on_open", False):
+        window.hide_action.setChecked(True)
     if not (args.tray and window.tray_icon is not None):
         window.show()
     auto = window.pref_bool("auto_sync", True)

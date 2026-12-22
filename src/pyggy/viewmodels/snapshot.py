@@ -100,6 +100,7 @@ class AppSnapshot:
     planner: PlannerData | None = None
     sync_runs: tuple[Any, ...] = ()
     last_backup: str | None = None
+    assumptions: dict[str, Any] = field(default_factory=dict)
 
     @property
     def data_as_of(self) -> Provenance:
@@ -179,7 +180,10 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
         profile=planning.get_setting(db, "profile", {}) or {},
         plan_points=planning.current_networth_history(db),
         peers=reference.scf_peers(),
-        trailing_spending=sum(trailing, Decimal(0)) if trailing else Decimal(0),
+        trailing_spending=(sum(trailing, Decimal(0)) / len(trailing) * 12)
+        if trailing
+        else Decimal(0),
+        assumptions=planning.get_setting(db, "assumptions", {}) or {},
     )
     home_settings = planning.get_setting(db, "home", {}) or {}
     towns_raw = planning.get_setting(db, "towns", []) or []
@@ -281,6 +285,7 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
         home=home_view,
         sync_runs=tuple(planning.list_sync_runs(db)),
         last_backup=planning.get_setting(db, "last_backup"),
+        assumptions=planning.get_setting(db, "assumptions", {}) or {},
         planner=build_planner(
             today=now.astimezone().date(),
             accounts=accounts,

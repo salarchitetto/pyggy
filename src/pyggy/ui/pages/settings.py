@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -11,7 +12,9 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFormLayout,
     QGroupBox,
+    QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMessageBox,
     QPushButton,
     QVBoxLayout,
@@ -26,12 +29,25 @@ from pyggy.storage.backup import (
 )
 from pyggy.storage.db import Database
 from pyggy.storage.keys import new_key
+from pyggy.storage.repos import planning
 from pyggy.storage.secrets import DB_KEY
 from pyggy.ui import theme
 from pyggy.ui.design import tokens
 from pyggy.ui.dialogs import ask_text
+from pyggy.ui.pages.investments import scroll_body
 from pyggy.ui.tab_host import TabPage, UiState
+from pyggy.ui.widgets import Summary, button
 from pyggy.viewmodels.snapshot import AppSnapshot
+
+ASSUMPTIONS = (
+    ("growth", "Growth a year (investments, before inflation), %", "7"),
+    ("inflation", "Inflation (prices, rent and home values), %", "2.5"),
+    ("enough_multiple", "“Enough”, times your yearly spending", "25"),
+    ("large_share", "Large for your pay, % of a month’s take-home", "5"),
+    ("ltcg_rate", "Tax on long-term gains, %", "15"),
+    ("short_rate", "Tax on short-term gains and RSUs, %", "35"),
+)
+PERCENT_KEYS = {"growth", "inflation", "large_share", "ltcg_rate", "short_rate"}
 
 if TYPE_CHECKING:
     from pyggy.ui.main_window import MainWindow
@@ -41,7 +57,9 @@ class SettingsPage(TabPage):
     def __init__(self, window: MainWindow) -> None:
         super().__init__(window)
         self._syncing = False
-        layout = QVBoxLayout(self)
+        layout = scroll_body(self)
+        self.summary = Summary()
+        layout.addWidget(self.summary)
 
         tabs = QGroupBox("Tabs to show")
         self.tab_boxes: dict[str, QCheckBox] = {}
@@ -67,6 +85,11 @@ class SettingsPage(TabPage):
             )
         )
         form.addRow("&Theme", self.theme_name)
+        self.hide_on_open = QCheckBox("Hide amounts when Pyggy opens")
+        self.hide_on_open.toggled.connect(
+            lambda on: None if self._syncing else window.prefs.setValue("hide_on_open", on)
+        )
+        form.addRow(self.hide_on_open)
         self.theme = QComboBox()
         for label, value in [("Match computer", "system"), ("Light", "light"), ("Dark", "dark")]:
             self.theme.addItem(label, value)
@@ -104,6 +127,59 @@ class SettingsPage(TabPage):
         dform.addWidget(self.export_button)
         dform.addWidget(self.restore_button)
         layout.addWidget(data)
+        self.assume = QGroupBox("Assumptions (every tab marked “est.” uses these)")
+        aform = QFormLayout(self.assume)
+        self.assume_fields: dict[str, QLineEdit] = {}
+        for key, title, default in ASSUMPTIONS:
+            edit = QLineEdit()
+            edit.setPlaceholderText(default)
+            self.assume_fields[key] = edit
+            aform.addRow(title, edit)
+        arow = QHBoxLayout()
+        arow.addWidget(button("Save assumptions", self._save_assumptions, kind="primary"))
+        arow.addWidget(button("Reset to defaults", self._reset_assumptions))
+        arow.addStretch()
+        aform.addRow(arow)
+        layout.addWidget(self.assume)
+
+        self.household = QGroupBox("Household")
+        hl = QVBoxLayout(self.household)
+        self.household_text = QLabel()
+        self.household_text.setWordWrap(True)
+        hl.addWidget(self.household_text)
+        hl.addWidget(button("Redo the interview", lambda: window.go_to("profile")))
+        layout.addWidget(self.household)
+
+        self.rsu = QGroupBox("RSU grant (for the What if view; never counted in net worth)")
+        rform = QFormLayout(self.rsu)
+        self.rsu_fields: dict[str, QLineEdit] = {}
+        for key, title in (
+            ("total_shares", "Shares granted"),
+            ("years", "Vesting years"),
+            ("first_year", "First vesting year"),
+            ("vested_years", "Years already vested"),
+            ("price", "Share price today"),
+            ("shares_outstanding", "Company shares outstanding (optional)"),
+        ):
+            edit = QLineEdit()
+            self.rsu_fields[key] = edit
+            rform.addRow(title, edit)
+        rform.addRow(button("Save grant", self._save_rsu))
+        layout.addWidget(self.rsu)
+
+        ai = QGroupBox("Assistant (optional)")
+        al = QVBoxLayout(ai)
+        al.addWidget(
+            theme.caption(
+                QLabel(
+                    "Local AI adds an Assistant tab that runs on this computer (Ollama or "
+                    "LM Studio). "
+                    "It isn't built yet; it stays off."
+                )
+            )
+        )
+        layout.addWidget(ai)
+
         about = QGroupBox("About")
         about_lay = QVBoxLayout(about)
         about_lay.addWidget(theme.caption(QLabel(window.about_text())))
@@ -124,6 +200,42 @@ class SettingsPage(TabPage):
         mode = str(self.window_ref.prefs.value("start_mode", "") or "")
         self.start_mode.setCurrentIndex(max(0, self.start_mode.findData(mode)))
         self._syncing = False
+        self._syncing = True
+        self.hide_on_open.setChecked(self.window_ref.pref_bool("hide_on_open", False))
+        saved = snapshot.assumptions or {}
+        for key, _title, _default in ASSUMPTIONS:
+            value = saved.get(key)
+            if value is None:
+                self.assume_fields[key].clear()
+            else:
+                number = Decimal(str(value))
+                self.assume_fields[key].setText(
+                    f"{number * 100:g}" if key in PERCENT_KEYS else f"{number:g}"
+                )
+        self._syncing = False
+        changed = len(saved)
+        self.window_ref.tab_title.setToolTip("")
+        line = "Your data stays on this computer. " + (
+            "Every assumption is at its default, and local AI is off."
+            if not changed
+            else f"You’ve changed {changed} assumption{'s' if changed != 1 else ''} from the "
+            "default, so estimates on other tabs will move."
+        )
+        self.summary.setText(line)
+        p = snapshot.profile or {}
+        partner = p.get("partner") if isinstance(p.get("partner"), dict) else None
+        names = " and ".join(
+            n
+            for n in (str(p.get("name", "")), str(partner.get("name", "")) if partner else "")
+            if n
+        )
+        self.household_text.setText(
+            f"Names: {names or '–'}\nState: {p.get('state', '–')}\n"
+            f"Retirement spending goal: ${p.get('retirement_spending_goal', '–')} a year"
+        )
+        rsu = snapshot.holdings.rsu_settings if snapshot.holdings else {}
+        for key, edit in self.rsu_fields.items():
+            edit.setText(str(rsu.get(key, "")))
         if ctx.is_demo:
             self.data_info.setText(
                 "Demo mode: fictional data in a throwaway database, deleted when you quit. "
@@ -136,6 +248,39 @@ class SettingsPage(TabPage):
             )
         self.export_button.setEnabled(not ctx.is_demo)
         self.restore_button.setEnabled(not ctx.is_demo)
+
+    def _save_assumptions(self) -> None:
+        values = {}
+        for key, _title, _default in ASSUMPTIONS:
+            text = self.assume_fields[key].text().strip().replace("%", "").replace("$", "")
+            if text:
+                try:
+                    number = Decimal(text.replace(",", ""))
+                except ArithmeticError:
+                    QMessageBox.warning(self, "Assumptions", f"Not a number: {text}")
+                    return
+                values[key] = str(number / 100 if key in PERCENT_KEYS else number)
+        self.window_ref.write(
+            lambda db: planning.set_setting(db, "assumptions", values),
+            "Assumptions saved. Estimates on other tabs will move.",
+        )
+
+    def _reset_assumptions(self) -> None:
+        self.window_ref.write(
+            lambda db: planning.set_setting(db, "assumptions", {}),
+            "Assumptions are back to their defaults.",
+        )
+
+    def _save_rsu(self) -> None:
+        values = {
+            k: e.text().strip().replace(",", "")
+            for k, e in self.rsu_fields.items()
+            if e.text().strip()
+        }
+        self.window_ref.write(
+            lambda db: planning.set_setting(db, "rsu", values),
+            "RSU grant saved. See Investments, What if.",
+        )
 
     def _start_mode_changed(self) -> None:
         if self._syncing:

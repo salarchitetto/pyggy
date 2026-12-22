@@ -181,6 +181,7 @@ class WhereItWentPage(TabPage):
             review_count=len(snap.review),
             period=self.period.current(),
             by_merchant=self.group.current() == 1,
+            large_share=Decimal(str((snap.assumptions or {}).get("large_share", "0.05"))),
         )
 
     def _render(self) -> None:

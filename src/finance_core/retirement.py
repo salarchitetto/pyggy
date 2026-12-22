@@ -71,8 +71,8 @@ def project(
     )
 
 
-def enough_target(yearly_spending: Decimal) -> Decimal:
-    return yearly_spending * ENOUGH_MULTIPLE
+def enough_target(yearly_spending: Decimal, multiple: Decimal = ENOUGH_MULTIPLE) -> Decimal:
+    return yearly_spending * multiple
 
 
 def month_to_date(start: date, months: int) -> date:
@@ -101,8 +101,9 @@ def outlook(
     inflation: Decimal,
     months: int = 720,
     lumps: Sequence[LumpSum] = (),
+    multiple: Decimal = ENOUGH_MULTIPLE,
 ) -> Outlook:
-    enough = enough_target(yearly_spending)
+    enough = enough_target(yearly_spending, multiple)
     mid = project(invested, monthly, rate, inflation, months, lumps)
     low = project(invested, monthly, LOW_RATE, inflation, months, lumps)
     high = project(invested, monthly, HIGH_RATE, inflation, months, lumps)
