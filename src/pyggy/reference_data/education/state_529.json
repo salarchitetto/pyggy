@@ -1,0 +1,19 @@
+{
+  "about": "State income-tax treatment of 529 contributions, used only to say whether a state may give a tax break. A state is called 'no break' only after its row is checked against the state's own tax site; until then Pyggy says 'may'. Never name a plan.",
+  "last_checked": null,
+  "states": {
+    "AK": {"break": "none", "verified": false, "source": "", "checked": null},
+    "CA": {"break": "none", "verified": false, "source": "", "checked": null},
+    "FL": {"break": "none", "verified": false, "source": "", "checked": null},
+    "HI": {"break": "none", "verified": false, "source": "", "checked": null},
+    "KY": {"break": "none", "verified": false, "source": "", "checked": null},
+    "NV": {"break": "none", "verified": false, "source": "", "checked": null},
+    "NH": {"break": "none", "verified": false, "source": "", "checked": null},
+    "NC": {"break": "none", "verified": false, "source": "", "checked": null},
+    "SD": {"break": "none", "verified": false, "source": "", "checked": null},
+    "TN": {"break": "none", "verified": false, "source": "", "checked": null},
+    "TX": {"break": "none", "verified": false, "source": "", "checked": null},
+    "WA": {"break": "none", "verified": false, "source": "", "checked": null},
+    "WY": {"break": "none", "verified": false, "source": "", "checked": null}
+  }
+}

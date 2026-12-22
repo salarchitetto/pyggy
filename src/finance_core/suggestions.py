@@ -12,6 +12,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
+from typing import Any
 
 ZERO = Decimal(0)
 SMALL_SHARE = Decimal("0.05")
@@ -204,3 +205,100 @@ def summary(
         d = dated[0].deadline or date.max
         text += f" One has a deadline, {d:%b} {d.day}."
     return text
+
+
+CHILDREN_TAG = "For your children"
+
+
+def state_529_line(state: str, rules: dict[str, Any] | None) -> str:
+    """What to say about a state tax break. "No break" only for a row checked against the
+    state's own source; otherwise "may" (canvas note)."""
+    row = ((rules or {}).get("states") or {}).get(state.upper()) if state else None
+    if row and row.get("break") == "none" and row.get("verified"):
+        return (
+            f"{state.upper()} doesn’t give a state tax break for these, so any state’s plan "
+            f"is worth comparing (checked {row.get('checked')})."
+        )
+    if state:
+        return "Your state may give a tax break for saving in a 529."
+    return "Your state may give a tax break too."
+
+
+def for_children(
+    *,
+    has_kids: bool,
+    college_share: str | None,
+    plan: dict[str, Any] | None,
+    emergency_months: int | None,
+    state: str,
+    rules: dict[str, Any] | None,
+) -> list[Suggestion]:
+    """Suggestions under "For your children": no yearly worth (it depends on tax and growth),
+    no dollar figure, and never a named plan or fund. None at all without children."""
+    if not has_kids:
+        return []
+    out: list[Suggestion] = []
+    p = plan or {}
+    helping = college_share not in (None, "", "no")
+    if helping and p.get("has") == "No":
+        out.append(
+            Suggestion(
+                "kids-529-look",
+                CHILDREN_TAG,
+                "Look into a 529 plan",
+                "A savings account for education: growth isn’t taxed when it’s spent on school "
+                "costs. " + state_529_line(state, rules),
+                "No dollar figure here: what it’s worth depends on your taxes and how it grows.",
+                ZERO,
+            )
+        )
+    if helping and p.get("has") == "Not sure":
+        out.append(
+            Suggestion(
+                "kids-529-find",
+                CHILDREN_TAG,
+                "Find out whether you have a 529",
+                "Check with whoever set up college savings, or look for statements from a state "
+                "plan. If there’s one, add it here so it counts toward college.",
+                "It changes how much the college goals still need.",
+                ZERO,
+            )
+        )
+    if p.get("has") == "Yes" and p.get("invested") == "No, it’s in cash":
+        out.append(
+            Suggestion(
+                "kids-529-invest",
+                CHILDREN_TAG,
+                "Choose an investment for the 529",
+                "The money is sitting in cash inside the plan. Plans offer their own investment "
+                "options, often ones that get more careful as college gets closer.",
+                "Cash doesn’t grow toward college costs.",
+                ZERO,
+            )
+        )
+    if p.get("has") == "Yes" and p.get("invested") == "Not sure":
+        out.append(
+            Suggestion(
+                "kids-529-check",
+                CHILDREN_TAG,
+                "Check how the 529 is invested",
+                "It’s on the plan’s website. If it’s in cash, choosing an investment may help it "
+                "grow toward college.",
+                "",
+                ZERO,
+            )
+        )
+    if emergency_months is not None and emergency_months < 6:
+        out.append(
+            Suggestion(
+                "kids-cushion",
+                CHILDREN_TAG,
+                "Think about a 6 month cushion",
+                f"You chose {emergency_months} month{'s' if emergency_months != 1 else ''}. With "
+                "children, many people keep about six months of spending set aside. Your answer "
+                "stays as it is unless you change it.",
+                "",
+                ZERO,
+            )
+        )
+    return out

@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
 
-from finance_core.suggestions import Suggestion, is_small, summary
+from finance_core.suggestions import CHILDREN_TAG, Suggestion, is_small, summary
 from pyggy.storage.repos import planning
 from pyggy.ui.pages.investments import scroll_body
 from pyggy.ui.tab_host import TabPage, UiState
@@ -101,8 +101,11 @@ class SuggestionsPage(TabPage):
             widget = item.widget() if item is not None else None
             if widget is not None:
                 widget.setParent(None)
+        kids = [s for s in open_items if s.tag == CHILDREN_TAG]
+        open_items = [s for s in open_items if s.tag != CHILDREN_TAG]
         groups = [
             ("Largest first", [s for s in open_items if not is_small(s, take)]),
+            ("For your children: no yearly worth, because it depends on tax and growth", kids),
             (
                 f"Small for your pay: under {fmt.money(take * Decimal('0.05'), hidden=hide)} "
                 "a year, 5% of a month’s take-home, so left out of the total",

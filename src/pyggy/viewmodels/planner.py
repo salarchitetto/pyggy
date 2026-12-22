@@ -16,7 +16,7 @@ from finance_core.ledger.real_spending import MonthlySpending
 from finance_core.models import Account, AccountType, BalanceSnapshot, Transaction, TxnKind
 from finance_core.networth import latest_snapshots
 from finance_core.payroll import PayrollConfig
-from finance_core.suggestions import Inputs, Suggestion, build
+from finance_core.suggestions import Inputs, Suggestion, build, for_children
 from finance_core.tax import TaxYear, choose_year, filing_status_for_year, k401_employee_limit
 from finance_core.tax import marginal_rate as tax_marginal
 
@@ -203,7 +203,26 @@ def build_planner(
         set_aside,
         tuple(a.name for a in savings),
         tuple(trackers),
-        tuple(build(inputs)),
+        tuple(build(inputs))
+        + tuple(
+            for_children(
+                has_kids=profile.get("has_kids") == "Yes",
+                college_share=profile.get("college_share"),
+                plan=profile.get("plan_529") if isinstance(profile.get("plan_529"), dict) else None,
+                emergency_months=profile.get("emergency_months"),
+                state=str(profile.get("state") or ""),
+                rules=_state_529_rules(),
+            )
+        ),
         dict(states),
         take_home,
     )
+
+
+def _state_529_rules() -> dict[str, Any]:
+    import json
+    from importlib import resources
+
+    path = resources.files("pyggy.reference_data") / "education" / "state_529.json"
+    data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    return data

@@ -305,3 +305,13 @@ The user accepted recommendations 1–20 with the changes below, and added 21–
   pass the 40-per-31-days cap: days between checks = max(7, ceil(31 × towns ÷ cap)).
 - **Towns to watch** in Settings is the same list as the question and By town. Saving it keeps
   each town's other details, such as commute time.
+- **For your children (Suggestions)** has no yearly worth and no dollar figure, and never
+  names a plan or fund.
+  - No 529 yet: look into one. 529 in cash: choose an investment. Not sure whether there's a
+    529, or how it's invested: find out.
+  - A 6 month cushion is suggested without changing the person's answer.
+  - None of this appears without children.
+- **The state 529 table** (`reference_data/education/state_529.json`) lists the design's 13
+  "no break" states but marks them unverified, so the app says "may give a tax break" for
+  every state. A row only says "doesn't give" once its official state source and date are
+  filled in. That checking is still to do before any release.
