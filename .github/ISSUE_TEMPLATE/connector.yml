@@ -1,0 +1,23 @@
+name: Data connector request
+description: Ask for support for a new bank, file format or data provider
+labels: [connector]
+body:
+  - type: input
+    id: source
+    attributes:
+      label: Institution, file format or API
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Type
+      options: [File import (CSV/OFX/QFX/other), API with user's own key, Other]
+  - type: textarea
+    id: cost
+    attributes:
+      label: Cost and terms (free tier? personal use allowed? scraping is never accepted)
+  - type: textarea
+    id: sample
+    attributes:
+      label: Sample file layout, with only FAKE data

@@ -1,0 +1,52 @@
+# Decisions log
+
+Read this before asking a question, so nothing is asked twice. Newest first within each date.
+
+## 2026-12-21 (round 2: interview answers)
+
+The user accepted recommendations 1–20 with the changes below, and added 21–30.
+
+1. **Sync:** on launch, every 6 h while running, and on manual Refresh. No webhooks. **Plus:** optional *start at login* and *keep syncing from the system tray* when the window is closed. Both are off by default. Login start uses the Windows Run registry key, a macOS LaunchAgent, or a Linux XDG autostart file. Linux GNOME needs the AppIndicator extension for a tray icon, and the app detects whether one is available.
+2. **Free-only Plaid calls:** `/transactions/sync`, `/investments/holdings/get`, `/investments/transactions/get`, `/liabilities/get`, `/accounts/get`. Never `/accounts/balance/get` or `/…/refresh`.
+3. **Item budget guard:** "logins used N/10" counter, confirmation before linking, update mode for re-auth, warning before any removal.
+4. **Manual accounts in MVP.** **Plus:** importing the historical net-worth spreadsheet (date, actual, projected), from CSV or .xlsx via openpyxl, is in the MVP for plan vs. actual. General CSV/OFX transaction import comes right after the MVP.
+5. **Plaid Sandbox and Production switch.**
+6. **Secrets in the OS keychain**, with a passphrase fallback on Linux.
+7. **Left sidebar navigation.**
+8. **Fusion style, custom palette,** follows OS light/dark, with a manual override.
+9. **Tab layout:** KPI tiles (with as-of) on top, charts in the middle, tables below. Estimates marked "est." with an assumptions tooltip.
+10. **Privacy toggle:** Ctrl+Shift+H hides all amounts.
+11. **Unlock:** automatic via the keychain by default, optional app passphrase.
+12. **US only:** USD, US formats and US reference data.
+13. **Savings rate** = (take-home − real spending + pre-tax contributions incl. match) ÷ (take-home + pre-tax contributions).
+14. **Projections:** 5–9% nominal band (7% midpoint). **Changed:** **2.5% inflation**. The real return is shown next to the nominal one, e.g. "7.0% nominal ≈ 4.4% real", using (1+n)/(1+i)−1.
+15. **"Enough"** = 25× the stated retirement spending, falling back to trailing-12-month real spending.
+16. **Home defaults:** insurance 0.35%/yr, PMI 0.5%/yr below 20% down (drops at 78% LTV), maintenance 1%/yr, closing costs 3%, emergency fund of 6 months of real spending, federal LTCG plus a user-entered state rate, affordability against both household and own income.
+17. **Property tax: changed.** For **New Jersey**, the bundled source is the NJ Division of Taxation's town-level *effective* tax rates (annual "General and Effective Tax Rates by County and Municipality" PDF, nj.gov/treasury/taxation/lpt/statdata.shtml), converted to versioned JSON by the update script. **Elsewhere**, county-level effective rates from Census ACS. The user can override any town.
+18. **Listings:** CSV or manual only in the MVP. Ask before choosing any listings API. Never scrape.
+19. **FRED key** requested in the setup wizard, with a manual-rate fallback.
+20. **M0, then M1.** CI is written but can't run without a remote, so Linux packaging is verified locally first.
+21. **Transaction history:** Link always requests `transactions.days_requested = 730`, the maximum. Plaid's docs confirm the value **cannot be changed once Transactions is added to an Item**, so getting it wrong would cost a login slot. History keeps growing while the Item stays connected. Investment transactions provide up to 24 months with no equivalent setting. For teams created after 2026-11-18, investment history loads asynchronously: right after Link only 30 days are available, and the rest arrives later. Since we have no webhooks, the app polls and treats `PRODUCT_NOT_READY` as "still loading". Investments and Liabilities go in `required_if_supported_products`, so linking a bank that lacks them neither fails nor bills them on paid plans.
+22. **Prices:** **Tiingo** end-of-day prices (free account, user's own key; about 50 requests/hour and 1,000/day, covering stocks, ETFs and mutual funds; free for personal use). Daily closes are cached to build price history. Plaid's `institution_price` is the fallback, e.g. for 401(k) collective trust funds that have no ticker. Every holding shows its **price as-of** separately from the **balance as-of**. *Why:* Alpha Vantage's free tier (25/day) is too small, and Yahoo has no official API.
+23. **Review queue:** tag a transfer or payment as friend repayment, partner's rent share, rent by check, investment, or internal transfer. Each answer can be saved as a rule (merchant / amount range / counterparty). Category edits are allowed. Rules are stored and editable, and manual tags always win over rules.
+24. **401(k) and payroll:** the user enters the per-paycheck employee contribution (pre-tax / Roth), the employer match formula and the pay frequency. These feed the savings rate and cash flow, because checking never shows them. If a linked 401(k) account reports contributions, the app reconciles the two and flags any gap.
+25. **No double counting** (rules in `finance_core.ledger`, each with tests):
+   - Pending transactions are excluded from spending and from settled balances. When a pending transaction posts, its replacement is linked through Plaid's `pending_transaction_id`.
+   - Credit-card payments are matched to the bank-side debit, and both are internal.
+   - Trades: the cash leg and the share leg of an investment trade are one event. Unsettled cash is counted once.
+   - Transfers between own accounts are internal. Contributions to investment accounts count as "invested", not spending.
+26. **Partner:** optional second income, a cost-split %, and a marriage date. The filing status for a tax year is the status on Dec 31 of that year (married filing jointly by default once married, editable).
+27. **RSUs:** excluded from net worth by default. Toggle to include them, plus a what-if view.
+28. **Home bidding:** a per-town "typical % over asking". The calculator uses the likely sale price, list × (1 + %).
+29. **Backup:** encrypted export and restore with a passphrase (SQLCipher export re-keyed from a passphrase via the KDF). It **includes the Plaid access tokens**, so a new computer works without re-linking and no login slots are used. API keys are included only if the user ticks a box.
+30. **After the MVP:** This month, Where it went, Goals, Suggestions, and peer comparisons (SCF / Vanguard). The Retirement tab in the MVP therefore leaves peers out.
+
+## 2026-12-21
+
+- **Plaid usage model: free Trial plan, used carefully.** Plaid's Trial plan (US/Canada teams created on or after 2026-04-15) is free with real production data. It allows 10 Production Items (one Item = one bank login) and includes Transactions, Investments, Balance and Liabilities. Removing an Item does *not* free a slot. Every Item a user links counts toward their 10. Source: plaid.com/docs/account/billing (read 2026-12-21). *Why:* the user wants fully automatic data with no extra charges, and the Trial plan is the only free way to get it.
+- **MVP scope updated:** Plaid linking with automatic sync, demo data, and the Finances, Retirement, Investments and Home tabs. The Home tab follows the user's detailed spec (sliders, FRED defaults, town comparison, listings, bidding adjustment). *Why:* user's instruction.
+- **Working style:** interview first, recommend an answer for every open decision, check in on each tab's layout before building it, and log every decision here. *Why:* user's instruction.
+- **Code signing: no paid certificates.** macOS builds are ad-hoc signed for free. Windows builds are unsigned. The README explains the one-time "Open Anyway" / "Run anyway" step. *Why:* the user doesn't want an Apple Developer ID. A paid certificate only removes a first-launch warning; it isn't needed for the app to run.
+- **Repository: local only for now** (git, no remote). GitHub Actions workflows are written but can't run until a remote exists. *Why:* user's choice.
+- **Stack approved:** Python 3.12+ / uv, PySide6 Qt Widgets, SQLCipher via `sqlcipher3-wheels`, a hand-rolled numbered-SQL migrator, `keyring`, pyqtgraph, `ofxtools`, `QPdfWriter` for PDF, pytest + hypothesis, ruff, mypy (strict for `finance_core`), `import-linter`, pre-commit + gitleaks, PyInstaller one-folder plus Inno Setup / dmg / AppImage. *Why:* proposed and accepted.
+- **Minimal profile form and OFX/QFX import in scope.** *Why:* accepted. The Retirement tab needs age, income and a spending goal.
