@@ -31,6 +31,7 @@ from pyggy.storage.secrets import FRED_KEY, RENTCAST_KEY, TIINGO_KEY
 from pyggy.ui import theme
 from pyggy.ui.pages.common import fill_table, make_table, selected_key
 from pyggy.ui.tab_host import TabPage, UiState
+from pyggy.ui.widgets import Card, Summary, Tile, label
 from pyggy.viewmodels import format as fmt
 from pyggy.viewmodels.snapshot import AppSnapshot
 
@@ -172,6 +173,22 @@ class ConnectionsPage(TabPage):
             )
         )
         outer.addWidget(self.demo_note)
+        self.summary = Summary()
+        outer.addWidget(self.summary)
+        tiles = QHBoxLayout()
+        tiles.setSpacing(8)
+        self.t_work = Tile("hero", "Working", lead=True)
+        self.t_need = Tile("butter", "Need you")
+        self.t_left = Tile("sky", "Bank links left")
+        self.t_keys = Tile("mist", "Keys saved")
+        for t, stretch in (
+            (self.t_work, 13),
+            (self.t_need, 10),
+            (self.t_left, 10),
+            (self.t_keys, 10),
+        ):
+            tiles.addWidget(t, stretch)
+        outer.addLayout(tiles)
         self.body = QWidget()
         outer.addWidget(self.body, 1)
         layout = QVBoxLayout(self.body)
@@ -274,6 +291,17 @@ class ConnectionsPage(TabPage):
         mform.addRow(self.home_values_state)
         layout.addWidget(market)
 
+        kept = Card("How keys are kept")
+        kept.body.addWidget(
+            label(
+                "In your computer’s own password store: Keychain on a Mac, Credential Manager on "
+                "Windows, Secret Service on Linux. Never in a plain file.\n"
+                "Out of exports and logs. Backups include them only if you tick the box.\n"
+                "Hidden once saved: you’ll only see the last four characters.",
+                wrap=True,
+            )
+        )
+        layout.addWidget(kept)
         auto = QGroupBox("Automatic sync")
         alayout = QVBoxLayout(auto)
         self.auto_sync = QCheckBox("Sync when pyggy starts and every &6 hours while it's open")
@@ -314,6 +342,7 @@ class ConnectionsPage(TabPage):
         self._syncing = False
         self._show_keys_state()
         self._show_market(snapshot)
+        self._overview(snapshot)
 
         used = snapshot.plaid_items_used
         self.slots.setText(
@@ -335,6 +364,47 @@ class ConnectionsPage(TabPage):
         ]
         fill_table(self.table, rows, keys=list(self.rows))
 
+    def _overview(self, snapshot: AppSnapshot) -> None:
+        when = fmt.when_short(snapshot.generated_at, snapshot.generated_at, comma=True)
+        banks = [r.connection for r in snapshot.connections]
+        broken = [c for c in banks if c.status != "ok"]
+        names = {
+            "Plaid": "plaid-client-id",
+            "Tiingo": TIINGO_KEY,
+            "FRED": FRED_KEY,
+            "RentCast": RENTCAST_KEY,
+        }
+        try:
+            saved = [n for n, k in names.items() if self.window_ref.ctx.secrets.get(k)]
+        except Exception:
+            saved = []
+        working = len(saved) + len(banks) - len(broken)
+        if broken:
+            c = broken[0]
+            last = fmt.when_short(c.last_synced_at, snapshot.generated_at)
+            self.summary.setText(
+                f"{c.institution} needs you to sign in again, so its balances "
+                f"and transactions are from {last}. {working} other "
+                "connections are working."
+            )
+        elif working:
+            self.summary.setText(
+                f"All {working} connections you use are working. Your keys "
+                "are stored only on this computer."
+            )
+        else:
+            self.summary.setText(
+                "Nothing connected yet. Every service is optional: files and "
+                "typed-in balances work too."
+            )
+        self.t_work.set(str(working), "services and banks", when)
+        self.t_need.set(
+            str(len(broken)), "need you to sign in" if broken else "nothing needed", when
+        )
+        left = plaid.TRIAL_ITEM_LIMIT - snapshot.plaid_items_used
+        self.t_left.set(f"{left} of {plaid.TRIAL_ITEM_LIMIT}", "on Plaid’s free plan", when)
+        self.t_keys.set(str(len(saved)), "only on this computer", when)
+
     def _show_keys_state(self) -> None:
         if self.window_ref.ctx.is_demo:
             return
@@ -344,8 +414,12 @@ class ConnectionsPage(TabPage):
         except Exception as exc:  # keychain trouble shouldn't break the page
             self.keys_state.setText(f"Couldn't read the keychain: {exc}")
             return
+        secrets = self.window_ref.ctx.secrets
+        secret = secrets.get(plaid.SECRET_NAMES[env]) or ""
+        client = secrets.get("plaid-client-id") or ""
         self.keys_state.setText(
-            f"{env.value.title()} keys saved in your keychain."
+            f"{env.value.title()} keys saved: client ID •••• {client[-4:]}, secret •••• "
+            f"{secret[-4:]}."
             if present
             else f"No {env.value} keys saved yet."
         )
@@ -375,17 +449,27 @@ class ConnectionsPage(TabPage):
         )
 
     def save_keys(self) -> None:
+        """Test the new keys first; if the test fails, the old keys stay (design rule)."""
         env, secrets = self.current_env(), self.window_ref.ctx.secrets
         client_id = self.client_id.text().strip() or (secrets.get("plaid-client-id") or "")
-        try:
-            plaid.save_keys(secrets, client_id, self.secret.text(), env)
-        except Exception as exc:
-            QMessageBox.warning(self, "Save keys", str(exc))
+        secret = self.secret.text().strip()
+        if not client_id or not secret:
+            QMessageBox.warning(self, "Save keys", "Enter both the client ID and the secret.")
             return
-        self.secret.clear()
-        self.client_id.clear()
-        self._show_keys_state()
-        self.window_ref.notify("Keys saved in your keychain.")
+        from pyggy.connectors.plaid.client import Credentials
+
+        def work(_db: Database) -> str:
+            plaid.test_keys(plaid.default_client_factory(), Credentials(client_id, secret, env))
+            plaid.save_keys(secrets, client_id, secret, env)
+            return f"Plaid {env.value} keys work and are saved."
+
+        def done(message: str) -> None:
+            self.secret.clear()
+            self.client_id.clear()
+            self._show_keys_state()
+            self.window_ref.notify(message)
+
+        self.window_ref.read(work, done)
 
     def test_keys(self) -> None:
         env, secrets = self.current_env(), self.window_ref.ctx.secrets
@@ -497,7 +581,7 @@ class ConnectionsPage(TabPage):
     def save_market_keys(self) -> None:
         secrets = self.window_ref.ctx.secrets
         changed = []
-        for edit, key, label in [
+        for edit, key, service in [
             (self.tiingo_key, TIINGO_KEY, "Tiingo"),
             (self.fred_key, FRED_KEY, "FRED"),
             (self.rentcast_key, RENTCAST_KEY, "RentCast"),
@@ -506,7 +590,7 @@ class ConnectionsPage(TabPage):
             if value:
                 secrets.set(key, value)
                 edit.clear()
-                changed.append(label)
+                changed.append(service)
         self.window_ref.notify(
             ("Saved: " + ", ".join(changed) + ".") if changed else "Nothing to save."
         )
