@@ -18,9 +18,17 @@ PLAID_SECRET_SANDBOX = "plaid-secret-sandbox"
 PLAID_SECRET_PRODUCTION = "plaid-secret-production"
 TIINGO_KEY = "tiingo-api-key"
 FRED_KEY = "fred-api-key"
+RENTCAST_KEY = "rentcast-api-key"
 TOKEN_PREFIX = "token:"  # per-connection access tokens, e.g. "token:<connection id>"
 API_KEY_NAMES = frozenset(
-    {PLAID_CLIENT_ID, PLAID_SECRET_SANDBOX, PLAID_SECRET_PRODUCTION, TIINGO_KEY, FRED_KEY}
+    {
+        PLAID_CLIENT_ID,
+        PLAID_SECRET_SANDBOX,
+        PLAID_SECRET_PRODUCTION,
+        TIINGO_KEY,
+        FRED_KEY,
+        RENTCAST_KEY,
+    }
 )
 
 

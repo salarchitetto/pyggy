@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -15,6 +15,9 @@ from finance_core.dates import Month
 from finance_core.ledger.classify import classify
 from finance_core.models import Account, KindSource, Provenance, Transaction, TxnKind
 from finance_core.networth import NetWorth, accounts_by_id, latest_snapshots, net_worth
+from pyggy.services.housing import RentCastUsage, rentcast_usage
+from pyggy.services.market_data import Rate, latest_mortgage_rate
+from pyggy.storage.codec import to_ts
 from pyggy.storage.db import Database
 from pyggy.storage.repos import accounts as account_repo
 from pyggy.storage.repos import ledger, planning, snapshots
@@ -51,6 +54,15 @@ class ConnectionRow:
 
 
 @dataclass(frozen=True, slots=True)
+class MarketStatus:
+    rentcast: RentCastUsage
+    mortgage_rate: Rate | None
+    home_values_fetched_at: datetime | None
+    home_value_towns: int
+    prices_last_date: date | None
+
+
+@dataclass(frozen=True, slots=True)
 class AppSnapshot:
     generated_at: datetime
     mode: str  # "demo" or "real"
@@ -65,6 +77,7 @@ class AppSnapshot:
     connections: tuple[ConnectionRow, ...] = ()
     plaid_environment: str = "sandbox"
     plaid_items_used: int = 0
+    market: MarketStatus | None = None
 
     @property
     def data_as_of(self) -> Provenance:
@@ -140,6 +153,21 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
         ),
         plaid_environment=str(planning.get_setting(db, "plaid_environment", "sandbox")),
         plaid_items_used=_items_used(db),
+        market=_market_status(db, now),
+    )
+
+
+def _market_status(db: Database, now: datetime) -> MarketStatus:
+    row = db.execute(
+        "SELECT max(fetched_at), count(DISTINCT region_name || state) FROM home_values"
+    ).fetchone()
+    prices = db.execute("SELECT max(date) FROM prices WHERE source = 'tiingo'").fetchone()
+    return MarketStatus(
+        rentcast=rentcast_usage(db, lambda: now),
+        mortgage_rate=latest_mortgage_rate(db),
+        home_values_fetched_at=to_ts(row[0]) if row and row[0] else None,
+        home_value_towns=int(row[1] or 0) if row else 0,
+        prices_last_date=date.fromisoformat(prices[0]) if prices and prices[0] else None,
     )
 
 

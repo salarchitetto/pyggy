@@ -16,6 +16,7 @@ class RefreshResult:
     snapshot: AppSnapshot
     outcomes: tuple[plaid.SyncOutcome, ...] = field(default_factory=tuple)
     synced: bool = False
+    market_notes: tuple[str, ...] = ()
 
     def summary(self) -> str:
         if not self.synced:
@@ -33,7 +34,7 @@ class RefreshResult:
         return "; ".join(parts) + "."
 
     def warnings(self) -> list[str]:
-        result: list[str] = []
+        result: list[str] = list(self.market_notes)
         for o in self.outcomes:
             if o.summary:
                 result += list(o.summary.warnings)

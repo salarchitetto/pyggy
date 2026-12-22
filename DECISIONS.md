@@ -2,6 +2,14 @@
 
 Read this before asking a question, so nothing is asked twice. Newest first within each date.
 
+## 2026-12-21 (round 4: home data and sequencing)
+
+- **Screens wait for the user's design.** Until then, build what doesn't depend on it: data connectors, reference data, CSV/OFX import, and the `finance_core` calculations behind Retirement, Investments and Home, all tested without screens. The Finances layout check-in is deferred. *Why:* the user's call; the UI will come from Claude Design.
+- **No scraping, confirmed.** No Zillow (or other listing-site) scraper, now or "on a backend". *Why:* the user's own principle; Zillow's terms forbid it, the project is open source, there's no backend, and anti-bot measures make it unreliable. Zillow's official API (Bridge) is gated to brokerages/MLS partners.
+- **Home values: Zillow Research public data.** Typical home value by town/ZIP comes from Zillow Research's downloadable ZHVI CSVs ("free for public use… with attribution"). The files are downloaded on the user's machine, cached, and shown as "Source: Zillow Research, as of …". They are not committed to the repo.
+- **Listings: RentCast with the user's own key, hard-capped.** At most **40 requests in any rolling 31-day window** (below the free 50/month). Each request is counted *before* it's sent and counts even if it fails, and requests past the cap are refused. The cap can only be raised by the user. Searches are cached per town for 7 days, and one request returns up to 500 listings. *Why:* RentCast bills overage automatically; it does not stop at the limit. The user said "make sure we don't go over the limit."
+- **Redfin over-asking data** only if its terms allow it. Otherwise "typical % over asking" stays a per-town setting.
+
 ## 2026-12-21 (round 3)
 
 - **M6 Plaid decisions** (made by Claude, routine unless noted):

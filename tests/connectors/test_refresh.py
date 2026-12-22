@@ -47,3 +47,37 @@ def test_refresh_reports_reauth(tmp_path):
     )
     result = run_refresh(ctx, sync=True, make_client=make)
     assert "needs reconnecting: First Platypus Bank (Sandbox)" in result.summary()
+
+
+def test_refresh_updates_market_data_but_never_calls_rentcast(tmp_path):
+    from decimal import Decimal
+
+    import httpx
+
+    from finance_core.models import Account, AccountType, Holding, Security
+    from pyggy.storage.repos import accounts as account_repo
+    from pyggy.storage.repos import snapshots
+    from pyggy.storage.secrets import FRED_KEY, RENTCAST_KEY, TIINGO_KEY
+
+    ctx = _ctx(tmp_path)
+    for key in (TIINGO_KEY, FRED_KEY, RENTCAST_KEY):
+        ctx.secrets.set(key, "k")
+    with ctx.open_db() as db:
+        account_repo.upsert_account(db, Account("b", "B", AccountType.BROKERAGE))
+        snapshots.upsert_securities(db, [Security("s", "VTI", "VTI", "etf")])
+        from datetime import UTC, datetime
+
+        t = datetime(2026, 12, 1, tzinfo=UTC)
+        snapshots.append_holdings(db, [Holding("b", "s", Decimal(1), Decimal(1), t, None, t)], "x")
+    hosts = []
+
+    def handler(request):
+        hosts.append(request.url.host)
+        if "tiingo" in request.url.host:
+            return httpx.Response(200, json=[{"date": "2026-12-18", "close": 300}])
+        return httpx.Response(200, json={"observations": [{"date": "2026-12-18", "value": "6.2"}]})
+
+    result = run_refresh(ctx, sync=True, market_transport=httpx.MockTransport(handler))
+    assert sorted(set(hosts)) == ["api.stlouisfed.org", "api.tiingo.com"]
+    assert result.snapshot.market.mortgage_rate.percent == Decimal("6.2")
+    assert result.snapshot.market.rentcast.used == 0

@@ -24,9 +24,10 @@ from PySide6.QtWidgets import (
 
 from pyggy import autostart
 from pyggy.connectors.plaid.client import Environment
-from pyggy.services import plaid
+from pyggy.services import housing, plaid, quota
 from pyggy.storage.db import Database
 from pyggy.storage.repos.accounts import Connection
+from pyggy.storage.secrets import FRED_KEY, RENTCAST_KEY, TIINGO_KEY
 from pyggy.ui import theme
 from pyggy.ui.pages.common import fill_table, make_table, selected_key
 from pyggy.ui.tab_host import TabPage, UiState
@@ -231,6 +232,48 @@ class ConnectionsPage(TabPage):
         blayout.addWidget(self.table)
         layout.addWidget(banks, 1)
 
+        market = QGroupBox("Market and housing data (your own keys)")
+        mform = QFormLayout(market)
+        mform.addRow(
+            theme.caption(
+                QLabel(
+                    "Tiingo (free account): daily prices for your holdings. FRED (free key): the "
+                    "weekly 30-year mortgage rate. Both update when you sync. RentCast: home "
+                    "listings for the Home tab, used only when you search a town."
+                )
+            )
+        )
+        self.tiingo_key = QLineEdit()
+        self.fred_key = QLineEdit()
+        self.rentcast_key = QLineEdit()
+        for edit in (self.tiingo_key, self.fred_key, self.rentcast_key):
+            edit.setEchoMode(QLineEdit.EchoMode.Password)
+        mform.addRow("T&iingo key", self.tiingo_key)
+        mform.addRow("&FRED key", self.fred_key)
+        mform.addRow("Rent&Cast key", self.rentcast_key)
+        save_market = QPushButton("Save these keys")
+        save_market.clicked.connect(self.save_market_keys)
+        mform.addRow(save_market)
+        self.market_state = theme.caption(QLabel())
+        mform.addRow(self.market_state)
+        self.rentcast_usage = QLabel()
+        self.rentcast_usage.setWordWrap(True)
+        mform.addRow(self.rentcast_usage)
+        cap_row = QHBoxLayout()
+        cap_button = QPushButton("Change RentCast &limit…")
+        cap_button.clicked.connect(self.change_cap)
+        values_button = QPushButton("&Download home values (Zillow Research)")
+        values_button.clicked.connect(self.download_home_values)
+        import_values = QPushButton("Import a ZHVI CSV I downloaded…")
+        import_values.clicked.connect(self.import_home_values)
+        for b in (cap_button, values_button, import_values):
+            cap_row.addWidget(b)
+        cap_row.addStretch()
+        mform.addRow(cap_row)
+        self.home_values_state = theme.caption(QLabel())
+        mform.addRow(self.home_values_state)
+        layout.addWidget(market)
+
         auto = QGroupBox("Automatic sync")
         alayout = QVBoxLayout(auto)
         self.auto_sync = QCheckBox("Sync when pyggy starts and every &6 hours while it's open")
@@ -270,6 +313,7 @@ class ConnectionsPage(TabPage):
         )
         self._syncing = False
         self._show_keys_state()
+        self._show_market(snapshot)
 
         used = snapshot.plaid_items_used
         self.slots.setText(
@@ -411,6 +455,118 @@ class ConnectionsPage(TabPage):
             plaid.sync_connection(db, ctx.secrets, make, conn)
 
         self.window_ref.write(work, "Linked Plaid's Sandbox test bank.")
+
+    # -- market and housing data ---------------------------------------------
+    def _show_market(self, snapshot: AppSnapshot) -> None:
+        market = snapshot.market
+        if market is None or self.window_ref.ctx.is_demo:
+            return
+        secrets = self.window_ref.ctx.secrets
+        names = {"Tiingo": TIINGO_KEY, "FRED": FRED_KEY, "RentCast": RENTCAST_KEY}
+        try:
+            saved = [label for label, key in names.items() if secrets.get(key)]
+        except Exception as exc:
+            saved = []
+            self.market_state.setText(f"Couldn't read the keychain: {exc}")
+        now = snapshot.generated_at
+        parts = [("Saved keys: " + ", ".join(saved)) if saved else "No keys saved yet."]
+        if market.prices_last_date:
+            parts.append(f"Latest price: {market.prices_last_date:%b %d, %Y} close")
+        if market.mortgage_rate:
+            rate = market.mortgage_rate
+            parts.append(
+                f"30-year rate {rate.percent}% (week of {rate.week:%b %d, %Y}; {rate.source})"
+            )
+        self.market_state.setText(" · ".join(parts))
+        usage = market.rentcast
+        text = (
+            f"RentCast requests: {usage.used} of {usage.cap} used in the last 31 days "
+            "(the free plan allows 50/month; RentCast bills above that, so pyggy stops at "
+            "your limit)."
+        )
+        if usage.next_free_at:
+            text += f" Next request available after {fmt.as_of(usage.next_free_at, now)[6:]}."
+        self.rentcast_usage.setText(text)
+        self.home_values_state.setText(
+            f"Home values for {market.home_value_towns} towns · "
+            f"{fmt.as_of(market.home_values_fetched_at, now)} · Source: Zillow Research (ZHVI)"
+            if market.home_value_towns
+            else "No home values downloaded yet."
+        )
+
+    def save_market_keys(self) -> None:
+        secrets = self.window_ref.ctx.secrets
+        changed = []
+        for edit, key, label in [
+            (self.tiingo_key, TIINGO_KEY, "Tiingo"),
+            (self.fred_key, FRED_KEY, "FRED"),
+            (self.rentcast_key, RENTCAST_KEY, "RentCast"),
+        ]:
+            value = edit.text().strip()
+            if value:
+                secrets.set(key, value)
+                edit.clear()
+                changed.append(label)
+        self.window_ref.notify(
+            ("Saved: " + ", ".join(changed) + ".") if changed else "Nothing to save."
+        )
+        if self.snapshot:
+            self._show_market(self.snapshot)
+
+    def change_cap(self) -> None:
+        from PySide6.QtWidgets import QInputDialog
+
+        current = (
+            self.snapshot.market.rentcast.cap
+            if self.snapshot and self.snapshot.market
+            else quota.RENTCAST_DEFAULT_CAP
+        )
+        value, ok = QInputDialog.getInt(
+            self, "RentCast limit", "Most requests allowed in any 31 days:", current, 0, 1000
+        )
+        if not ok or value == current:
+            return
+        if (
+            value > 50
+            and QMessageBox.question(
+                self,
+                "RentCast limit",
+                f"{value} is above RentCast's free 50 requests a month. Requests past 50 are "
+                "billed by RentCast to your account. Allow up to "
+                f"{value} anyway?",
+            )
+            != QMessageBox.StandardButton.Yes
+        ):
+            return
+        self.window_ref.write(
+            lambda db: quota.set_rentcast_cap(db, value),
+            f"RentCast limit set to {value} per 31 days.",
+        )
+
+    def _states(self) -> set[str]:
+        state = str((self.snapshot.profile if self.snapshot else {}).get("state") or "").upper()
+        return {state} if len(state) == 2 else {"NJ"}
+
+    def download_home_values(self) -> None:
+        states = self._states()
+
+        def work(db: Database) -> None:
+            housing.update_home_values(db, states)
+
+        self.window_ref.write(work, f"Home values downloaded for {', '.join(sorted(states))}.")
+
+    def import_home_values(self) -> None:
+        from pathlib import Path
+
+        from PySide6.QtWidgets import QFileDialog
+
+        name, _ = QFileDialog.getOpenFileName(self, "Import Zillow ZHVI CSV", "", "CSV (*.csv)")
+        if not name:
+            return
+        data, states = Path(name).read_bytes(), self._states()
+        self.window_ref.write(
+            lambda db: housing.import_home_values_file(db, data, states), "Home values imported."
+        )
 
     # -- automatic sync -------------------------------------------------------
     def _auto_changed(self, on: bool) -> None:

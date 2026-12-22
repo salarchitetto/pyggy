@@ -210,6 +210,83 @@ CREATE TABLE sync_runs (
     ),
 )
 
+MIGRATIONS += (
+    Migration(
+        2,
+        "market data, listings, home values, API request log",
+        """
+-- Every outgoing request to a metered API, logged BEFORE it is sent (quota guard).
+CREATE TABLE api_requests (
+    id INTEGER PRIMARY KEY,
+    service TEXT NOT NULL,
+    at TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT ''   -- e.g. ticker or town; never secrets
+);
+CREATE INDEX api_requests_service_at ON api_requests (service, at);
+
+-- Daily economic series, e.g. FRED MORTGAGE30US.
+CREATE TABLE market_series (
+    series_id TEXT NOT NULL,
+    date TEXT NOT NULL,
+    value TEXT NOT NULL,
+    source TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    PRIMARY KEY (series_id, date, source)
+);
+
+CREATE TABLE listing_searches (
+    id INTEGER PRIMARY KEY,
+    provider TEXT NOT NULL,
+    query_key TEXT NOT NULL,          -- e.g. "Montclair|NJ"
+    fetched_at TEXT NOT NULL,
+    result_count INTEGER NOT NULL,
+    total_count INTEGER
+);
+CREATE INDEX listing_searches_key ON listing_searches (provider, query_key, fetched_at);
+
+CREATE TABLE listings (
+    id TEXT PRIMARY KEY,              -- "<source>-<provider id>" or "manual-<uuid>"
+    source TEXT NOT NULL,             -- rentcast, csv, manual
+    address TEXT NOT NULL,
+    city TEXT NOT NULL DEFAULT '',
+    state TEXT NOT NULL DEFAULT '',
+    zip TEXT NOT NULL DEFAULT '',
+    price TEXT,
+    bedrooms TEXT,
+    bathrooms TEXT,
+    square_feet INTEGER,
+    lot_size INTEGER,
+    year_built INTEGER,
+    property_type TEXT NOT NULL DEFAULT '',
+    hoa_monthly TEXT,
+    status TEXT NOT NULL DEFAULT '',
+    listed_date TEXT,
+    days_on_market INTEGER,
+    url TEXT NOT NULL DEFAULT '',
+    garage INTEGER,                   -- user-entered (not in RentCast listings)
+    pool INTEGER,
+    notes TEXT NOT NULL DEFAULT '',
+    first_seen_at TEXT NOT NULL,
+    last_seen_at TEXT NOT NULL,
+    hidden INTEGER NOT NULL DEFAULT 0
+);
+
+-- Zillow Home Value Index by region and month (downloaded on this machine).
+CREATE TABLE home_values (
+    source TEXT NOT NULL,             -- e.g. zillow_research_zhvi
+    region_type TEXT NOT NULL,        -- city, zip
+    region_name TEXT NOT NULL,
+    state TEXT NOT NULL,
+    county TEXT NOT NULL DEFAULT '',
+    month TEXT NOT NULL,              -- YYYY-MM-DD as published
+    value TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    PRIMARY KEY (source, region_type, region_name, state, month)
+);
+""",
+    ),
+)
+
 LATEST_VERSION = MIGRATIONS[-1].version
 
 
