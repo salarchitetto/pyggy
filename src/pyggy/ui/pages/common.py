@@ -97,3 +97,41 @@ class PillDelegate(QStyledItemDelegate):
         painter.setFont(font)
         painter.drawText(pill, Qt.AlignmentFlag.AlignCenter, text)
         painter.restore()
+
+
+METER_ROLE = int(Qt.ItemDataRole.UserRole) + 3  # (share of budget used, hidden)
+
+
+class MeterDelegate(QStyledItemDelegate):
+    """A budget meter in a table cell: fill = share used; the line marks the budget."""
+
+    def paint(
+        self,
+        painter: QPainter,
+        option: QStyleOptionViewItem,
+        index: QModelIndex | QPersistentModelIndex,
+    ) -> None:
+        data = index.data(METER_ROLE)
+        if data is None:
+            super().paint(painter, option, index)
+            return
+        from PySide6.QtGui import QBrush
+
+        from pyggy.ui import theme
+
+        share, hidden = data
+        c = theme.manager().colors
+        rect = option.rect.adjusted(4, 0, -4, 0)
+        bar = QRectF(rect.left(), rect.center().y() - 4, rect.width() * 0.8, 8)
+        painter.save()
+        painter.fillRect(bar, QColor(c["soft"]))
+        if not hidden:
+            used = min(share, 1.25) / 1.25
+            fill = QRectF(bar.left(), bar.top(), bar.width() * used, bar.height())
+            if share > 1:
+                painter.fillRect(fill, QBrush(QColor(c["spend"]), Qt.BrushStyle.BDiagPattern))
+            else:
+                painter.fillRect(fill, QColor(c["inv"]))
+        mark = bar.left() + bar.width() / 1.25
+        painter.fillRect(QRectF(mark - 1, bar.top() - 4, 2, 16), QColor(c["ink"]))
+        painter.restore()

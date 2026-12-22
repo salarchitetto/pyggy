@@ -11,6 +11,7 @@ from pyggy.ui.pages.placeholder import PlaceholderPage
 from pyggy.ui.pages.profile import ProfilePage
 from pyggy.ui.pages.retirement import RetirementPage
 from pyggy.ui.pages.settings import SettingsPage
+from pyggy.ui.pages.this_month import ThisMonthPage
 from pyggy.ui.pages.transactions import ReviewPage, TransactionsPage
 from pyggy.ui.tab_host import TabSpec
 
@@ -32,6 +33,7 @@ def _placeholder(title: str, milestone: str, icon: str) -> TabSpec:
 # Review/Transactions move into "Where it went", Profile into first run (decisions, round 5).
 TAB_SPECS: tuple[TabSpec, ...] = (
     TabSpec("finances", "Finances", FinancesPage, icon="finances"),
+    TabSpec("this-month", "This month", ThisMonthPage, icon="this-month"),
     TabSpec("review", "Review", ReviewPage, toggleable=False, icon="review"),
     TabSpec(
         "transactions", "Transactions", TransactionsPage, toggleable=False, icon="where-it-went"

@@ -94,13 +94,19 @@ def _pct(value: Decimal | None) -> str:
     return f"{'+' if value >= 0 else '−'}{abs(value) * 100:.1f}%"
 
 
-def _fit(table: QTableWidget, rows: int) -> None:
+def _fit(
+    table: QTableWidget, rows: int, stretch: int = 0, fixed: dict[int, int] | None = None
+) -> None:
     """Show every row without an inner scrollbar; the page itself scrolls."""
     table.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
     table.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
     header = table.horizontalHeader()
+    header.setStretchLastSection(False)
     header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-    header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+    header.setSectionResizeMode(stretch, QHeaderView.ResizeMode.Stretch)
+    for col, width in (fixed or {}).items():
+        header.setSectionResizeMode(col, QHeaderView.ResizeMode.Fixed)
+        table.setColumnWidth(col, width)
     table.setFixedHeight(24 * (rows + 1) + 6)
 
 

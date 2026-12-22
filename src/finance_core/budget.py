@@ -158,3 +158,27 @@ def months_with_spending(history: Iterable[MonthlySpending]) -> dict[Month, Deci
     for m in history:
         totals[m.month] += m.gross
     return dict(totals)
+
+
+def category_pace(
+    today: date,
+    transactions: Sequence[Transaction],
+    current: Mapping[str, Decimal],
+    lookback: int = 6,
+) -> dict[str, Decimal]:
+    """Each category's projected finish: spent so far + its typical rest-of-month spending."""
+    month = Month.of(today)
+    days = calendar.monthrange(today.year, today.month)[1]
+    fraction = today.day / days
+    rest: dict[str, Decimal] = defaultdict(lambda: ZERO)
+    for back in range(1, lookback + 1):
+        m = month.shift(-back)
+        cutoff = max(1, round(fraction * calendar.monthrange(m.year, m.month)[1]))
+        for t in transactions:
+            if t.posted in m and t.posted.day > cutoff and t.kind in SPENDING_KINDS:
+                name = (
+                    "Rent" if t.kind is TxnKind.RENT_BY_CHECK else (t.category or "Uncategorized")
+                )
+                rest[name] += -t.amount
+    names = set(current) | set(rest)
+    return {n: (current.get(n, ZERO) + rest[n] / lookback).quantize(Decimal("0.01")) for n in names}

@@ -34,6 +34,7 @@ from pyggy.viewmodels.investing import (
     build_retirement,
 )
 from pyggy.viewmodels.labels import ACCOUNT_TYPE_LABELS, KIND_LABELS, SOURCE_LABELS
+from pyggy.viewmodels.this_month import ThisMonthView, build_this_month
 
 CASH_FLOW_MONTHS = 12
 
@@ -94,6 +95,7 @@ class AppSnapshot:
     retirement_holdings: HoldingsData | None = None  # tax-advantaged accounts only
     retirement: RetirementData | None = None
     home: HomeData | None = None
+    this_month: ThisMonthView | None = None
 
     @property
     def data_as_of(self) -> Provenance:
@@ -273,6 +275,13 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
         retirement_holdings=retirement_holdings,
         retirement=retirement_view,
         home=home_view,
+        this_month=build_this_month(
+            finances=finances,
+            posted=classification.posted,
+            accounts=accounts,
+            balances=balances,
+            now_balances_at=now,
+        ),
     )
 
 
