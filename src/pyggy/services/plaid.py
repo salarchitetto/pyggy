@@ -160,7 +160,11 @@ def start_link(
     if reconnect is not None:
         access_token = secrets.get(token_name(reconnect.id))
         if not access_token:
-            raise MissingTokenError("This connection's token is missing; it can't be repaired.")
+            raise MissingTokenError(
+                "This bank's sign-in isn't on this computer (restored backups don't carry "
+                "them). Use Link a bank… to link it again (that uses one Plaid login), then "
+                "archive the old accounts on the Accounts tab."
+            )
     with make_client(credentials(secrets, env)) as client:
         resp = client.create_link_token(user_id(db), access_token=access_token)
     url = resp.get("hosted_link_url")

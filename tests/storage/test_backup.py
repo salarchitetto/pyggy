@@ -14,6 +14,7 @@ from pyggy.storage.db import connect
 from pyggy.storage.keys import new_key
 from pyggy.storage.repos import accounts as acc_repo
 from pyggy.storage.repos import snapshots
+from pyggy.storage.repos.accounts import Connection
 from pyggy.storage.secrets import PLAID_SECRET_SANDBOX, TOKEN_PREFIX, MemorySecretStore
 
 PASS = "a long test passphrase"
@@ -28,26 +29,27 @@ def _populate(db):
 
 def test_backup_roundtrip_to_new_computer(tmp_path, db):
     _populate(db)
+    acc_repo.upsert_connection(db, Connection("conn1", "plaid", "Demo Bank"))
     old_store = MemorySecretStore()
     old_store.set(TOKEN_PREFIX + "conn1", "access-sandbox-fake")  # pyggy: allow-secret-scan
     old_store.set(PLAID_SECRET_SANDBOX, "fake-secret")
     dest = tmp_path / "move.pyggy-backup"
     info = export_backup(db, dest, PASS, old_store)
-    assert info.secret_count == 1  # token only; API keys not opted in
+    assert info.secret_count == 0  # nothing secret ever leaves the keychain
     assert b"Checking" not in dest.read_bytes()  # encrypted
 
-    assert read_backup_info(dest, PASS).secret_count == 1
+    assert read_backup_info(dest, PASS).secret_count == 0
     with pytest.raises(WrongPassphraseError):
         read_backup_info(dest, "not the passphrase")
 
     new_store, target, key = MemorySecretStore(), tmp_path / "new" / "pyggy.db", new_key()
     target.parent.mkdir()
     restore_backup(dest, PASS, target, key, new_store)
-    assert (
-        new_store.get(TOKEN_PREFIX + "conn1") == "access-sandbox-fake"
-    )  # pyggy: allow-secret-scan
+    assert new_store.get(TOKEN_PREFIX + "conn1") is None
     assert new_store.get(PLAID_SECRET_SANDBOX) is None
     restored = connect(target, key)
+    conn = acc_repo.get_connection(restored, "conn1")
+    assert conn is not None and conn.status == "disconnected"  # link again on this computer
     assert [a.id for a in acc_repo.list_accounts(restored)] == ["chk"]
     assert snapshots.list_balances(restored)[0].current == Decimal("42.00")
     tables = {r[0] for r in restored.execute("SELECT name FROM sqlite_master").fetchall()}

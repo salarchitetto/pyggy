@@ -48,7 +48,7 @@ STATUS_LABELS = {
     "ok": "OK",
     "needs_reauth": "Sign-in needed: click Reconnect",
     "error": "Last sync failed",
-    "disconnected": "Disconnected",
+    "disconnected": "Link again on this computer",
 }
 
 

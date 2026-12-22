@@ -4,11 +4,10 @@ A backup is a SQLCipher database keyed by the passphrase. SQLCipher stretches th
 passphrase with PBKDF2-HMAC-SHA512. The backup holds a full copy of the data plus:
 
 - ``backup_meta``: app and schema version, and when the backup was made;
-- ``backup_secrets``: the Plaid access tokens (always, so the new computer needs no
-  re-linking and uses no Plaid login slots).
-
-API keys (Plaid client ID and secrets, RentCast, Tiingo, FRED) are never exported: they
-live only in the OS keychain, and on a new computer you paste them again.
+- ``backup_secrets``: kept empty. Nothing secret is ever exported (user rule, round 7):
+  API keys and Plaid access tokens live only in the OS keychain of the computer that made
+  them. On a new computer you paste your keys again and link each bank again (which uses
+  Plaid logins). Old backups that still hold tokens restore them into the keychain.
 
 The database key itself is never exported. Restoring creates a new key on the new computer.
 """
@@ -26,7 +25,7 @@ from pyggy import __version__
 from pyggy.storage.codec import to_ts, ts
 from pyggy.storage.db import Database, connect, utcnow
 from pyggy.storage.migrations import LATEST_VERSION, apply_migrations, current_version
-from pyggy.storage.secrets import API_KEY_NAMES, TOKEN_PREFIX, SecretStore
+from pyggy.storage.secrets import TOKEN_PREFIX, SecretStore
 
 MIN_PASSPHRASE_LENGTH = 10
 BACKUP_SUFFIX = ".pyggy-backup"
@@ -45,13 +44,9 @@ class BackupInfo:
 
 
 def _secrets_to_export(store: SecretStore) -> dict[str, str]:
-    wanted = [n for n in store.names() if n.startswith(TOKEN_PREFIX) and n not in API_KEY_NAMES]
-    result = {}
-    for name in wanted:
-        value = store.get(name)
-        if value is not None:
-            result[name] = value
-    return result
+    """Nothing: keys and tokens never leave the OS keychain."""
+    del store
+    return {}
 
 
 def export_backup(
@@ -170,4 +165,14 @@ def restore_backup(
     os.replace(staging, target)
     for name, value in secrets.items():
         store.set(name, value)
+    # Banks whose token didn't come along must be linked again on this computer.
+    db = connect(target, new_key_hex)
+    try:
+        for (conn_id,) in db.execute("SELECT id FROM connections").fetchall():
+            if not store.get(TOKEN_PREFIX + conn_id):
+                db.execute(
+                    "UPDATE connections SET status = 'disconnected' WHERE id = ?", (conn_id,)
+                )
+    finally:
+        db.close()
     return info

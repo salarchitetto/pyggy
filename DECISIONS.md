@@ -177,7 +177,11 @@ The user accepted recommendations 1–20 with the changes below, and added 21–
   Service or KWallet on Linux, the login Keychain on macOS, and Credential Manager on Windows.
   It refuses plain-text and file backends; without one of those stores, keys live in memory for
   the session. Windows credentials use *local machine* persistence, so they never roam.
-- **API keys are never put in backups.** The "include API keys" option is removed.
+- **Nothing secret goes into backups (user choice; replaces part of decision 29).** API keys
+  and Plaid access tokens stay in the OS keychain of the computer that made them, and the
+  "include API keys" option is removed. After a restore on a new computer, each bank shows
+  "Link again on this computer". Linking again uses one of Plaid's 10 lifetime Trial logins;
+  the user accepted that cost.
 - **Logs and error messages are redacted.** The FRED key was reaching `pyggy.log` through
   httpx's INFO request logging, which is now fixed. The data folder and files are owner-only on
   Linux and macOS.
