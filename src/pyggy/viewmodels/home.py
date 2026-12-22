@@ -144,6 +144,14 @@ def build_home(
     share = Decimal(1)
     if partner and partner.get("rent_share_pct"):
         share = 1 - Decimal(str(partner["rent_share_pct"])) / 100
+    elif partner and partner.get("split"):  # starts from the split they chose
+        split = partner["split"]
+        own = Decimal(str(profile.get("gross_income") or 0))
+        theirs = Decimal(str(partner.get("gross_income") or 0))
+        if split == "Half each":
+            share = Decimal("0.5")
+        elif split == "By income" and own + theirs > 0:
+            share = (own / (own + theirs)).quantize(Decimal("0.01"))
     rate, source = (
         (fred_rate[0] / 100, f"{fred_rate[1]:%b} {fred_rate[1].day} rates")
         if fred_rate
@@ -198,7 +206,9 @@ def build_home(
         monthly = None
         limit_price = None
         if price:
-            monthly = monthly_cost(data.inputs(price * (1 + over), down, chosen_rate, tax)).total
+            monthly = monthly_cost(
+                data.inputs(offer_price(price, over), down, chosen_rate, tax)
+            ).total
             limit_price = max_price(limit, down, chosen_rate, tax, assumptions=data.assumptions)
         towns.append(
             TownRow(
@@ -225,7 +235,7 @@ def build_home(
         town = by_town.get(rec.city.lower())
         over = town.over_asking if town else ZERO
         tax = town.tax_rate if town else DEFAULT_TAX
-        likely = rec.price * (1 + over) if rec.price else None
+        likely = offer_price(rec.price, over) if rec.price else None
         monthly = (
             monthly_cost(data.inputs(likely, down, chosen_rate, tax, rec.hoa_monthly or ZERO)).total
             if likely
@@ -317,3 +327,9 @@ def town_summary(data: HomeData) -> str:
         else:
             text += "."
     return text
+
+
+def offer_price(listing: Decimal, over: Decimal) -> Decimal:
+    """The listing price plus the town's typical % over asking, rounded to $100. Every
+    monthly cost, limit check and count uses it; the listing price stays as published."""
+    return (listing * (1 + over) / 100).quantize(Decimal(1)) * 100

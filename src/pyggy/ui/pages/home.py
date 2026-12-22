@@ -215,6 +215,7 @@ class HomePage(TabPage):
         self.compare_src = label("", "label")
         self.compare.add_header_widget(self.compare_src)
         self.compare.add_header_widget(button("Add a town…", self._add_town))
+        self.compare.add_header_widget(button("% over asking…", self._set_over))
         self.compare.add_header_widget(button("Remove", self._remove_town))
         self.compare.body.addWidget(
             label(
@@ -539,6 +540,8 @@ class HomePage(TabPage):
             ]
             for c, text in enumerate(cells):
                 item = _item(text, c > 1)
+                if c == 2 and ln.likely and ln.price and ln.likely != ln.price:
+                    item.setToolTip(_offer_tip(ln.likely, hide))
                 if c == 8 and not ln.within:
                     item.setForeground(self.window_ref.palette().brightText())
                 self.saved_table.setItem(r, c, item)
@@ -621,7 +624,10 @@ class HomePage(TabPage):
                 "within" if ln.within else "over",
             ]
             for c, text in enumerate(cells):
-                self.homes_table.setItem(r, c, _item(text, c > 0))
+                item = _item(text, c > 0)
+                if c == 1 and ln.likely and ln.price and ln.likely != ln.price:
+                    item.setToolTip(_offer_tip(ln.likely, hide))
+                self.homes_table.setItem(r, c, item)
         _fit(self.homes_table, len(rows))
         self.homes_note.setText(
             "No homes here fit your limit. Raise the down payment in the calculator, or pick "
@@ -713,6 +719,40 @@ class HomePage(TabPage):
             planning.set_setting(db, "towns", towns)
 
         self.window_ref.write(work, f"Added {parts[0]}.")
+
+    def _set_over(self) -> None:
+        """Typical % over asking for the picked town: 0 until they type one."""
+        row = self.compare_table.currentRow()
+        h = self.snapshot.home if self.snapshot else None
+        if h is None or not 0 <= row < len(h.towns):
+            self.window_ref.notify("Pick a town first.")
+            return
+        t = h.towns[row]
+        text = ask_text(
+            self,
+            "% over asking",
+            f"How far over the asking price do homes in {t.name} usually sell? Monthly costs and "
+            "limit checks use the raised price; listings still show the published price.",
+        )
+        if text is None:
+            return
+        try:
+            pct = Decimal(text.replace("%", "").strip() or "0")
+        except Exception:
+            self.window_ref.notify("Type a percent, like 3.")
+            return
+
+        def work(db: Database) -> None:
+            towns = planning.get_setting(db, "towns", []) or []
+            for town in towns:
+                if (
+                    str(town.get("name", "")).lower() == t.name.lower()
+                    and str(town.get("state", "")).upper() == t.state
+                ):
+                    town["over_asking"] = str(pct)
+            planning.set_setting(db, "towns", towns)
+
+        self.window_ref.write(work, f"{t.name}: {pct}% over asking.")
 
     def _remove_town(self) -> None:
         row = self.compare_table.currentRow()
@@ -849,3 +889,10 @@ class HomePage(TabPage):
             housing.upsert_listings(db, records, source, datetime.now(UTC))
 
         self.window_ref.write(work, f"Saved {len(records)} listing(s).")
+
+
+def _offer_tip(likely: Decimal, hide: bool) -> str:
+    return (
+        f"Likely offer {fmt.money(likely, hidden=hide)}, with the town’s typical % over "
+        "asking. Monthly cost and your limit use it."
+    )
