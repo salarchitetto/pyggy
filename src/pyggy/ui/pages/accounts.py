@@ -14,6 +14,8 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMessageBox,
     QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
 )
 
 from finance_core.models import Account
@@ -49,6 +51,7 @@ class AccountsPage(TabPage):
     def __init__(self, window: MainWindow) -> None:
         super().__init__(window)
         self.rows: dict[str, AccountRow] = {}
+        self.snapshot_ref: AppSnapshot | None = None
         lay = scroll_body(self)
         self.summary = Summary()
         lay.addWidget(self.summary)
@@ -74,6 +77,7 @@ class AccountsPage(TabPage):
             ("Link an account", lambda: window.go_to("connections")),
             ("Update value…", self.update_value),
             ("Add an older balance…", self.add_older_balance),
+            ("Whose is it…", self.change_owner),
             ("Count in net worth", self.toggle_net_worth),
             ("Archive", self.archive),
             ("Import net-worth history…", self.import_history),
@@ -81,12 +85,25 @@ class AccountsPage(TabPage):
             self.list_card.add_header_widget(
                 button(text, slot, kind="primary" if text == "Link an account" else None)
             )
+        self.joint_card = Card("Is this the same account?")
+        self.joint_rows = QVBoxLayout()
+        self.joint_card.body.addWidget(
+            label(
+                "Both of you linked what looks like the same account. Endings aren’t unique, "
+                "so Pyggy asks. Until you answer, one copy counts and the other waits.",
+                muted=True,
+                wrap=True,
+            )
+        )
+        self.joint_card.body.addLayout(self.joint_rows)
+        self.joint_card.hide()
         self.table = make_table(
             ["Account", "Where", "Type", "Source", "Goes back to", "As of", "Status", "Balance"]
         )
         self.list_card.body.addWidget(self.table)
         row.addWidget(self.held, 2)
         row.addWidget(self.list_card, 5)
+        lay.addWidget(self.joint_card)
         lay.addLayout(row)
         bottom = QHBoxLayout()
         bottom.setSpacing(8)
@@ -103,6 +120,8 @@ class AccountsPage(TabPage):
         lay.addStretch()
 
     def show_snapshot(self, snapshot: AppSnapshot, ui: UiState) -> None:
+        self.snapshot_ref = snapshot
+        self._render_joint(snapshot)
         hide = ui.hide_amounts
         now = snapshot.generated_at
         nw = snapshot.net_worth
@@ -303,6 +322,61 @@ class AccountsPage(TabPage):
             return
         self.window_ref.notify(f"Added {account.name}’s balance for {d:%b} {d.day}, {d.year}.")
         self.window_ref.refresh(sync=False)
+
+    def change_owner(self) -> None:
+        """Whose an account is: either person, or joint (shown with both marks)."""
+        from PySide6.QtWidgets import QInputDialog
+
+        account = self._selected()
+        if account is None or self.snapshot_ref is None:
+            self.window_ref.notify("Pick an account first.")
+            return
+        names = fmt.first_names(self.snapshot_ref.profile)
+        options = [names[1], names[2], "Joint (both)"]
+        values = ["person1", "person2", "joint"]
+        current = values.index(account.owner.value) if account.owner.value in values else 0
+        chosen, ok = QInputDialog.getItem(
+            self, "Whose is it?", f"Whose is {account.name}?", options, current, False
+        )
+        if not ok:
+            return
+        owner = values[options.index(chosen)]
+        self.window_ref.write(
+            lambda db: account_repo.set_owner(db, account.id, owner),
+            f"{account.name}: {chosen}.",
+        )
+
+    def _render_joint(self, snapshot: AppSnapshot) -> None:
+        while self.joint_rows.count():
+            item = self.joint_rows.takeAt(0)
+            if item is not None and item.widget() is not None:
+                item.widget().deleteLater()  # type: ignore[union-attr]
+        pending = [p for p in snapshot.joint_pairs if p.answer is None]
+        self.joint_card.setVisible(bool(pending))
+        names = {r.account.id: r.account.name for r in snapshot.accounts}
+        who = fmt.first_names(snapshot.profile)
+        for p in pending:
+            row = QWidget()
+            lay = QHBoxLayout(row)
+            lay.setContentsMargins(0, 2, 0, 2)
+            lay.addWidget(
+                label(
+                    f"{names.get(p.a, p.a)} ({who[1]}) and {names.get(p.b, p.b)} ({who[2]})",
+                    wrap=True,
+                ),
+                1,
+            )
+            lay.addWidget(button("Yes, it’s joint", self._joint_answer(p.a, p.b, True)))
+            lay.addWidget(button("No, two accounts", self._joint_answer(p.a, p.b, False)))
+            self.joint_rows.addWidget(row)
+
+    def _joint_answer(self, a: str, b: str, yes: bool) -> Any:
+        from pyggy.services import joint
+
+        return lambda: self.window_ref.write(
+            lambda db: joint.answer(db, a, b, yes),
+            "Joint: both links kept, counted once." if yes else "Counted as two accounts.",
+        )
 
     def update_value(self) -> None:
         account = self._selected()

@@ -138,7 +138,9 @@ class LinkDialog(QDialog):
                 plaid.mark_reconnected(db, reconnect.id)
                 conn = reconnect
             else:
-                conn = plaid.complete_new_link(db, ctx.secrets, make, status, env)
+                conn = plaid.complete_new_link(
+                    db, ctx.secrets, make, status, env, self.start.person
+                )
             outcome = plaid.sync_connection(db, ctx.secrets, make, conn)
             if outcome.error:
                 return f"Linked {conn.institution}, but the first sync failed: {outcome.error}"
@@ -380,6 +382,16 @@ class ConnectionsPage(TabPage):
         self.plaid_extra = QWidget()
         pe = QVBoxLayout(self.plaid_extra)
         pe.setContentsMargins(0, 10, 0, 0)
+        pe.addWidget(label("People", muted=True))
+        self.people_rows = QVBoxLayout()
+        pe.addLayout(self.people_rows)
+        people_bar = QHBoxLayout()
+        self.add_person_button = button("Add another person…", self._add_person)
+        self.remove_person_button = button("Remove the second person…", self._remove_person)
+        people_bar.addWidget(self.add_person_button)
+        people_bar.addWidget(self.remove_person_button)
+        people_bar.addStretch()
+        pe.addLayout(people_bar)
         pe.addWidget(label("Linked banks", muted=True))
         bar = QHBoxLayout()
         self.link_button = button("Link a bank…", self.link_bank, kind="primary")
@@ -542,6 +554,8 @@ class ConnectionsPage(TabPage):
         self.d_last.setText(self._last_used(svc))
         self._render_usage(svc)
         self.plaid_extra.setVisible(is_plaid and not demo)
+        if is_plaid and not demo:
+            self._render_people()
         self.sandbox_button.setVisible(self.current_env() is Environment.SANDBOX)
         self.link_button.setEnabled(st in ("ok", "bad"))
         self.rent_extra.setVisible(svc.id == "rentcast" and not demo)
@@ -777,21 +791,92 @@ class ConnectionsPage(TabPage):
         conn = self.rows[key]
         self._start(conn, Environment(conn.environment or "sandbox"))
 
+    def _people_names(self) -> dict[int, str]:
+        s = self.snapshot
+        names = fmt.first_names(s.profile if s else {})
+        with_keys = plaid.people_with_keys(self.window_ref.ctx.secrets, self.current_env())
+        return {p: names[p] for p in with_keys}
+
+    def _render_people(self) -> None:
+        while self.people_rows.count():
+            item = self.people_rows.takeAt(0)
+            w = item.widget() if item is not None else None
+            if w is not None:
+                w.deleteLater()
+        s = self.snapshot
+        if s is None:
+            return
+        names = fmt.first_names(s.profile)
+        secrets, env = self.window_ref.ctx.secrets, self.current_env()
+        two = plaid.has_keys(secrets, env, 2)
+        for p in (1, 2) if two else (1,):
+            used = s.links_by_person.get(p, 0)
+            keys = "keys saved" if plaid.has_keys(secrets, env, p) else "no keys yet"
+            self.people_rows.addWidget(
+                label(f"{names[p]} · {keys} · {used} of {plaid.TRIAL_ITEM_LIMIT} free links used")
+            )
+        self.add_person_button.setVisible(not two)
+        self.remove_person_button.setVisible(two)
+        self.remove_person_button.setText(f"Remove {names[2]}…")
+
+    def _add_person(self) -> None:
+        from pyggy.ui.people_dialog import AddPersonDialog
+
+        AddPersonDialog(self.window_ref, self.current_env()).exec()
+
+    def _remove_person(self) -> None:
+        from pyggy.services import people as people_service
+
+        s = self.snapshot
+        name = fmt.first_names(s.profile if s else {})[2]
+        box = QMessageBox(self)
+        box.setWindowTitle(f"Remove {name}")
+        box.setText(
+            f"{name}’s Plaid keys and bank sign-ins will be deleted from this computer. "
+            f"Keep {name}’s history (balances and purchases so far), or delete it too?"
+        )
+        keep = box.addButton("Keep the history", QMessageBox.ButtonRole.AcceptRole)
+        delete = box.addButton("Delete the history", QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(QMessageBox.StandardButton.Cancel)
+        box.exec()
+        if box.clickedButton() not in (keep, delete):
+            return
+        keep_history = box.clickedButton() is keep
+        secrets = self.window_ref.ctx.secrets
+        self.window_ref.write(
+            lambda db: people_service.remove_person(db, secrets, 2, keep_history),
+            f"Removed {name}’s keys and sign-ins"
+            + (", and kept the history." if keep_history else ", and deleted the history."),
+        )
+
     def _start(self, reconnect: Connection | None, env: Environment) -> None:
         ctx, make = self.window_ref.ctx, plaid.default_client_factory()
+        person = 1
+        if reconnect is None:
+            from pyggy.ui.people_dialog import pick_person
+
+            picked = pick_person(self.window_ref, self._people_names())
+            if picked is None:
+                return
+            person = picked
 
         def work(db: Database) -> plaid.LinkStart:
-            return plaid.start_link(db, ctx.secrets, make, reconnect)
+            return plaid.start_link(db, ctx.secrets, make, reconnect, person)
 
         self.window_ref.read(
             work, lambda start: LinkDialog(self.window_ref, start, env, reconnect).exec()
         )
 
     def add_sandbox_bank(self) -> None:
+        from pyggy.ui.people_dialog import pick_person
+
         ctx, make = self.window_ref.ctx, plaid.default_client_factory()
+        person = pick_person(self.window_ref, self._people_names())
+        if person is None:
+            return
 
         def work(db: Database) -> None:
-            conn = plaid.link_sandbox_test_bank(db, ctx.secrets, make)
+            conn = plaid.link_sandbox_test_bank(db, ctx.secrets, make, person)
             plaid.sync_connection(db, ctx.secrets, make, conn)
 
         self.window_ref.write(work, "Linked Plaid's Sandbox test bank.")

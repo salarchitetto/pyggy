@@ -118,6 +118,8 @@ class AppSnapshot:
     recurring_owed: RecurringOwedView | None = None  # This month: Recurring and owed
     imports: tuple[Any, ...] = ()  # net-worth imports, newest first
     person: int | None = None  # None: Together; 1 or 2: one person's view
+    links_by_person: dict[int, int] = field(default_factory=dict)  # free links used, each
+    joint_pairs: tuple[Any, ...] = ()  # (a, b, answer) for accounts both people linked
     left_out: dict[str, str] = field(default_factory=dict)  # joint copies not counted
 
     @property
@@ -423,6 +425,8 @@ def build_app_snapshot(
         imports=tuple(history_service.list_imports(db)),
         person=person,
         left_out=dict(scope.left_out),
+        links_by_person=_links_by_person(db),
+        joint_pairs=tuple(joint.pairs(db)),
         recurring_owed=_recurring_owed(db, now, classification.posted, by_id, spending),
         goes_back_to={a: c.earliest for a, c in history_service.coverage(db).items()},
         assumptions=planning.get_setting(db, "assumptions", {}) or {},
@@ -668,6 +672,12 @@ def _account_count(db: Database, connection_id: str) -> int:
         "SELECT count(*) FROM accounts WHERE connection_id = ? AND archived = 0", (connection_id,)
     ).fetchone()
     return int(row[0])
+
+
+def _links_by_person(db: Database) -> dict[int, int]:
+    from pyggy.services.plaid import PEOPLE, production_items_used
+
+    return {p: production_items_used(db, p) for p in PEOPLE}
 
 
 def _items_used(db: Database) -> int:

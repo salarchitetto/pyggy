@@ -228,6 +228,22 @@ class SettingsPage(TabPage):
         cr.addWidget(QLabel("After this, it’s left out of later years."))
         cr.addStretch()
         hl.addWidget(self.care_row)
+        self.share_row = QWidget()
+        sr = QHBoxLayout(self.share_row)
+        sr.setContentsMargins(0, 0, 0, 0)
+        self.share_label = QLabel("Your share of joint accounts")
+        sr.addWidget(self.share_label)
+        from PySide6.QtWidgets import QSpinBox
+
+        self.share_spin = QSpinBox()
+        self.share_spin.setRange(0, 100)
+        self.share_spin.setSuffix("%")
+        self.share_spin.editingFinished.connect(self._share_changed)
+        sr.addWidget(self.share_spin)
+        self.share_note = QLabel("")
+        sr.addWidget(self.share_note)
+        sr.addStretch()
+        hl.addWidget(self.share_row)
         hl.addWidget(button("Redo the interview", self._interview))
         hl.addWidget(
             button("Your profile: what Pyggy has worked out", lambda: window.go_to("your-profile"))
@@ -324,6 +340,23 @@ class SettingsPage(TabPage):
         self.lock.setEnabled(not ctx.is_demo)
         homes = self.window_ref.homes()
         self._show_towns(snapshot)
+        names = fmt.first_names(snapshot.profile)
+        two = snapshot.two_people
+        self.share_row.setVisible(two)
+        if two:
+            self.share_label.setText(f"{names[1]}’s share of joint accounts")
+            self.share_note.setText(
+                f"{names[2]} has the rest. The two views always add up to Together."
+            )
+
+            def show_share(value: Any) -> None:
+                self.share_spin.blockSignals(True)
+                self.share_spin.setValue(round(float(value) * 100))
+                self.share_spin.blockSignals(False)
+
+            from pyggy.services import people as people_service
+
+            self.window_ref.read(lambda db: people_service.joint_share(db, 1), show_share)
         care = (snapshot.profile or {}).get("childcare") or {}
         has_care = (snapshot.profile or {}).get("has_kids") == "Yes" and bool(care.get("monthly"))
         self.care_row.setVisible(has_care)
@@ -402,6 +435,15 @@ class SettingsPage(TabPage):
                 lambda db: planning.get_setting(db, "weekly_backup", False), show_weekly
             )
         self._show_backup_time()
+
+    def _share_changed(self) -> None:
+        from pyggy.services import people as people_service
+
+        value = str(self.share_spin.value() / 100)
+        self.window_ref.write(
+            lambda db: planning.set_setting(db, people_service.SHARE_SETTING, value),
+            f"Joint accounts: {self.share_spin.value()}% and {100 - self.share_spin.value()}%.",
+        )
 
     def _care_end_changed(self) -> None:
         if self._syncing:
