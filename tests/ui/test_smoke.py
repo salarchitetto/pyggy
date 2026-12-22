@@ -96,3 +96,13 @@ def test_real_mode_window_with_no_banks(qtbot, tmp_path):
     assert page.body.isEnabled() and "No sandbox keys" in page.keys_state.text()
     assert "0 of 10" in page.slots.text()
     win.background.wait()
+
+
+def test_pdf_summary(window, tmp_path):
+    from pyggy.ui.report import summary_html, write_pdf
+
+    html = summary_html(window.snapshot)
+    assert "Net worth" in html and "not financial advice" in html
+    out = tmp_path / "summary.pdf"
+    write_pdf(window.snapshot, out)
+    assert out.read_bytes()[:5] == b"%PDF-"

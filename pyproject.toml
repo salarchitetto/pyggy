@@ -105,6 +105,6 @@ allow_indirect_imports = true
 [[tool.importlinter.contracts]]
 name = "storage and services never import the UI"
 type = "forbidden"
-source_modules = ["pyggy.storage", "pyggy.services", "pyggy.connectors", "pyggy.importers", "pyggy.demo"]
+source_modules = ["pyggy.storage", "pyggy.services", "pyggy.connectors", "pyggy.importers", "pyggy.demo", "pyggy.exporting"]
 forbidden_modules = ["PySide6", "pyqtgraph", "pyggy.ui", "pyggy.viewmodels"]
 allow_indirect_imports = true

@@ -121,10 +121,16 @@ class SettingsPage(TabPage):
         dform = QVBoxLayout(data)
         self.data_info = theme.caption(QLabel())
         dform.addWidget(self.data_info)
+        self.plain_csv = QPushButton("Export everything as CSV files…")
+        self.plain_csv.clicked.connect(self.export_csv)
+        self.plain_pdf = QPushButton("Export a PDF summary…")
+        self.plain_pdf.clicked.connect(self.export_pdf)
         self.export_button = QPushButton("&Export encrypted backup…")
         self.export_button.clicked.connect(self.export)
         self.restore_button = QPushButton("&Restore from backup…")
         self.restore_button.clicked.connect(self.restore)
+        dform.addWidget(self.plain_csv)
+        dform.addWidget(self.plain_pdf)
         dform.addWidget(self.export_button)
         dform.addWidget(self.restore_button)
         layout.addWidget(data)
@@ -305,6 +311,53 @@ class SettingsPage(TabPage):
             return
         chosen = [tab_id for tab_id, box in self.tab_boxes.items() if box.isChecked()]
         self.window_ref.set_enabled_tabs(chosen)
+
+    def export_csv(self) -> None:
+        from datetime import date as _date
+
+        from pyggy.exporting.csv_export import export_csv
+
+        if (
+            QMessageBox.question(
+                self,
+                "Export CSV files",
+                "CSV files are not encrypted: anyone who opens the folder can read them. "
+                "API keys are never included. Continue?",
+            )
+            != QMessageBox.StandardButton.Yes
+        ):
+            return
+        base = QFileDialog.getExistingDirectory(
+            self, "Choose a folder for the export", str(Path.home())
+        )
+        if not base:
+            return
+        folder = Path(base) / f"pyggy-export-{_date.today():%Y-%m-%d}"  # noqa: DTZ011
+
+        def work(db: Database) -> dict[str, int]:
+            return export_csv(db, folder)
+
+        self.window_ref.read(
+            work,
+            lambda counts: self.window_ref.notify(
+                f"Exported {counts['transactions.csv']} transactions and "
+                f"{counts['accounts.csv']} accounts to {folder}."
+            ),
+        )
+
+    def export_pdf(self) -> None:
+        from pyggy.ui.report import write_pdf
+
+        snap = self.window_ref.snapshot
+        if snap is None:
+            return
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export a PDF summary", str(Path.home() / "pyggy-summary.pdf"), "PDF (*.pdf)"
+        )
+        if not path:
+            return
+        write_pdf(snap, Path(path))
+        self.window_ref.notify(f"Saved the summary to {path}. It isn't encrypted.")
 
     def export(self) -> None:
         name, _ = QFileDialog.getSaveFileName(
