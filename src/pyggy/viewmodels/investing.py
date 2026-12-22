@@ -111,7 +111,7 @@ def build_holdings(
         positions.append(
             Position(
                 Security(
-                    f"balance:{acct_id}", None, "Account balance (no holdings listed)", "other"
+                    f"balance:{acct_id}", None, "Account balance (no holdings listed)", "balance"
                 ),
                 account,
                 Decimal(1),

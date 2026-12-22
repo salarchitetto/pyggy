@@ -130,7 +130,9 @@ class FinancesView:
     @property
     def over_categories(self) -> list[CategoryBudget]:
         return sorted(
-            (c for c in self.categories if c.over), key=lambda c: c.spent - c.budget, reverse=True
+            (c for c in self.categories if c.over and c.category != "Uncategorized"),
+            key=lambda c: c.spent - c.budget,
+            reverse=True,
         )
 
 

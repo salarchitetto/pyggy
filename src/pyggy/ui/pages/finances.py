@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QPushButton,
+    QSizePolicy,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -88,14 +89,25 @@ class FigsTable(QTableWidget):
         self._on_resize()
 
 
+def _shrinkable(w: QWidget) -> None:
+    """Let a label give up width in a narrow window instead of widening the page."""
+    w.setMinimumWidth(24)
+    policy = w.sizePolicy()
+    policy.setHorizontalPolicy(QSizePolicy.Policy.Ignored)
+    w.setSizePolicy(policy)
+
+
 def _row(left: str, right: str = "", *, bold: bool = False, muted_mid: str = "") -> QWidget:
     w = QWidget()
     lay = QHBoxLayout(w)
     lay.setContentsMargins(0, 2, 0, 2)
     a = label(left)
+    _shrinkable(a)
     lay.addWidget(a, 1)
     if muted_mid:
-        lay.addWidget(label(muted_mid, muted=True))
+        mid = label(muted_mid, muted=True)
+        _shrinkable(mid)
+        lay.addWidget(mid)
     b = label(right)
     b.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
     b.setMinimumWidth(70)
@@ -145,11 +157,12 @@ class FinancesPage(TabPage):
         self.range.setProperty("onHero", True)
         self.range.changed.connect(lambda _i: self._render_net_worth())
         self.t_nw.add_header_widget(self.range)
-        all_years = button("All years", lambda: window.go_to("net-worth"))
-        all_years.setProperty("onHero", True)
-        self.t_nw.add_header_widget(all_years)
         self.chart_nw = HeroChart(110)
         self.t_nw.extra.addWidget(self.chart_nw)
+        all_years = button("All years \u203a", lambda: window.go_to("net-worth"))
+        all_years.setObjectName("heroLink")
+        all_years.setFlat(True)
+        self.t_nw.extra.addWidget(all_years, 0, Qt.AlignmentFlag.AlignLeft)
         row1.addWidget(self.t_nw, 13)
         self.left = Card("Left to spend")
         self.left_when = tag("")
@@ -503,9 +516,14 @@ class FinancesPage(TabPage):
         f.setWeight(QFont.Weight.DemiBold)
         name.setFont(f)
         words.addWidget(name)
-        words.addWidget(label(f"{t.posted:%b} {t.posted.day} · {row.account_name}", "label"))
+        when = label(f"{t.posted:%b} {t.posted.day} · {row.account_name}", "label")
+        for x in (name, when):
+            _shrinkable(x)
+        words.addWidget(when)
         lay.addLayout(words, 1)
         combo = QComboBox()
+        combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        combo.setMinimumContentsLength(9)
         combo.addItems(cats)
         combo.setCurrentText(t.category or "Everything else")
         combo.setAccessibleName(f"Category for {t.merchant or t.description}")

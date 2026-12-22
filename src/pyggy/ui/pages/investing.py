@@ -226,7 +226,7 @@ class HoldingsView(QWidget):
 
     def _holdings(self, positions: list[Position], t: PositionTotals, hide: bool) -> None:
         self._loading = True
-        missing = [p for p in positions if p.cost is None]
+        missing = [p for p in positions if p.cost is None and p.security.type != "balance"]
         self.hold_note.setText(
             f"Enter what you paid for {len(missing)} holding{'s' if len(missing) != 1 else ''} "
             "(double-click “$ paid”) to see its gain. It saves to Retirement and Investments."
@@ -239,11 +239,15 @@ class HoldingsView(QWidget):
             cells = [
                 _item(p.name, False),
                 _item(p.account.name, False, True),
-                _item(f"{p.shares:,.3f}"),
+                _item("–" if p.security.type == "balance" else f"{p.shares:,.3f}"),
                 _item(
-                    "$ paid"
-                    if p.average_cost is None
-                    else fmt.money(p.average_cost, hidden=hide, cents=True)
+                    "–"
+                    if p.security.type == "balance"
+                    else (
+                        "$ paid"
+                        if p.average_cost is None
+                        else fmt.money(p.average_cost, hidden=hide, cents=True)
+                    )
                 ),
                 _item(fmt.money(p.price, cents=True)),
                 _item(fmt.money(p.value, hidden=hide)),
@@ -251,7 +255,7 @@ class HoldingsView(QWidget):
                 _item(_pct(p.gain_pct)),
                 _item(""),
             ]
-            if p.cost is None:
+            if p.cost is None and p.security.type != "balance":
                 cells[3].setFlags(cells[3].flags() | Qt.ItemFlag.ItemIsEditable)
                 cells[3].setForeground(theme.manager().color("inv"))
                 cells[3].setData(Qt.ItemDataRole.UserRole, f"{p.account.id}|{p.security.id}")
@@ -289,7 +293,7 @@ class HoldingsView(QWidget):
         self._loading = True
         seen: dict[str, Position] = {}
         for p in positions:
-            if not p.security.is_cash_equivalent:
+            if not p.security.is_cash_equivalent and p.security.type != "balance":
                 seen.setdefault(p.security.id, p)
         self.prices.setRowCount(len(seen))
         for r, (sid, p) in enumerate(seen.items()):

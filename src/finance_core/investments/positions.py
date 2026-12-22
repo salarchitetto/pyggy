@@ -159,7 +159,8 @@ def totals(positions: Sequence[Position]) -> PositionTotals:
         gain=gain,
         count=len(positions),
         below_cost=sum(1 for p in known if (p.gain or ZERO) < 0),
-        missing_cost=len(positions) - len(known),
+        # an account shown only by its balance has no funds to enter a cost for
+        missing_cost=sum(1 for p in positions if p.cost is None and p.security.type != "balance"),
         taxable_gain=taxable,
     )
 
