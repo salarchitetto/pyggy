@@ -24,6 +24,10 @@ class TiingoClient:
 
     def daily_closes(self, ticker: str, start: date, end: date) -> list[tuple[date, Decimal]]:
         """Unadjusted daily closes (NAV for mutual funds), oldest first."""
+        return [(d, c) for d, c, _div in self.daily(ticker, start, end)]
+
+    def daily(self, ticker: str, start: date, end: date) -> list[tuple[date, Decimal, Decimal]]:
+        """(date, unadjusted close, cash dividend per share on that ex-date), oldest first."""
         data, _ = get_json(
             self._http,
             "Tiingo",
@@ -36,7 +40,11 @@ class TiingoClient:
             close = row.get("close")
             if close is None:
                 continue
-            result.append((date.fromisoformat(str(row["date"])[:10]), Decimal(str(close))))
+            try:
+                div = Decimal(str(row.get("divCash") or 0))
+            except InvalidOperation:
+                div = Decimal(0)
+            result.append((date.fromisoformat(str(row["date"])[:10]), Decimal(str(close)), div))
         return sorted(result)
 
 

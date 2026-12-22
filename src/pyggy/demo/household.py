@@ -737,3 +737,39 @@ def build_demo(end: date | None = None) -> DemoHousehold:
             "homes": {"buy": True, "property": False},  # renters, thinking of buying
         },
     )
+
+
+def demo_price_history(
+    end: date,
+) -> tuple[dict[str, list[tuple[date, Decimal]]], dict[str, list[tuple[date, Decimal]]]]:
+    """Fictional daily closes for the demo funds over the last ~6 weeks, ending at PRICES on
+    the last trading day, and one fictional dividend (illustrative only, never real data)."""
+    from finance_core.market_calendar import is_trading_day, last_trading_day
+
+    rng = random.Random(f"prices-{end.isoformat()}")  # noqa: S311 - fictional demo prices
+    last = last_trading_day(end)
+    days: list[date] = []
+    d = last
+    while len(days) < 30:
+        if is_trading_day(d):
+            days.append(d)
+        d -= timedelta(days=1)
+    days.reverse()
+    closes: dict[str, list[tuple[date, Decimal]]] = {}
+    for sec_id, final in PRICES.items():
+        if sec_id in ("demo-sec-mm", "demo-sec-cash"):
+            continue
+        vol = {"demo-sec-bnd": 0.002}.get(sec_id, 0.009)
+        values = [float(final)]
+        for _ in days[:-1]:
+            values.append(values[-1] / (1 + rng.gauss(0.0006, vol)))
+        values.reverse()
+        if sec_id == "demo-sec-vti":
+            values[-2] = values[-1] / 1.0143  # a good last day for the biggest fund
+        closes[sec_id] = [(day, Decimal(f"{v:.2f}")) for day, v in zip(days, values, strict=True)]
+    # VXUS "pays" a dividend on the last day: its price drops by about the payout.
+    vx = closes["demo-sec-vxus"]
+    prev = vx[-2][1]
+    vx[-1] = (vx[-1][0], (prev * Decimal("0.9795")).quantize(Decimal("0.01")))
+    dividend = (prev * Decimal("0.0195")).quantize(Decimal("0.0001"))
+    return closes, {"demo-sec-vxus": [(last, dividend)]}

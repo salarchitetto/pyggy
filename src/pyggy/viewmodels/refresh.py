@@ -64,7 +64,11 @@ def run_refresh(
                 db, ctx.secrets, make_client or plaid.default_client_factory()
             )
         if sync and not ctx.is_demo:
-            for update in (market_data.update_prices, market_data.update_mortgage_rate):
+            for update in (
+                market_data.update_prices,
+                market_data.update_mortgage_rate,
+                market_data.update_market_indexes,
+            ):
                 try:
                     notes += update(db, ctx.secrets, market_transport).warnings
                 except Exception as exc:  # market data must never break a refresh

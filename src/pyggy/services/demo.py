@@ -6,11 +6,11 @@ regenerated at each launch, so it can never mix with, or overwrite, real data.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
 
 from pyggy.connectors.housing import ListingRecord
-from pyggy.demo.household import LISTINGS, TOWNS, DemoHousehold, build_demo
+from pyggy.demo.household import LISTINGS, TOWNS, DemoHousehold, build_demo, demo_price_history
 from pyggy.services import housing
 from pyggy.services.sync import store_result
 from pyggy.storage.db import Database, connect
@@ -20,7 +20,8 @@ from pyggy.storage.repos import ledger, planning, snapshots
 
 
 def load_demo(db: Database, end: date | None = None) -> DemoHousehold:
-    demo = build_demo(end)
+    end_day = end or datetime.now(UTC).date()
+    demo = build_demo(end_day)
     store_result(db, demo.result, "demo")
     with db.transaction():
         for account, snaps in demo.manual_accounts:
@@ -34,6 +35,11 @@ def load_demo(db: Database, end: date | None = None) -> DemoHousehold:
             ledger.set_override(db, override)
         planning.set_setting(db, "profile", demo.profile)
         planning.set_setting(db, "towns", TOWNS)
+        closes, dividends = demo_price_history(end_day)
+        for sec_id, rows in closes.items():
+            snapshots.record_prices(db, sec_id, rows, "demo")
+        for sec_id, rows in dividends.items():
+            snapshots.record_dividends(db, sec_id, rows, "demo")
         planning.set_setting(
             db,
             "goals",

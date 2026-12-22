@@ -225,3 +225,12 @@ The user accepted recommendations 1–20 with the changes below, and added 21–
 - **Markets card** uses the user's FRED key (S&P 500, Nasdaq, 10-year, 30-year mortgage).
   Without a key, the card says how to connect FRED.
 - **First run** has 8 questions (the design's list, with "Do you own any property?").
+- **Today (step 4):**
+  - Prices come with the dividend per share (Tiingo divCash), stored in a new `dividends`
+    table. A fund that fell while paying a dividend at least half the size of the drop is
+    described that way.
+  - FRED's S&P 500, Nasdaq and 10-year Treasury are fetched at most once a day with the user's
+    key.
+  - Market hours come from a NYSE rules calendar (holidays, weekend observance, 1 pm closes).
+  - "Since you last opened" is a timestamp stored in the encrypted database when Pyggy closes.
+  - The demo gets fictional daily closes and one fictional dividend, labelled demo.

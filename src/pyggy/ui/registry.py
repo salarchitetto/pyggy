@@ -16,6 +16,7 @@ from pyggy.ui.pages.retirement import RetirementPage
 from pyggy.ui.pages.settings import SettingsPage
 from pyggy.ui.pages.suggestions import SuggestionsPage
 from pyggy.ui.pages.this_month import ThisMonthPage
+from pyggy.ui.pages.today import TodayPage
 from pyggy.ui.pages.where_it_went import WhereItWentPage
 from pyggy.ui.tab_host import TabSpec
 
@@ -36,6 +37,16 @@ def _placeholder(title: str, milestone: str, icon: str) -> TabSpec:
 # Order follows the design's sidebar. Review, Transactions and Profile are interim tabs:
 # Review/Transactions move into "Where it went", Profile into first run (decisions, round 5).
 TAB_SPECS: tuple[TabSpec, ...] = (
+    TabSpec(
+        "today",
+        "Today",
+        TodayPage,
+        icon="today",
+        empty=(
+            "Your morning summary appears here: what changed, your holdings, this week’s "
+            "bills and what needs you. Link an account or add one by hand to start."
+        ),
+    ),
     TabSpec(
         "finances",
         "Finances",

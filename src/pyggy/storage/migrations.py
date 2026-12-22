@@ -287,6 +287,25 @@ CREATE TABLE home_values (
     ),
 )
 
+MIGRATIONS += (
+    Migration(
+        3,
+        "dividends per share, from the price service",
+        """
+-- Cash dividends per share on their ex-date (Tiingo divCash). Lets Today say when a fund
+-- fell because it paid a dividend.
+CREATE TABLE dividends (
+    security_id TEXT NOT NULL REFERENCES securities(id),
+    date TEXT NOT NULL,
+    amount TEXT NOT NULL,
+    source TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    PRIMARY KEY (security_id, date, source)
+);
+""",
+    ),
+)
+
 LATEST_VERSION = MIGRATIONS[-1].version
 
 

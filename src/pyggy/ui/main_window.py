@@ -563,5 +563,21 @@ class MainWindow(QMainWindow):
             return
         self.sync_timer.stop()
         self.background.wait(10_000)
+        self._remember_last_seen()
         self.ctx.close()
         super().closeEvent(event)
+
+    def _remember_last_seen(self) -> None:
+        """Today's "what changed" counts from here next time (stored in the encrypted DB)."""
+        if self.ctx.is_demo:
+            return
+        try:
+            db = self.ctx.open_db()
+        except Exception:  # never block quitting
+            return
+        try:
+            from pyggy.storage.repos import planning
+
+            planning.set_setting(db, "last_seen", {"at": utcnow().isoformat()})
+        finally:
+            db.close()

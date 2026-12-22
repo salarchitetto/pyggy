@@ -187,3 +187,38 @@ def latest_closes(db: Database) -> dict[str, tuple[date, Decimal]]:
         "ON p.security_id = last.security_id AND p.date = last.d"
     ).fetchall()
     return {r[0]: (date.fromisoformat(r[1]), Decimal(r[2])) for r in rows}
+
+
+def record_dividends(
+    db: Database, security_id: str, rows: Iterable[tuple[date, Decimal]], source: str
+) -> int:
+    now = ts(utcnow())
+    cur = db.executemany(
+        "INSERT OR IGNORE INTO dividends (security_id, date, amount, source, fetched_at) "
+        "VALUES (?, ?, ?, ?, ?)",
+        [(security_id, day(d), dec(a), source, now) for d, a in rows if a > 0],
+    )
+    return int(cur.rowcount)
+
+
+def recent_closes(db: Database, since: date) -> dict[str, list[tuple[date, Decimal]]]:
+    """Daily closes since ``since`` per security, oldest first (one per day)."""
+    rows = db.execute(
+        "SELECT security_id, date, close FROM prices WHERE date >= ? ORDER BY date",
+        (day(since),),
+    ).fetchall()
+    out: dict[str, dict[date, Decimal]] = {}
+    for sec, d, c in rows:
+        out.setdefault(sec, {})[date.fromisoformat(d)] = Decimal(c)
+    return {k: sorted(v.items()) for k, v in out.items()}
+
+
+def recent_dividends(db: Database, since: date) -> dict[str, list[tuple[date, Decimal]]]:
+    rows = db.execute(
+        "SELECT security_id, date, amount FROM dividends WHERE date >= ? ORDER BY date",
+        (day(since),),
+    ).fetchall()
+    out: dict[str, list[tuple[date, Decimal]]] = {}
+    for sec, d, a in rows:
+        out.setdefault(sec, []).append((date.fromisoformat(d), Decimal(a)))
+    return out

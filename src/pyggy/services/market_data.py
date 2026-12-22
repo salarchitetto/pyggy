@@ -93,7 +93,7 @@ def update_prices(
             try:
                 quota.reserve(db, quota.TIINGO, ticker, now)
                 used_symbols.add(ticker)
-                closes = client.daily_closes(ticker, start, today)
+                rows = client.daily(ticker, start, today)
             except quota.QuotaExceededError as exc:
                 report.warnings.append(str(exc))
                 break
@@ -103,7 +103,10 @@ def update_prices(
                     break
                 report.warnings.append(f"{ticker}: {exc}")
                 continue
-            snapshots.record_prices(db, security_id, closes, TIINGO_SOURCE)
+            snapshots.record_prices(db, security_id, [(d, c) for d, c, _v in rows], TIINGO_SOURCE)
+            snapshots.record_dividends(
+                db, security_id, [(d, v) for d, _c, v in rows], TIINGO_SOURCE
+            )
             report.updated.append(ticker)
     finally:
         client.close()
@@ -127,49 +130,87 @@ def update_mortgage_rate(
     transport: httpx.BaseTransport | None = None,
     now: Now = _now,
 ) -> UpdateReport:
+    return _update_fred(db, secrets, [(MORTGAGE_30Y, RATE_HISTORY_DAYS)], transport, now)
+
+
+# Market facts for Today (daily closes on FRED): S&P 500, Nasdaq Composite, 10-year Treasury.
+MARKET_SERIES = {"SP500": "S&P 500", "NASDAQCOM": "Nasdaq", "DGS10": "10-year Treasury"}
+MARKET_HISTORY_DAYS = 45
+
+
+def update_market_indexes(
+    db: Database,
+    secrets: SecretStore,
+    transport: httpx.BaseTransport | None = None,
+    now: Now = _now,
+) -> UpdateReport:
+    series = [(sid, MARKET_HISTORY_DAYS) for sid in MARKET_SERIES]
+    return _update_fred(db, secrets, series, transport, now)
+
+
+def _update_fred(
+    db: Database,
+    secrets: SecretStore,
+    series: list[tuple[str, int]],
+    transport: httpx.BaseTransport | None,
+    now: Now,
+) -> UpdateReport:
+    """Fetch each FRED series at most about once a day, with the user's own key."""
     report = UpdateReport()
     key = secrets.get(FRED_KEY)
     if not key:
         return report
-    row = db.execute(
-        "SELECT max(date), max(fetched_at) FROM market_series WHERE series_id = ?",
-        (MORTGAGE_30Y,),
-    ).fetchone()
-    last_date = date.fromisoformat(row[0]) if row and row[0] else None
-    last_fetch = to_ts(row[1]) if row and row[1] else None
-    if last_fetch and now() - last_fetch < timedelta(hours=20):
-        report.skipped.append(MORTGAGE_30Y)
-        return report
-    start = (
-        (last_date + timedelta(days=1))
-        if last_date
-        else now().date() - timedelta(days=RATE_HISTORY_DAYS)
-    )
     client = FredClient(key, transport)
     try:
-        quota.reserve(db, quota.FRED, MORTGAGE_30Y, now)
-        observations = client.observations(MORTGAGE_30Y, start)
-    except (quota.QuotaExceededError, ApiError) as exc:
-        report.warnings.append(
-            "FRED rejected the API key." if isinstance(exc, ApiError) and exc.bad_key else str(exc)
-        )
-        return report
+        for series_id, history_days in series:
+            row = db.execute(
+                "SELECT max(date), max(fetched_at) FROM market_series WHERE series_id = ?",
+                (series_id,),
+            ).fetchone()
+            last_date = date.fromisoformat(row[0]) if row and row[0] else None
+            last_fetch = to_ts(row[1]) if row and row[1] else None
+            if last_fetch and now() - last_fetch < timedelta(hours=20):
+                report.skipped.append(series_id)
+                continue
+            start = (
+                (last_date + timedelta(days=1))
+                if last_date
+                else (now().date() - timedelta(days=history_days))
+            )
+            try:
+                quota.reserve(db, quota.FRED, series_id, now)
+                observations = client.observations(series_id, start)
+            except (quota.QuotaExceededError, ApiError) as exc:
+                bad = isinstance(exc, ApiError) and exc.bad_key
+                report.warnings.append("FRED rejected the API key." if bad else str(exc))
+                if bad or isinstance(exc, quota.QuotaExceededError):
+                    break
+                continue
+            fetched = ts(now())
+            db.executemany(
+                "INSERT OR IGNORE INTO market_series (series_id, date, value, source, fetched_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                [(series_id, day(d), dec(v), FRED_SOURCE, fetched) for d, v in observations],
+            )
+            # Remember the check even when there was nothing new, so we don't ask again today.
+            if not observations and last_date:
+                db.execute(
+                    "UPDATE market_series SET fetched_at = ? WHERE series_id = ? AND date = ?",
+                    (fetched, series_id, day(last_date)),
+                )
+            report.updated.append(series_id)
     finally:
         client.close()
-    fetched = ts(now())
-    db.executemany(
-        "INSERT OR IGNORE INTO market_series (series_id, date, value, source, fetched_at) "
-        "VALUES (?, ?, ?, ?, ?)",
-        [(MORTGAGE_30Y, day(d), dec(v), FRED_SOURCE, fetched) for d, v in observations],
-    )
-    # Remember the check even when there was nothing new, so we don't ask again today.
-    if not observations and last_date:
-        db.execute(
-            "UPDATE market_series SET fetched_at = ? WHERE series_id = ? AND date = ?",
-            (fetched, MORTGAGE_30Y, day(last_date)),
-        )
-    report.updated.append(MORTGAGE_30Y)
     return report
+
+
+def market_points(db: Database, series_id: str, limit: int = 30) -> list[tuple[date, Decimal]]:
+    """The latest observations of a FRED series, oldest first."""
+    rows = db.execute(
+        "SELECT date, value FROM market_series WHERE series_id = ? ORDER BY date DESC LIMIT ?",
+        (series_id, limit),
+    ).fetchall()
+    return [(date.fromisoformat(d), Decimal(v)) for d, v in reversed(rows)]
 
 
 @dataclass(frozen=True, slots=True)

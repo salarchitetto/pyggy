@@ -5,8 +5,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -36,6 +37,7 @@ from pyggy.viewmodels.investing import (
 from pyggy.viewmodels.labels import ACCOUNT_TYPE_LABELS, KIND_LABELS, SOURCE_LABELS
 from pyggy.viewmodels.planner import PlannerData, build_planner
 from pyggy.viewmodels.this_month import ThisMonthView, build_this_month
+from pyggy.viewmodels.today import TodayView, build_today
 
 CASH_FLOW_MONTHS = 12
 
@@ -97,6 +99,7 @@ class AppSnapshot:
     retirement: RetirementData | None = None
     home: HomeData | None = None
     this_month: ThisMonthView | None = None
+    today: TodayView | None = None
     planner: PlannerData | None = None
     sync_runs: tuple[Any, ...] = ()
     last_backup: str | None = None
@@ -251,6 +254,13 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
     rows = tuple(row(t) for t in all_txns)
     connections = account_repo.list_connections(db)
     last_sync = max((c.last_synced_at for c in connections if c.last_synced_at), default=None)
+    this_month = build_this_month(
+        finances=finances,
+        posted=classification.posted,
+        accounts=accounts,
+        balances=balances,
+        now_balances_at=now,
+    )
     return AppSnapshot(
         generated_at=now,
         mode=mode,
@@ -307,13 +317,103 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
             savings_apy=Decimal(str(planning.get_setting(db, "savings_apy", "0.04"))),
             now=now,
         ),
-        this_month=build_this_month(
-            finances=finances,
-            posted=classification.posted,
-            accounts=accounts,
-            balances=balances,
-            now_balances_at=now,
+        this_month=this_month,
+        today=_build_today(
+            db,
+            now,
+            finances,
+            this_month,
+            holdings_view,
+            rows,
+            connections_all,
+            home_view,
+            classification.posted,
         ),
+    )
+
+
+def _build_today(
+    db: Database,
+    now: datetime,
+    finances: FinancesView,
+    this_month: ThisMonthView,
+    holdings: Any,
+    rows: Sequence[TxnRow],
+    connections_all: Sequence[Any],
+    home: Any,
+    posted: Sequence[Transaction],
+) -> TodayView:
+    """Inputs for Today: prices and dividends, market facts, and what's new since last open."""
+    from pyggy.services.market_data import market_points
+    from pyggy.viewmodels.greeting import household_names
+
+    today = now.astimezone().date()
+    profile = planning.get_setting(db, "profile", {}) or {}
+    last_seen = planning.get_setting(db, "last_seen", None)
+    closes = snapshots.recent_closes(db, today - timedelta(days=45))
+    dividends = snapshots.recent_dividends(db, today - timedelta(days=10))
+    market = {sid: market_points(db, sid, 30) for sid in ("SP500", "NASDAQCOM", "DGS10")}
+    market["MORTGAGE30US"] = market_points(db, "MORTGAGE30US", 4)
+    since = None
+    if isinstance(last_seen, dict) and last_seen.get("at"):
+        try:
+            since = date.fromisoformat(str(last_seen["at"])[:10])
+        except ValueError:
+            since = None
+    since = since or (today - timedelta(days=1))
+    spends = [t for t in posted if t.amount < 0 and t.kind is TxnKind.SPENDING and t.posted > since]
+    pending = [r for r in rows if r.txn.pending and r.txn.amount < 0]
+    new_total = sum((-t.amount for t in spends), Decimal(0)) + sum(
+        (-r.txn.amount for r in pending), Decimal(0)
+    )
+    over = [(c.category, -c.left) for c in finances.categories if c.left < 0]
+    month_start = today.replace(day=1)
+    biggest: dict[str, tuple[str, date, Decimal]] = {}
+    for t in posted:
+        if t.amount < 0 and t.posted >= month_start and t.category:
+            cur = biggest.get(t.category)
+            if cur is None or -t.amount > cur[2]:
+                biggest[t.category] = (t.merchant or t.description, t.posted, -t.amount)
+    events = list(this_month.events) if this_month else []
+    money_in = [(e.day, e.item, e.amount) for e in events if e.amount > 0]
+    you_pay = [
+        (e.item, e.day, -e.amount)
+        for e in events
+        if e.how == "you pay" and e.amount < 0 and (e.day - today).days <= 5
+    ]
+    last_close = max((c[-1][0] for c in closes.values() if c), default=None)
+    price_time = f"{last_close:%a} 4:00 pm" if last_close else ""
+    mort = market["MORTGAGE30US"]
+    idx = market["SP500"]
+    markets_time = ", ".join(
+        x
+        for x in (
+            f"{idx[-1][0]:%a} close" if idx else "",
+            f"mortgage {mort[-1][0]:%b} {mort[-1][0].day}" if mort else "",
+        )
+        if x
+    )
+    home_rate = getattr(home, "rate_default", None) if home is not None else None
+    return build_today(
+        today=today,
+        names=household_names(profile),
+        positions=holdings.positions,
+        closes=closes,
+        dividends=dividends,
+        bills=finances.bills,
+        money_in=money_in,
+        review_count=sum(1 for r in rows if r.needs_review and not r.txn.pending),
+        reauth_banks=[c.institution for c in connections_all if c.status == "needs_reauth"],
+        you_pay_soon=you_pay,
+        over=over,
+        biggest_in=biggest,
+        new_purchases=(len(spends) + len(pending), new_total, len(pending)),
+        last_seen=last_seen if isinstance(last_seen, dict) else None,
+        market=market,
+        has_fred=any(market.values()),
+        home_rate=home_rate,
+        price_time=price_time,
+        markets_time=markets_time,
     )
 
 
