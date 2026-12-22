@@ -7,8 +7,11 @@ regenerated at each launch, so it can never mix with, or overwrite, real data.
 from __future__ import annotations
 
 from datetime import date
+from decimal import Decimal
 
-from pyggy.demo.household import DemoHousehold, build_demo
+from pyggy.connectors.housing import ListingRecord
+from pyggy.demo.household import LISTINGS, TOWNS, DemoHousehold, build_demo
+from pyggy.services import housing
 from pyggy.services.sync import store_result
 from pyggy.storage.db import Database, connect
 from pyggy.storage.keys import new_key
@@ -30,6 +33,36 @@ def load_demo(db: Database, end: date | None = None) -> DemoHousehold:
         for override in demo.overrides:
             ledger.set_override(db, override)
         planning.set_setting(db, "profile", demo.profile)
+        planning.set_setting(db, "towns", TOWNS)
+        planning.set_setting(
+            db, "home", {"price": "385000", "down_pct": "0.10", "monthly_limit": "3300"}
+        )
+        housing.upsert_listings(
+            db,
+            [
+                ListingRecord(
+                    f"demo-{i}",
+                    address,
+                    town,
+                    "NJ",
+                    "",
+                    Decimal(price),
+                    Decimal(beds),
+                    Decimal(baths),
+                    sqft,
+                    None,
+                    None,
+                    "Single Family",
+                    None,
+                    "Active",
+                    None,
+                    days,
+                )
+                for i, (address, town, price, beds, baths, sqft, days) in enumerate(LISTINGS)
+            ],
+            "demo",
+            demo.result.fetched_at,
+        )
     planning.save_networth_import(db, "demo-networth-history.csv", demo.networth_history)
     return demo
 

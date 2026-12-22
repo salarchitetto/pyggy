@@ -17,6 +17,7 @@ from finance_core.ledger.real_spending import monthly_spending
 from finance_core.models import Account, KindSource, Provenance, Transaction, TxnKind
 from finance_core.networth import NetWorth, accounts_by_id, latest_snapshots, net_worth
 from pyggy import reference
+from pyggy.services import housing
 from pyggy.services.housing import RentCastUsage, rentcast_usage
 from pyggy.services.market_data import Rate, latest_mortgage_rate
 from pyggy.storage.codec import to_ts
@@ -25,6 +26,7 @@ from pyggy.storage.repos import accounts as account_repo
 from pyggy.storage.repos import ledger, planning, snapshots
 from pyggy.storage.repos.accounts import Connection
 from pyggy.viewmodels.finances import FinancesView, build_finances
+from pyggy.viewmodels.home import HomeData, build_home
 from pyggy.viewmodels.investing import (
     HoldingsData,
     RetirementData,
@@ -91,6 +93,7 @@ class AppSnapshot:
     holdings: HoldingsData | None = None  # every investment account
     retirement_holdings: HoldingsData | None = None  # tax-advantaged accounts only
     retirement: RetirementData | None = None
+    home: HomeData | None = None
 
     @property
     def data_as_of(self) -> Provenance:
@@ -172,6 +175,46 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
         peers=reference.scf_peers(),
         trailing_spending=sum(trailing, Decimal(0)) if trailing else Decimal(0),
     )
+    home_settings = planning.get_setting(db, "home", {}) or {}
+    towns_raw = planning.get_setting(db, "towns", []) or []
+    town_values = {}
+    listings_raw = []
+    for t in towns_raw:
+        name, state = str(t.get("name", "")), str(t.get("state", ""))
+        value = housing.town_value(db, name, state)
+        if value is not None:
+            town_values[f"{name.lower()}|{state.upper()}"] = value
+        listings_raw += housing.list_listings(db, name, state)
+    history = [spending[m] for m in sorted(spending) if m < Month.of(now.astimezone().date())]
+    rents = sorted(m.by_category.get("Rent", Decimal(0)) for m in history[-12:])
+    rent = rents[len(rents) // 2] if rents else Decimal(0)
+    taxable = [
+        p
+        for p in holdings_view.positions
+        if p.account.tax_treatment.value == "taxable" and p.cost is not None
+    ]
+    taxable_value = sum((p.value for p in taxable), Decimal(0))
+    taxable_gain = sum((p.gain or Decimal(0) for p in taxable), Decimal(0))
+    fred = latest_mortgage_rate(db)
+    home_view = build_home(
+        today=now.astimezone().date(),
+        settings=home_settings,
+        profile=planning.get_setting(db, "profile", {}) or {},
+        fred_rate=(fred.percent, fred.week) if fred else None,
+        rent=rent,
+        cash=runway.liquid_cash,
+        monthly_spending=runway.monthly_spending,
+        invested=retirement_view.invested,
+        monthly_invest=retirement_view.monthly_default,
+        retirement_spending=retirement_view.spending_default,
+        taxable_gain_share=(taxable_gain / taxable_value) if taxable_value else Decimal(0),
+        tax_years=reference.tax_years(),
+        towns_raw=towns_raw,
+        town_values=town_values,
+        listings_raw=listings_raw,
+        nj_towns=reference.nj_towns(),
+        counties=reference.county_rates(),
+    )
 
     reviews = {r.transaction_id: r for r in classification.review}
 
@@ -229,6 +272,7 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
         holdings=holdings_view,
         retirement_holdings=retirement_holdings,
         retirement=retirement_view,
+        home=home_view,
     )
 
 

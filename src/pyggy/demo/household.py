@@ -149,6 +149,67 @@ START_BALANCES = {
 }
 
 
+# Fictional towns and listings for the Home tab (names from the design canvas).
+TOWNS = [
+    {
+        "name": "Alder Falls",
+        "state": "NJ",
+        "price": "341000",
+        "tax_rate": "1.62",
+        "commute": 38,
+        "over_asking": "2",
+    },
+    {
+        "name": "Marsh Hollow",
+        "state": "NJ",
+        "price": "362000",
+        "tax_rate": "1.48",
+        "commute": 31,
+        "over_asking": "3",
+    },
+    {
+        "name": "Pinmere",
+        "state": "NJ",
+        "price": "385000",
+        "tax_rate": "1.35",
+        "commute": 27,
+        "over_asking": "4",
+    },
+    {
+        "name": "Tarrow Bridge",
+        "state": "NJ",
+        "price": "418000",
+        "tax_rate": "1.21",
+        "commute": 22,
+        "over_asking": "5",
+    },
+    {
+        "name": "Copsey",
+        "state": "NJ",
+        "price": "446000",
+        "tax_rate": "1.30",
+        "commute": 18,
+        "over_asking": "6",
+    },
+]
+LISTINGS = [
+    ("14 Fennel Row", "Alder Falls", 318000, 3, 2, 1420, 41),
+    ("208 Quarry Steps", "Alder Falls", 329500, 3, 1, 1380, 12),
+    ("7 Larder Lane", "Marsh Hollow", 344000, 2, 2, 1210, 23),
+    ("51 Millrace Court", "Alder Falls", 352000, 4, 2, 1760, 6),
+    ("3 Orchard Tier", "Marsh Hollow", 359900, 3, 2, 1505, 9),
+    ("96 Saltbox Road", "Pinmere", 372000, 3, 1, 1340, 30),
+    ("22 Heron Close", "Pinmere", 385000, 3, 2, 1520, 4),
+    ("118 Tollgate Walk", "Marsh Hollow", 389000, 4, 2, 1840, 17),
+    ("5 Lantern Yard", "Pinmere", 396500, 3, 2, 1610, 2),
+    ("40 Bobbin Street", "Tarrow Bridge", 405000, 2, 2, 1190, 55),
+    ("12 Weir View", "Tarrow Bridge", 419000, 3, 2, 1470, 11),
+    ("63 Chandler Rise", "Copsey", 428000, 3, 2, 1390, 8),
+    ("9 Teasel Bank", "Tarrow Bridge", 441000, 4, 3, 1905, 20),
+    ("27 Beacon Mews", "Copsey", 455000, 3, 2, 1555, 3),
+]
+
+
 @dataclass
 class DemoHousehold:
     result: ConnectorResult

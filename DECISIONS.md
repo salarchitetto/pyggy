@@ -4,6 +4,20 @@ Read this before asking a question, so nothing is asked twice. Newest first with
 
 ## 2026-12-21 (round 5: the design arrives)
 
+- **Retirement and Investments decisions** (made by Claude; one to confirm):
+  - **To confirm with the user — "Savings rate" on Retirement:** the design defines it as (invested from checking + 401(k)) ÷ (take-home + 401(k)), i.e. the share of pay invested. Decision 13 defined a broader savings rate (take-home − real spending + payroll contributions). The Retirement tile and summary follow the design ("You're investing X of your pay"); decision 13's figure remains available for other screens.
+  - *Inflation:* the design's notes say 3%; the app uses decision 14's 2.5% and prints whatever value is set.
+  - *Retirement views 2–4* show tax-advantaged accounts (pre-tax, Roth, HSA). Investments shows every investment account.
+  - *Plan vs actual:* the imported spreadsheet tracks net worth, so "Against plan" compares net worth. The projection band (5–9%) is of invested money.
+  - *Peers:* net worth only (Fed SCF 2025). Invested and savings-rate peers need Vanguard data, which isn't included yet.
+  - *"$ paid"* entries are saved (setting `entered_costs`) and shared by both tabs. Test prices are never saved.
+  - *RSU what-if* reads a grant from setting `rsu` (shares, years, first year, vested years, price, shares outstanding). The grant entry form is part of the Settings restyle.
+- **Home decisions** (made by Claude, routine):
+  - Assumptions keep decision 16's values (insurance 0.35%, PMI 0.5%, upkeep 1%, closing 3%) even though the design's sample shows 0.45% and 0.55%. The values are displayed in "What this assumes".
+  - Home price, rent and running costs rise 3% a year (the design's assumption). Retirement impact uses 7% growth in today's dollars.
+  - Calculator sliders are saved (setting `home`) between sessions. Towns live in setting `towns` (name, state, county, optional price, tax rate, commute, typical % over asking). Listings come from RentCast (capped), file import or manual entry; a pasted link is stored with the listing.
+  - The household's cost is shown with the user's share where a partner shares costs. Rent now is the typical monthly Rent category.
+  - Selling investments to close a cash gap estimates federal LTCG at the household's bracket on the taxable account's gain share. State tax isn't included yet.
 - **Scope widened by the user:** "wire everything else up as well", meaning every designed tab is built, not just the MVP four. This supersedes the post-MVP list in decision 30 for the tabs the canvas designs (This month, Where it went, Goals, Suggestions; the Assistant only when local AI is on).
 - **Finances decisions** (made by Claude, routine):
   - *Charts* are drawn with QPainter (not pyqtgraph) to match the design exactly: 3 px rounded bar tops, horizontal rules only, the hover line, a tooltip beside the point, and month columns lined up with the table.
