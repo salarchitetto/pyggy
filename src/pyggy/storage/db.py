@@ -1,0 +1,82 @@
+"""Open the encrypted database."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import sqlcipher3
+
+from pyggy.storage.migrations import apply_migrations
+
+
+class WrongKeyError(RuntimeError):
+    """The key does not open this database, or the file isn't a pyggy database."""
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+def _raw_key_pragma(key_hex: str) -> str:
+    if len(key_hex) != 64 or any(c not in "0123456789abcdef" for c in key_hex.lower()):
+        raise ValueError("database key must be 64 hex characters")
+    return f"PRAGMA key = \"x'{key_hex}'\""
+
+
+class Database:
+    """A thin wrapper around one SQLCipher connection.
+
+    Every thread must open its own ``Database``, since a connection can't be shared across threads.
+    """
+
+    def __init__(self, conn: Any, path: Path | None) -> None:
+        self.conn = conn
+        self.path = path
+
+    def execute(self, sql: str, params: tuple[Any, ...] | dict[str, Any] = ()) -> Any:
+        return self.conn.execute(sql, params)
+
+    def executemany(self, sql: str, rows: list[tuple[Any, ...]]) -> Any:
+        return self.conn.executemany(sql, rows)
+
+    @contextmanager
+    def transaction(self) -> Iterator[Database]:
+        self.conn.execute("BEGIN IMMEDIATE")
+        try:
+            yield self
+        except BaseException:
+            self.conn.execute("ROLLBACK")
+            raise
+        self.conn.execute("COMMIT")
+
+    def close(self) -> None:
+        self.conn.close()
+
+    def __enter__(self) -> Database:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+
+def connect(path: Path | str, key_hex: str, *, migrate: bool = True) -> Database:
+    """Open (or create) the database at ``path`` with a raw 256-bit key."""
+    conn = sqlcipher3.connect(str(path), isolation_level=None, check_same_thread=True)
+    conn.execute("PRAGMA cipher_log_level = NONE")
+    conn.execute(_raw_key_pragma(key_hex))
+    try:
+        conn.execute("SELECT count(*) FROM sqlite_master").fetchone()
+    except sqlcipher3.DatabaseError as exc:
+        conn.close()
+        raise WrongKeyError("could not open the database with this key") from exc
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute("PRAGMA journal_mode = WAL")
+    conn.execute("PRAGMA secure_delete = ON")
+    db = Database(conn, Path(path) if str(path) != ":memory:" else None)
+    if migrate:
+        apply_migrations(conn, utcnow().isoformat())
+    return db
