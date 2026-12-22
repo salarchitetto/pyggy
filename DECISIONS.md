@@ -192,3 +192,10 @@ The user accepted recommendations 1–20 with the changes below, and added 21–
   small sizes. The full coiled Monty appears on the First run welcome, the "Nothing here yet"
   screens and Settings → About. The SVGs are copied from the canvas into
   `src/pyggy/ui/design/mascot/`.
+- **Start screen on every launch.** It shows Monty, the name, the version and today's date.
+  - The first time, it offers your own data or the sample household.
+  - Once you're set up, it greets you by time of day and first names while your numbers load.
+    It stays at least 1.6 s and at most 10 s.
+  - Names are read from the encrypted database after it unlocks; they are never copied into
+    the plain settings file.
+  - Starting in the tray at login skips the screen.

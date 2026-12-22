@@ -1,4 +1,8 @@
-# pyggy
+<p align="center">
+  <img src="src/pyggy/ui/design/mascot/monty.svg" width="180" alt="Monty, pyggy's mascot: a pig-headed python coiled up like a stack of coins">
+</p>
+
+<h1 align="center">pyggy</h1>
 
 An open-source, **local-first** personal finance desktop app. Linux first; Windows and macOS
 builds come later.
@@ -18,7 +22,7 @@ answers:
 
 Try it with a made-up household (nothing is sent anywhere): `uv run pyggy --demo`
 
-Meet **Monty**, pyggy's mascot: a pig-headed python coiled up like a stack of coins.
+That's **Monty** up top, pyggy's mascot: a pig-headed python coiled up like a stack of coins.
 
 ## You bring your own keys
 

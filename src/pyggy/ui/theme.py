@@ -200,6 +200,7 @@ QWidget#sidebar {{ background: {c["bg"]}; }}
 QLabel {{ color: {c["ink"]}; background: transparent; }}
 QLabel[muted="true"] {{ color: {c["muted"]}; }}
 QLabel#brand {{ {_px("tab_title", small)} padding: 0; }}
+QLabel#startName {{ font-size: 34px; font-weight: 700; color: {c["ink"]}; }}
 QLabel#tabTitle {{ {_px("tab_title", small)} }}
 QLabel#cardTitle {{ {_px("card_title", small)} }}
 QLabel[styleName="label"] {{ {_px("label", small)} color: {c["muted"]}; }}
