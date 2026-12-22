@@ -7,7 +7,7 @@ A 25% cushion means a 25% drop takes you back to even: cushion = 1 - average cos
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -164,7 +164,7 @@ def totals(positions: Sequence[Position]) -> PositionTotals:
     )
 
 
-def summary_sentence(t: PositionTotals, money: object) -> str:
+def summary_sentence(t: PositionTotals, money: Callable[[Decimal], str]) -> str:
     """Investments summary template (also Retirement views 2-4).
 
     1. Your investments are worth {value}.
@@ -172,12 +172,12 @@ def summary_sentence(t: PositionTotals, money: object) -> str:
        {is | are} worth less than you paid. / …and every holding is worth more than you paid.
        Missing costs: add "leaving out {count} fund(s) with no cost entered".
     """
-    fmt_money = money  # a callable: Decimal -> str
-    first = f"Your investments are worth {fmt_money(t.value)}."  # type: ignore[operator]
+    fmt_money = money
+    first = f"Your investments are worth {fmt_money(t.value)}."
     if t.count == 0:
         return first
     direction = "more" if t.gain >= 0 else "less"
-    second = f"That’s {fmt_money(abs(t.gain))} {direction} than you paid"  # type: ignore[operator]
+    second = f"That’s {fmt_money(abs(t.gain))} {direction} than you paid"
     if t.missing_cost:
         n = t.missing_cost
         second += f", leaving out {n} fund{'s' if n != 1 else ''} with no cost entered"

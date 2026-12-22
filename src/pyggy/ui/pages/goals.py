@@ -1,0 +1,308 @@
+"""Goals tab (canvas "Goals") plus contribution-limit trackers (spec 8)."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import date
+from decimal import Decimal, InvalidOperation
+from typing import TYPE_CHECKING
+
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPen
+from PySide6.QtWidgets import QHBoxLayout, QTableWidget, QTableWidgetItem, QWidget
+
+from finance_core.goals import summary
+from pyggy.storage.repos import planning
+from pyggy.ui import theme
+from pyggy.ui.dialogs import ask_text
+from pyggy.ui.pages.common import METER_ROLE, MeterDelegate, make_table
+from pyggy.ui.pages.investing import _fit, _item
+from pyggy.ui.pages.investments import scroll_body
+from pyggy.ui.tab_host import TabPage, UiState
+from pyggy.ui.widgets import Card, Summary, Tile, button, label
+from pyggy.viewmodels import format as fmt
+from pyggy.viewmodels.snapshot import AppSnapshot
+
+if TYPE_CHECKING:
+    from pyggy.storage.db import Database
+    from pyggy.ui.main_window import MainWindow
+
+SPAN_MONTHS = 60
+
+
+class Timeline(QWidget):
+    """One bar per goal from today to its finish; the tick marks the target date."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.rows: list[tuple[str, int | None, int | None, bool]] = []
+        self.start = date(2000, 1, 1)
+        theme.manager().changed.connect(self.update)
+
+    def set_rows(self, rows: list[tuple[str, int | None, int | None, bool]], start: date) -> None:
+        self.rows, self.start = rows, start
+        self.setFixedHeight(28 * len(rows) + 26)
+        self.update()
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt API
+        c = theme.manager().colors
+        mgr = theme.manager()
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setFont(theme.make_font("label", mgr.small, mgr.family))
+        left, right = 160, self.width() - 12
+        width = right - left
+        for year in range(0, SPAN_MONTHS + 1, 12):
+            x = left + year / SPAN_MONTHS * width
+            p.setPen(QPen(QColor(c["rule"]), 1))
+            p.drawLine(int(x), 0, int(x), self.height() - 18)
+            p.setPen(QColor(c["muted"]))
+            p.drawText(
+                QRectF(x - 30, self.height() - 16, 60, 16),
+                Qt.AlignmentFlag.AlignCenter,
+                str(self.start.year + year // 12),
+            )
+        for i, (name, finish, target, late) in enumerate(self.rows):
+            y = 4 + i * 28
+            p.setPen(QColor(c["ink"]))
+            p.drawText(QRectF(0, y, left - 8, 20), Qt.AlignmentFlag.AlignVCenter, name)
+            if finish is not None:
+                w = min(finish, SPAN_MONTHS) / SPAN_MONTHS * width
+                p.setPen(Qt.PenStyle.NoPen)
+                p.setBrush(QColor(c["spend"] if late else c["inv"]))
+                p.drawRoundedRect(QRectF(left, y + 5, max(3.0, w), 10), 3, 3)
+            if target is not None and target <= SPAN_MONTHS:
+                x = left + target / SPAN_MONTHS * width
+                p.fillRect(QRectF(x - 1, y, 2, 20), QColor(c["ink"]))
+        p.end()
+
+
+class GoalsPage(TabPage):
+    def __init__(self, window: MainWindow) -> None:
+        super().__init__(window)
+        self.snapshot: AppSnapshot | None = None
+        self._loading = False
+        lay = scroll_body(self)
+        self.summary = Summary()
+        lay.addWidget(self.summary)
+        tiles = QHBoxLayout()
+        tiles.setSpacing(8)
+        self.t_aside = Tile("hero", "Set aside", lead=True)
+        self.t_track = Tile("butter", "On track")
+        self.t_month = Tile("sky", "Each month")
+        self.t_next = Tile("mist", "Next to finish")
+        for t, stretch in (
+            (self.t_aside, 13),
+            (self.t_track, 10),
+            (self.t_month, 10),
+            (self.t_next, 10),
+        ):
+            tiles.addWidget(t, stretch)
+        lay.addLayout(tiles)
+        self.when = Card("When you’ll get there")
+        self.when.add_header_widget(label("At this pace, est. · tick = target date", muted=True))
+        self.timeline = Timeline()
+        self.when.body.addWidget(self.timeline)
+        lay.addWidget(self.when)
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        self.list_card = Card("Your goals")
+        self.list_card.add_header_widget(button("Add a goal…", self._add))
+        self.list_card.add_header_widget(button("Remove", self._remove))
+        self.table = make_table(["Goal", "Progress", "Saved", "Target", "Each month", "Status"])
+        self.table.setItemDelegateForColumn(1, MeterDelegate(self.table))
+        self.table.setEditTriggers(QTableWidget.EditTrigger.DoubleClicked)
+        self.table.itemChanged.connect(self._edited)
+        self.list_card.body.addWidget(self.table)
+        self.list_card.body.addWidget(
+            label("Double-click Saved, Target or Each month to change it.", muted=True)
+        )
+        self.enough = label("", muted=True, wrap=True)
+        self.list_card.body.addWidget(self.enough)
+        self.limits = Card("Contribution limits this year")
+        self.limit_table = make_table(["Account", "Used", "Limit", "Room", "Deadline"])
+        self.limit_table.setItemDelegateForColumn(1, MeterDelegate(self.limit_table))
+        self.limits.body.addWidget(self.limit_table)
+        self.limits.body.addWidget(
+            label(
+                "Includes paychecks still to come this year. Limits from the IRS for your age.",
+                muted=True,
+                wrap=True,
+            )
+        )
+        row.addWidget(self.list_card, 3)
+        row.addWidget(self.limits, 2)
+        lay.addLayout(row)
+        lay.addStretch()
+
+    def show_snapshot(self, snapshot: AppSnapshot, ui: UiState) -> None:
+        self.snapshot = snapshot
+        p = snapshot.planner
+        if p is None:
+            return
+        hide = ui.hide_amounts
+        today = p.today
+        self.summary.setText(summary(p.goals, today, lambda v: fmt.money(v, hidden=hide)))
+        when = fmt.when_short(snapshot.generated_at, snapshot.generated_at, comma=True)
+        where = ", ".join(p.set_aside_accounts) or "your savings"
+        allocated = sum((g.saved for g in p.goals), Decimal(0))
+        self.t_aside.set(
+            fmt.money(p.set_aside, hidden=hide),
+            f"in {where}"
+            + (f"; goals count {fmt.money(allocated, hidden=hide)}" if allocated else ""),
+            when,
+            hidden=hide,
+        )
+        open_goals = [g for g in p.goals if not g.done]
+        on = [g for g in open_goals if g.on_track(today)]
+        self.t_track.set(f"{len(on)} of {len(open_goals)}", "goals still to finish", when)
+        monthly = sum((g.monthly for g in open_goals), Decimal(0))
+        self.t_month.set(fmt.money(monthly, hidden=hide), "going into goals", when, hidden=hide)
+        nxt = min(
+            (g for g in open_goals if g.finish(today)),
+            key=lambda g: g.finish(today) or date.max,
+            default=None,
+        )
+        f = nxt.finish(today) if nxt else None
+        self.t_next.set(
+            f"{f:%b %Y}" if f else "–",
+            nxt.name if nxt else "nothing is going in",
+            when,
+            estimate=bool(nxt),
+        )
+
+        def months_to(d: date | None) -> int | None:
+            return None if d is None else (d.year - today.year) * 12 + d.month - today.month
+
+        self.timeline.set_rows(
+            [
+                (g.name, g.months_left(), months_to(g.target_date), not g.on_track(today))
+                for g in p.goals
+                if not g.done
+            ],
+            today,
+        )
+        self._loading = True
+        self.goals = list(p.goals)
+        self.table.setRowCount(len(p.goals))
+        for r, g in enumerate(p.goals):
+            meter = QTableWidgetItem()
+            meter.setData(METER_ROLE, (float(g.saved / g.target) if g.target else 0.0, hide))
+            meter.setFlags(meter.flags() & ~Qt.ItemFlag.ItemIsEditable)
+            status = (
+                "Done"
+                if g.done
+                else "On track"
+                if g.on_track(today)
+                else f"Needs {fmt.money((g.needed_monthly(today) or 0) - g.monthly)} more a month"
+            )
+            cells = [
+                _item(g.name, False),
+                meter,
+                self._edit_item(g.saved, hide),
+                self._edit_item(g.target, hide),
+                self._edit_item(g.monthly, hide),
+                _item(status, False),
+            ]
+            if not g.on_track(today):
+                cells[5].setForeground(self.window_ref.palette().brightText())
+            for c, item in enumerate(cells):
+                self.table.setItem(r, c, item)
+        _fit(self.table, len(p.goals), fixed={1: 110})
+        self._loading = False
+        ret = snapshot.retirement
+        if ret is not None:
+            o = ret.outlook(ret.growth_default, ret.monthly_default, ret.spending_default)
+            self.enough.setText(
+                f"Your long-term goal, “enough”, is on the Retirement tab: "
+                f"{fmt.money(ret.invested, hidden=hide)} of "
+                f"{fmt.money(o.enough, hidden=hide)}."
+            )
+        self.limit_table.setRowCount(len(p.trackers))
+        for i, t in enumerate(p.trackers):
+            used = t.used + t.planned
+            meter = QTableWidgetItem()
+            meter.setData(METER_ROLE, (float(used / t.limit) if t.limit else 0.0, hide))
+            cells = [
+                _item(t.name, False),
+                meter,
+                _item(fmt.money(t.limit)),
+                _item(fmt.money(max(Decimal(0), t.limit - used), hidden=hide)),
+                _item(t.deadline, muted=True),
+            ]
+            for c, item in enumerate(cells):
+                self.limit_table.setItem(i, c, item)
+        _fit(self.limit_table, len(p.trackers), fixed={1: 110})
+
+    @staticmethod
+    def _edit_item(value: Decimal, hide: bool) -> QTableWidgetItem:
+        item = _item(fmt.money(value, hidden=hide))
+        item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
+        return item
+
+    def _save(self, goals: list[dict[str, str]], message: str) -> None:
+        def work(db: Database) -> None:
+            planning.set_setting(db, "goals", goals)
+
+        self.window_ref.write(work, message)
+
+    def _raw(self) -> list[dict[str, str]]:
+        out = []
+        for g in self.goals:
+            entry = {
+                "id": g.id,
+                "name": g.name,
+                "saved": str(g.saved),
+                "target": str(g.target),
+                "monthly": str(g.monthly),
+            }
+            if g.target_date:
+                entry["date"] = g.target_date.isoformat()
+            out.append(entry)
+        return out
+
+    def _edited(self, item: QTableWidgetItem) -> None:
+        if self._loading or item.column() not in (2, 3, 4):
+            return
+        try:
+            value = Decimal(item.text().replace("$", "").replace(",", ""))
+        except InvalidOperation:
+            return
+        raw = self._raw()
+        raw[item.row()][{2: "saved", 3: "target", 4: "monthly"}[item.column()]] = str(value)
+        self._save(raw, "Goal updated.")
+
+    def _add(self) -> None:
+        text = ask_text(
+            self,
+            "Add a goal",
+            "Name, target, monthly amount and target date, e.g. "
+            "“New laptop, 2400, 200, 2027-09-01”. Date is optional.",
+        )
+        if not text:
+            return
+        parts = [p.strip() for p in text.split(",")]
+        try:
+            entry = {
+                "id": uuid.uuid4().hex[:8],
+                "name": parts[0],
+                "saved": "0",
+                "target": str(Decimal(parts[1])),
+                "monthly": str(Decimal(parts[2])),
+            }
+            if len(parts) > 3 and parts[3]:
+                entry["date"] = date.fromisoformat(parts[3]).isoformat()
+        except (IndexError, InvalidOperation, ValueError):
+            self.window_ref.notify("Couldn't read that: name, target, monthly, date.")
+            return
+        self._save([*self._raw(), entry], f"Added {parts[0]}.")
+
+    def _remove(self) -> None:
+        row = self.table.currentRow()
+        if not 0 <= row < len(getattr(self, "goals", [])):
+            self.window_ref.notify("Pick a goal first.")
+            return
+        raw = self._raw()
+        name = raw[row]["name"]
+        del raw[row]
+        self._save(raw, f"Removed {name}.")

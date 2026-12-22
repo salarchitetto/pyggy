@@ -35,6 +35,43 @@ def load_demo(db: Database, end: date | None = None) -> DemoHousehold:
         planning.set_setting(db, "profile", demo.profile)
         planning.set_setting(db, "towns", TOWNS)
         planning.set_setting(
+            db,
+            "goals",
+            [
+                {
+                    "id": "emergency",
+                    "name": "Emergency fund",
+                    "saved": "18000",
+                    "target": "25000",
+                    "monthly": "600",
+                    "date": "2027-12-01",
+                },
+                {
+                    "id": "trip",
+                    "name": "Trip to Lisbon",
+                    "saved": "1800",
+                    "target": "4500",
+                    "monthly": "500",
+                    "date": "2027-06-01",
+                },
+                {
+                    "id": "down",
+                    "name": "Home down payment",
+                    "saved": "8000",
+                    "target": "45000",
+                    "monthly": "400",
+                    "date": "2029-06-01",
+                },
+                {
+                    "id": "car",
+                    "name": "Car repair buffer",
+                    "saved": "1500",
+                    "target": "1500",
+                    "monthly": "0",
+                },
+            ],
+        )
+        planning.set_setting(
             db, "home", {"price": "385000", "down_pct": "0.10", "monthly_limit": "3300"}
         )
         housing.upsert_listings(

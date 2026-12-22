@@ -34,6 +34,7 @@ from pyggy.viewmodels.investing import (
     build_retirement,
 )
 from pyggy.viewmodels.labels import ACCOUNT_TYPE_LABELS, KIND_LABELS, SOURCE_LABELS
+from pyggy.viewmodels.planner import PlannerData, build_planner
 from pyggy.viewmodels.this_month import ThisMonthView, build_this_month
 
 CASH_FLOW_MONTHS = 12
@@ -96,6 +97,7 @@ class AppSnapshot:
     retirement: RetirementData | None = None
     home: HomeData | None = None
     this_month: ThisMonthView | None = None
+    planner: PlannerData | None = None
 
     @property
     def data_as_of(self) -> Provenance:
@@ -275,6 +277,25 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
         retirement_holdings=retirement_holdings,
         retirement=retirement_view,
         home=home_view,
+        planner=build_planner(
+            today=now.astimezone().date(),
+            accounts=accounts,
+            balances=balances,
+            posted=classification.posted,
+            year_flows=year_flows,
+            flows=flows,
+            spending=spending,
+            payroll=payroll,
+            profile=planning.get_setting(db, "profile", {}) or {},
+            tax_years=reference.tax_years(),
+            positions=holdings_view.positions,
+            to_review=len(classification.review),
+            goals_raw=planning.get_setting(db, "goals", []) or [],
+            states=planning.get_setting(db, "suggestions_state", {}) or {},
+            monthly_spending=runway.monthly_spending,
+            savings_apy=Decimal(str(planning.get_setting(db, "savings_apy", "0.04"))),
+            now=now,
+        ),
         this_month=build_this_month(
             finances=finances,
             posted=classification.posted,
