@@ -14,7 +14,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QLineEdit
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
 from finance_core.abroad import CountryOutcome, CountryRule, country_outcome
 from finance_core.retirement import month_to_date
@@ -24,7 +24,7 @@ from pyggy.ui.pages.common import make_table
 from pyggy.ui.pages.investing import _fit, _item
 from pyggy.ui.pages.investments import scroll_body
 from pyggy.ui.tab_host import TabPage, UiState
-from pyggy.ui.widgets import Card, Tile, button, label
+from pyggy.ui.widgets import Card, SegmentedSwitch, Tile, button, label
 from pyggy.viewmodels import format as fmt
 from pyggy.viewmodels.snapshot import AppSnapshot
 
@@ -68,6 +68,17 @@ def _rule(c: dict[str, Any]) -> CountryRule:
     )
 
 
+def _clear(layout: QVBoxLayout) -> None:
+    while layout.count():
+        item = layout.takeAt(0)
+        if item is None:
+            continue
+        if item.widget() is not None:
+            item.widget().deleteLater()  # type: ignore[union-attr]
+        elif item.layout() is not None:
+            _clear(item.layout())  # type: ignore[arg-type]
+
+
 def last_friday(year: int, month: int) -> date:
     d = date(year, month, calendar.monthrange(year, month)[1])
     while d.weekday() != 4:
@@ -105,10 +116,12 @@ class QuitPage(TabPage):
         self.big.setObjectName("tabTitle")
         self.big.setWordWrap(True)
         lay.addWidget(self.big)
-        self.polite = QCheckBox("Say it politely")
-        self.polite.setChecked(window.pref_bool("quit_polite", False))
+        self.why = label("", muted=True, wrap=True)
+        lay.addWidget(self.why)
+        self.polite = QPushButton("Say it politely")
+        self.polite.setCheckable(True)
+        self.polite.setChecked(window.pref_bool("quit_polite", True))  # Politely by default
         self.polite.toggled.connect(self._polite)
-        lay.addWidget(self.polite)
         tiles = QHBoxLayout()
         tiles.setSpacing(8)
         self.t_when = Tile("hero", "When you can quit", lead=True)
@@ -126,34 +139,131 @@ class QuitPage(TabPage):
         row = QHBoxLayout()
         row.setSpacing(8)
         self.countries = Card("Quit sooner somewhere else")
+        self.filter = SegmentedSwitch(["All", "Quit now"], 0)
+        self.filter.changed.connect(lambda _i: self._rerender())
+        self.countries.add_header_widget(self.filter)
         self.countries.add_header_widget(button("Add a country…", self._add_country))
         self.countries.add_header_widget(button("Remove", self._remove_country))
         self.table = make_table(
             ["Country", "When you could go", "Sooner by", "A month there", "Enough there"]
         )
         self.countries.body.addWidget(self.table)
-        extra_row = QHBoxLayout()
-        extra_row.addWidget(label("Extra a year if you move (health insurance, trips home): $"))
-        self.extra = QLineEdit(str(window.prefs.value("abroad_extra", DEFAULT_EXTRA)))
-        self.extra.setMaximumWidth(100)
-        self.extra.editingFinished.connect(self._extra_changed)
-        extra_row.addWidget(self.extra)
-        extra_row.addStretch()
-        self.countries.body.addLayout(extra_row)
+        self.table.itemSelectionChanged.connect(self._show_detail)
         self.countries_note = label("", muted=True, wrap=True)
         self.countries.body.addWidget(self.countries_note)
         self.notice = Card("Before you hand in your notice")
         self.notice_text = label("", wrap=True)
         self.notice.body.addWidget(self.notice_text)
+        self.numbers = Card("Your numbers")
+        self.numbers.add_header_widget(button("Reset", self._reset_numbers))
+        self.f_spend, self.f_invest = QLineEdit(), QLineEdit()
+        self.extra = QLineEdit(str(window.prefs.value("abroad_extra", DEFAULT_EXTRA)))
+        for title, edit in (
+            ("Yearly spending when retired", self.f_spend),
+            ("Investing a month", self.f_invest),
+            ("Extra a year if you move", self.extra),
+        ):
+            r_ = QHBoxLayout()
+            r_.addWidget(label(title), 1)
+            r_.addWidget(label("$"))
+            edit.setMaximumWidth(110)
+            edit.editingFinished.connect(self._numbers_changed)
+            r_.addWidget(edit)
+            self.numbers.body.addLayout(r_)
+        self.numbers.body.addWidget(
+            label(
+                "Extra covers health insurance and trips home. The "
+                "other two are shared with Retirement.",
+                muted=True,
+                wrap=True,
+            )
+        )
+        self.detail = Card("")
+        self.detail_rows = QVBoxLayout()
+        self.detail.body.addLayout(self.detail_rows)
+        self.detail.hide()
+        right = QVBoxLayout()
+        right.setSpacing(8)
+        right.addWidget(self.numbers)
+        right.addWidget(self.detail)
+        right.addWidget(self.notice)
+        right.addStretch()
         row.addWidget(self.countries, 3)
-        row.addWidget(self.notice, 2)
+        row.addLayout(right, 2)
         lay.addLayout(row)
         lay.addStretch()
 
+    def header_widget(self) -> QWidget | None:
+        return self.polite
+
     def _polite(self, on: bool) -> None:
         self.window_ref.prefs.setValue("quit_polite", on)
+        self._rerender()
+
+    def _rerender(self) -> None:
         if self.snapshot is not None:
-            self.show_snapshot(self.snapshot, UiState())
+            self.show_snapshot(self.snapshot, self.window_ref.ui_state)
+
+    def _plan(self, r: Any) -> tuple[Decimal, Decimal]:
+        """Yearly spending and monthly investing: shared with Retirement's sliders."""
+        shared = getattr(self.window_ref, "shared_plan", None) or {}
+        return (
+            shared.get("spending", r.spending_default),
+            shared.get("monthly", r.monthly_default),
+        )
+
+    def _numbers_changed(self) -> None:
+        self.window_ref.prefs.setValue("abroad_extra", self.extra.text().strip())
+        spend, invest = (
+            _dec(self.f_spend.text(), Decimal(-1)),
+            _dec(self.f_invest.text(), Decimal(-1)),
+        )
+        shared = dict(getattr(self.window_ref, "shared_plan", None) or {})
+        if spend >= 0:
+            shared["spending"] = spend
+        if invest >= 0:
+            shared["monthly"] = invest
+        self.window_ref.shared_plan = shared  # type: ignore[attr-defined]
+        ret = self.window_ref.hosts.get("retirement")
+        if ret is not None and ret.page is not None:
+            ret.page.apply_shared()  # type: ignore[attr-defined]
+        self._rerender()
+
+    def _reset_numbers(self) -> None:
+        self.window_ref.shared_plan = {}  # type: ignore[attr-defined]
+        self.extra.setText(DEFAULT_EXTRA)
+        self.window_ref.prefs.setValue("abroad_extra", DEFAULT_EXTRA)
+        ret = self.window_ref.hosts.get("retirement")
+        if ret is not None and ret.page is not None:
+            ret.page._reset()  # type: ignore[attr-defined]
+        self._rerender()
+
+    def _show_detail(self) -> None:
+        row = self.table.currentRow()
+        rows = getattr(self, "_shown_rows", [])
+        if not 0 <= row < len(rows) or self.snapshot is None or self.snapshot.retirement is None:
+            self.detail.hide()
+            return
+        x, r = rows[row], self.snapshot.retirement
+        hide = self.window_ref.ui_state.hide_amounts
+        spend, _inv = self._plan(r)
+        _clear(self.detail_rows)
+        self.detail.set_title(x.rule.name)
+        go = "Now" if x.now else (f"{x.go:%B %Y}, est." if x.go else x.blocked or "Not in 60 years")
+        for k, v in (
+            ("You could go", go),
+            ("A month there", fmt.money(x.cost_year / 12, hidden=hide)),
+            ("A month at home", fmt.money(spend / 12, hidden=hide)),
+            ("Enough there", fmt.money(x.enough, hidden=hide)),
+            ("You have", fmt.money(r.invested, hidden=hide)),
+        ):
+            rr = QHBoxLayout()
+            rr.addWidget(label(k, muted=True), 1)
+            rr.addWidget(label(v))
+            self.detail_rows.addLayout(rr)
+        if x.rule.local:
+            self.detail_rows.addWidget(label(f"To stay: {x.rule.route}. {x.rule.local}", wrap=True))
+        self.detail.show()
 
     def show_snapshot(self, snapshot: AppSnapshot, ui: UiState) -> None:
         self.snapshot = snapshot
@@ -161,10 +271,24 @@ class QuitPage(TabPage):
         if r is None:
             return
         hide = ui.hide_amounts
-        o = r.outlook(r.growth_default, r.monthly_default, r.spending_default)
+        spend, invest = self._plan(r)
+        if not self.f_spend.hasFocus():
+            self.f_spend.setText(f"{spend:,.0f}")
+        if not self.f_invest.hasFocus():
+            self.f_invest.setText(f"{invest:,.0f}")
+        o = r.outlook(r.growth_default, invest, spend)
         reach = month_to_date(r.today, o.reach_mid) if o.reach_mid is not None else None
         ahead = r.plan_now is None or r.actual_now >= r.plan_now
         self.big.setText(quit_line(o.progress, reach, ahead, self.polite.isChecked(), r.today))
+        self.why.setText(
+            f"The same sum as Retirement: “enough” is {fmt.money(o.enough, hidden=hide)}, "
+            f"25 times {fmt.money(spend, hidden=hide)} a year, at {r.growth_default:.0%} growth, "
+            "in today’s dollars."
+        )
+        show_abroad = (snapshot.profile or {}).get("show_abroad", True) is not False
+        self.countries.setVisible(show_abroad)
+        self.t_else.setVisible(show_abroad)
+        self.t_now.setVisible(show_abroad)
         when = fmt.when_short(r.invested_as_of, snapshot.generated_at, comma=True)
         self.t_when.set(
             f"{reach:%b %Y}" if reach else "–",
@@ -188,7 +312,11 @@ class QuitPage(TabPage):
             estimate=bool(best),
         )
         now_n = sum(1 for x in rows if x.now)
-        self.t_now.set(str(now_n), "countries you could stay in", when)
+        self.t_now.set(f"{now_n} of {len(rows)}", "countries you could stay in", when)
+        self.filter.group.button(1).setText(f"Quit now ({now_n})")
+        if self.filter.current() == 1:
+            rows = [x for x in rows if x.now]
+        self._shown_rows = rows
         self.table.setRowCount(len(rows))
         for i, x in enumerate(rows):
             sooner = ""
@@ -247,10 +375,10 @@ class QuitPage(TabPage):
                 rule,
                 today=r.today,
                 invested=r.invested,
-                monthly=r.monthly_default,
+                monthly=self._plan(r)[1],
                 growth=r.growth_default,
                 inflation=r.inflation,
-                spending_year=r.spending_default,
+                spending_year=self._plan(r)[0],
                 extra_year=extra,
                 multiple=r.enough_multiple,
                 age=r.age,
@@ -259,11 +387,6 @@ class QuitPage(TabPage):
         ]
         far = date(9999, 1, 1)
         return sorted(outcomes, key=lambda o: (not o.now, o.go or far, o.rule.name))
-
-    def _extra_changed(self) -> None:
-        self.window_ref.prefs.setValue("abroad_extra", self.extra.text().strip())
-        if self.snapshot is not None:
-            self.show_snapshot(self.snapshot, self.window_ref.ui_state)
 
     def _add_country(self) -> None:
         text = ask_text(

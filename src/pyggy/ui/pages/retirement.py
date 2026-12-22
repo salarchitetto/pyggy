@@ -61,6 +61,7 @@ class RetirementPage(HoldingsTabs):
 
     def __init__(self, window: MainWindow) -> None:
         self.growth = self.monthly = self.spending = None
+        self._loading_sliders = False
         super().__init__(window)
         self.stack.setCurrentIndex(0)
 
@@ -151,10 +152,25 @@ class RetirementPage(HoldingsTabs):
         self.controls.body.addLayout(row)
         return slider
 
+    def apply_shared(self) -> None:
+        """When to quit's "Your numbers" are shared with these sliders."""
+        shared = getattr(self.window_ref, "shared_plan", None) or {}
+        if "monthly" in shared:
+            self.s_monthly.setValue(int(shared["monthly"] / 100))
+        if "spending" in shared:
+            self.s_spend.setValue(int(shared["spending"] / 1000))
+
     def _values(self, r: RetirementData) -> tuple[Decimal, Decimal, Decimal]:
         growth = Decimal(self.s_growth.value()) / 1000
         monthly = Decimal(self.s_monthly.value() * 100)
         spending = Decimal(self.s_spend.value() * 1000)
+        if self.snapshot is not None and not self._loading_sliders:
+            shared = {}
+            if self.s_monthly.value() != int(r.monthly_default / 100):
+                shared["monthly"] = monthly
+            if self.s_spend.value() != int(r.spending_default / 1000):
+                shared["spending"] = spending
+            self.window_ref.shared_plan = shared  # type: ignore[attr-defined]
         self.s_growth.property("figure").setText(f"{growth:.1%}")
         self.s_monthly.property("figure").setText(fmt.money(monthly, hidden=self.ui.hide_amounts))
         self.s_spend.property("figure").setText(fmt.money(spending, hidden=self.ui.hide_amounts))
@@ -173,13 +189,18 @@ class RetirementPage(HoldingsTabs):
             slider.setMaximum(max(slider.maximum(), value))
             slider.setValue(value)
             slider.blockSignals(False)
+        self.window_ref.shared_plan = {}  # type: ignore[attr-defined]
         self._render()
 
     def show_snapshot(self, snapshot: AppSnapshot, ui: UiState) -> None:
         first = self.snapshot is None
         self.snapshot, self.ui = snapshot, ui
         if first:
+            shared = dict(getattr(self.window_ref, "shared_plan", None) or {})
             self._reset()
+            if shared:  # When to quit changed the numbers before this tab was opened
+                self.window_ref.shared_plan = shared  # type: ignore[attr-defined]
+                self.apply_shared()
         if self.stack.currentIndex() == 0:
             self._render()
         else:

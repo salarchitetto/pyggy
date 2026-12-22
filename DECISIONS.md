@@ -315,3 +315,11 @@ The user accepted recommendations 1–20 with the changes below, and added 21–
   "no break" states but marks them unverified, so the app says "may give a tax break" for
   every state. A row only says "doesn't give" once its official state source and date are
   filled in. That checking is still to do before any release.
+- **When to quit, re-checked against its updated board:**
+  - "Say it politely" is a header toggle, on by default.
+  - A "why" line explains the sum.
+  - The countries have an All / Quit now filter, and selecting one shows its detail (when,
+    cost, enough, what you have, what it takes to stay).
+  - "Your numbers" (yearly spending, investing a month, extra a year) share spending and
+    investing with Retirement's sliders.
+  - The countries list follows the "another country" answer.

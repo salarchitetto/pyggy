@@ -260,3 +260,20 @@ def test_rent_and_own_cannot_both_be_picked(qtbot):
     qtbot.addWidget(w)
     w._click(OWN_HOME)
     assert w.value() == [OWN_HOME]
+
+
+def test_quit_numbers_shared_with_retirement(window):
+    from decimal import Decimal
+
+    quit_page = _select(window, "quit").page
+    assert quit_page.polite.isChecked()  # Politely by default
+    assert "That’s it." in quit_page.big.text() or "Not" in quit_page.big.text()
+    quit_page.f_spend.setText("60,000")
+    quit_page._numbers_changed()
+    ret = _select(window, "retirement").page
+    assert ret.s_spend.value() == 60  # shared with Retirement
+    assert window.shared_plan["spending"] == Decimal("60000")
+    quit_page._reset_numbers()
+    assert window.shared_plan == {}
+    quit_page.table.selectRow(0)
+    assert quit_page.detail.isVisibleTo(quit_page)
