@@ -340,13 +340,13 @@ class SettingsPage(TabPage):
         self.lock.setEnabled(not ctx.is_demo)
         homes = self.window_ref.homes()
         self._show_towns(snapshot)
-        names = fmt.first_names(snapshot.profile)
+        firsts = fmt.first_names(snapshot.profile)
         two = snapshot.two_people
         self.share_row.setVisible(two)
         if two:
-            self.share_label.setText(f"{names[1]}’s share of joint accounts")
+            self.share_label.setText(f"{firsts[1]}’s share of joint accounts")
             self.share_note.setText(
-                f"{names[2]} has the rest. The two views always add up to Together."
+                f"{firsts[2]} has the rest. The two views always add up to Together."
             )
 
             def show_share(value: Any) -> None:
