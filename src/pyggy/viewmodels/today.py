@@ -294,6 +294,8 @@ def build_changes(
                 )
             )
     for category, by in over:
+        if category == "Uncategorized":
+            continue  # money still to sort is never "over budget"
         info = biggest_in.get(category)
         changes.append(
             Change(

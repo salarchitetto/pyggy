@@ -98,3 +98,25 @@ def test_marking_a_payback_changes_the_same_total_everywhere():
         db.close()
     finally:
         ctx.close()
+
+
+def test_investments_retirement_and_today_show_the_same_total():
+    ctx = open_demo_context()
+    try:
+        db = ctx.open_db()
+        s = _snap(db)
+        holdings_total = s.holdings.totals.value
+        rows_total = sum((p.value for p in s.holdings.positions), Decimal(0))
+        assert holdings_total == rows_total  # Today lists these same rows
+        counted = sum(
+            (
+                p.value
+                for p in s.holdings.positions
+                if p.account.include_in_net_worth and p.account.tax_treatment.value != "education"
+            ),
+            Decimal(0),
+        )
+        assert s.retirement.invested == counted
+        db.close()
+    finally:
+        ctx.close()

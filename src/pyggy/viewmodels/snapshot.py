@@ -198,6 +198,15 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
         "entered_costs": entered,
         "today": now.astimezone().date(),
         "rsu_settings": rsu_settings,
+        "balance_only": {
+            a.id: (latest[a.id].current, latest[a.id].as_of)
+            for a in accounts
+            if a.is_investment
+            and a.include_in_net_worth
+            and not a.archived
+            and a.id in latest
+            and a.tax_treatment.value != "education"
+        },
     }
     holdings_view = build_holdings(**common)
     holdings_view = _with_rsu_rate(holdings_view, db, now)
@@ -226,6 +235,21 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
     props_raw = [
         p for p in (planning.get_setting(db, "properties", []) or []) if isinstance(p, dict)
     ]
+    # One copy of holdings and prices: Retirement's invested money is the same rows as
+    # Investments and Today (529s are for college, so they're left out here).
+    import dataclasses as _dc
+
+    retirement_view = _dc.replace(
+        retirement_view,
+        invested=sum(
+            (
+                p.value
+                for p in holdings_view.positions
+                if p.account.tax_treatment.value != "education" and p.account.include_in_net_worth
+            ),
+            Decimal(0),
+        ),
+    )
     retirement_view = _with_household(retirement_view, db)
     retirement_view = _with_property(
         retirement_view, props_raw, profile_raw := (planning.get_setting(db, "profile", {}) or {})

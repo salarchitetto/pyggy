@@ -7,7 +7,15 @@ from collections.abc import Callable, Sequence
 from typing import Any, TypeVar
 
 from PySide6.QtCore import QSettings, QSize, Qt, QTimer
-from PySide6.QtGui import QAction, QCloseEvent, QIcon, QKeySequence, QResizeEvent, QShortcut
+from PySide6.QtGui import (
+    QAction,
+    QCloseEvent,
+    QColor,
+    QIcon,
+    QKeySequence,
+    QResizeEvent,
+    QShortcut,
+)
 from PySide6.QtWidgets import (
     QApplication,
     QFrame,
@@ -101,7 +109,7 @@ class MainWindow(QMainWindow):
         self.sidebar.setAccessibleName("Tabs")
         self.sidebar.setIconSize(QSize(17, 17))
         self.sidebar.setSpacing(0)
-        self.sidebar.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.sidebar.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
         self.sidebar.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.sidebar.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.sidebar.currentRowChanged.connect(self._show_row)
@@ -293,18 +301,48 @@ class MainWindow(QMainWindow):
         return base
 
     def _rebuild_sidebar(self) -> None:
+        from pyggy.ui.tab_host import SIDEBAR_GROUPS
+
         current = self.current_tab_id()
         self.sidebar.blockSignals(True)
         self.sidebar.clear()
-        for spec in self.visible_specs():
-            item = QListWidgetItem(spec.title)
-            item.setData(Qt.ItemDataRole.UserRole, spec.id)
-            self.sidebar.addItem(item)
+        visible = {s.id: s for s in self.visible_specs()}
+        placed: set[str] = set()
+        for group, ids in SIDEBAR_GROUPS:
+            specs = [visible[i] for i in ids if i in visible]
+            if not specs:
+                continue
+            if group:
+                head = QListWidgetItem(group)
+                head.setFlags(Qt.ItemFlag.NoItemFlags)  # a plain label, not a button
+                head.setData(Qt.ItemDataRole.UserRole + 1, "group")
+                font = head.font()
+                font.setPointSizeF(max(7.0, font.pointSizeF() * 0.85))
+                head.setFont(font)
+                head.setForeground(QColor(theme.manager().colors["muted"]))
+                self.sidebar.addItem(head)
+            for spec in specs:
+                self._add_tab_item(spec)
+                placed.add(spec.id)
+        for spec in visible.values():  # anything not in a group goes at the end
+            if spec.id not in placed:
+                self._add_tab_item(spec)
         self.sidebar.blockSignals(False)
         self._rebuild_icons()
-        ids = [s.id for s in self.visible_specs()]
-        self.sidebar.setCurrentRow(ids.index(current) if current in ids else 0)
+        row = self._row_of(current) if current else None
+        self.sidebar.setCurrentRow(row if row is not None else (self._row_of("today") or 0))
         self._update_review_badge()
+
+    def _add_tab_item(self, spec: TabSpec) -> None:
+        item = QListWidgetItem(spec.title)
+        item.setData(Qt.ItemDataRole.UserRole, spec.id)
+        self.sidebar.addItem(item)
+
+    def _row_of(self, tab_id: str) -> int | None:
+        for row in range(self.sidebar.count()):
+            if self.sidebar.item(row).data(Qt.ItemDataRole.UserRole) == tab_id:
+                return row
+        return None
 
     def go_to(self, tab_id: str) -> None:
         from pyggy.ui.registry import SUB_SPECS
@@ -437,8 +475,8 @@ class MainWindow(QMainWindow):
     def _show_row(self, row: int) -> None:
         self.sub_current = None
         item = self.sidebar.item(row)
-        if item is None:
-            return
+        if item is None or item.data(Qt.ItemDataRole.UserRole) is None:
+            return  # a group label
         tab_id = str(item.data(Qt.ItemDataRole.UserRole))
         host = self.hosts.get(tab_id)
         if host is None:

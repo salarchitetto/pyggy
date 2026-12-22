@@ -412,3 +412,12 @@ The user accepted recommendations 1–20 with the changes below, and added 21–
 - **RSU tax rate** on the What if starts from the federal bracket for the filing status and
   pay before tax (the dated IRS table), plus Medicare. State tax isn't included and the
   tooltip says so; the slider overrides it.
+- **Sidebar** groups follow the canvas: Today and Finances unlabelled, then Spending, Future,
+  What you own and Setup. Labels are plain, groups don't fold, and the list scrolls when the
+  window is short. Household stays under Setup.
+- **One copy of holdings:**
+  - Investment accounts with a balance but no listed holdings (e.g. a typed-in 401(k)) show
+    as one "Account balance" row.
+  - Retirement's invested money is the sum of the same rows Investments and Today show
+    (529s are left out of Retirement).
+  - The dividend card leaves out 401(k)-style plans.

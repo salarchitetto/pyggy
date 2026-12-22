@@ -70,6 +70,7 @@ class HoldingsData:
             entered_costs=r["entered"],
             test_prices=tests,
         )
+        positions += [p for p in self.positions if p.security.id.startswith("balance:")]
         return positions, totals(positions)
 
 
@@ -86,7 +87,11 @@ def build_holdings(
     rsu_settings: Mapping[str, Any],
     account_filter: set[str] | None = None,
     test_prices: Mapping[str, Decimal] | None = None,
+    balance_only: Mapping[str, tuple[Decimal, datetime]] | None = None,
 ) -> HoldingsData:
+    """``balance_only``: investment accounts with a balance but no holdings listed (e.g. a
+    401(k) typed in by hand). Each shows as one row, so Investments, Retirement and Today
+    add up the same money."""
     chosen = [h for h in holdings if account_filter is None or h.account_id in account_filter]
     positions = build_positions(
         chosen,
@@ -96,6 +101,25 @@ def build_holdings(
         entered_costs=entered_costs,
         test_prices=test_prices,
     )
+    with_rows = {h.account_id for h in chosen}
+    for acct_id, (value, when) in (balance_only or {}).items():
+        account = accounts.get(acct_id)
+        if account is None or acct_id in with_rows:
+            continue
+        if account_filter is not None and acct_id not in account_filter:
+            continue
+        positions.append(
+            Position(
+                Security(
+                    f"balance:{acct_id}", None, "Account balance (no holdings listed)", "other"
+                ),
+                account,
+                Decimal(1),
+                value,
+                when,
+                None,
+            )
+        )
     txns = [t for t in inv_txns if account_filter is None or t.account_id in account_filter]
     history = holdings_history(
         [h for h in all_holdings if account_filter is None or h.account_id in account_filter]
@@ -113,7 +137,17 @@ def build_holdings(
         tuple(positions),
         totals(positions),
         tuple(recent_buys(txns, positions, accounts)),
-        tuple(dividends(txns, positions, today)),
+        tuple(
+            dividends(
+                [
+                    t
+                    for t in txns
+                    if t.account_id not in accounts or not _workplace_plan(accounts[t.account_id])
+                ],
+                [p for p in positions if not _workplace_plan(p.account)],  # no 401(k) funds
+                today,
+            )
+        ),
         tuple(history[:15]),
         as_of,
         grant,
@@ -375,4 +409,13 @@ def build_retirement(
         tuple(years),
         note,
         Decimal(str(a.get("enough_multiple", 25))),
+    )
+
+
+def _workplace_plan(account: Account) -> bool:
+    """A 401(k)-style plan at work (the dividend card leaves these out)."""
+    return (
+        account.type.value == "retirement"
+        and "ira" not in account.name.lower()
+        and account.tax_treatment.value in ("tax_deferred", "roth")
     )

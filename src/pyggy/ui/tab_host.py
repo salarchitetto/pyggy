@@ -64,6 +64,16 @@ class TabSpec:
     parent: str = ""  # a sub-page: opened from this tab, never in the sidebar
 
 
+# Sidebar groups (canvas "Sidebar groups"): plain-text labels that don't fold.
+SIDEBAR_GROUPS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("", ("today", "finances")),
+    ("Spending", ("this-month", "where-it-went", "suggestions", "assistant")),
+    ("Future", ("goals", "retirement", "quit", "home")),
+    ("What you own", ("investments", "property")),
+    ("Setup", ("accounts", "connections", "profile", "settings")),
+)
+
+
 class TabHost(QStackedWidget):
     """Holds one tab. Shows an error panel in its place if building or rendering fails."""
 
