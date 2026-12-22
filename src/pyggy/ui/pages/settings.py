@@ -229,6 +229,9 @@ class SettingsPage(TabPage):
         cr.addStretch()
         hl.addWidget(self.care_row)
         hl.addWidget(button("Redo the interview", self._interview))
+        hl.addWidget(
+            button("Your profile: what Pyggy has worked out", lambda: window.go_to("your-profile"))
+        )
         hl.addWidget(button("Paychecks and other details", lambda: window.go_to("profile")))
         layout.addWidget(self.household)
 

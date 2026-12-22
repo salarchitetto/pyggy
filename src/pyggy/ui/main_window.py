@@ -62,6 +62,7 @@ class MainWindow(QMainWindow):
         self.snapshot: AppSnapshot | None = None
         self.ui_state = UiState()
         self.hosts: dict[str, TabHost] = {}
+        self.sub_current: str | None = None  # a sub-page (Net worth, Invested, Your profile)
         self.snapshot_listeners: list[Callable[[AppSnapshot], None]] = []
         self._refreshing = False
         self._pending_refresh = False
@@ -105,9 +106,12 @@ class MainWindow(QMainWindow):
         self.sidebar.setTextElideMode(Qt.TextElideMode.ElideRight)
         self.sidebar.currentRowChanged.connect(self._show_row)
         side.addWidget(self.sidebar, 1)
-        self.household = QLabel()
-        self.household.setProperty("muted", True)
-        self.household.setContentsMargins(12, 0, 12, 0)
+        self.household = QPushButton()
+        self.household.setObjectName("householdLink")
+        self.household.setFlat(True)
+        self.household.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.household.setToolTip("Your profile: what Pyggy has worked out about your money")
+        self.household.clicked.connect(lambda: self.open_sub("your-profile"))
         side.addWidget(self.household)
 
         # Title bar of the current tab: title, sync time, Hide amounts, Sync now.
@@ -303,6 +307,11 @@ class MainWindow(QMainWindow):
         self._update_review_badge()
 
     def go_to(self, tab_id: str) -> None:
+        from pyggy.ui.registry import SUB_SPECS
+
+        if any(s.id == tab_id for s in SUB_SPECS):
+            self.open_sub(tab_id)
+            return
         for row in range(self.sidebar.count()):
             if self.sidebar.item(row).data(Qt.ItemDataRole.UserRole) == tab_id:
                 self.sidebar.setCurrentRow(row)
@@ -380,10 +389,53 @@ class MainWindow(QMainWindow):
         return host._ensure_page()
 
     def current_tab_id(self) -> str | None:
+        if self.sub_current is not None:
+            return self.sub_current
         item = self.sidebar.currentItem()
         return str(item.data(Qt.ItemDataRole.UserRole)) if item else None
 
+    def open_sub(self, sub_id: str) -> None:
+        """Open a sub-page in place of the current tab, with a link back to its parent."""
+        from pyggy.ui.registry import SUB_SPECS
+
+        spec = next(s for s in SUB_SPECS if s.id == sub_id)
+        host = self.hosts.get(sub_id)
+        if host is None:
+            host = TabHost(spec, self)
+            self.hosts[sub_id] = host
+            self.stack.addWidget(host)
+        self.sub_current = sub_id
+        self.tab_title.setText(spec.title)
+        while self.header_slot.count():
+            slot_item = self.header_slot.takeAt(0)
+            slot_widget = slot_item.widget() if slot_item is not None else None
+            if slot_widget is not None:
+                slot_widget.setParent(None)
+        parent = next((s for s in self.specs if s.id == spec.parent), None)
+        back = QPushButton(f"\u2039 {parent.title if parent else 'Back'}")
+        back.setObjectName("backLink")
+        back.setFlat(True)
+        back.clicked.connect(self.close_sub)
+        self.header_slot.addWidget(back)
+        if self.snapshot is not None:
+            host.show_snapshot(self.snapshot, self.ui_state)
+            self.stack.setCurrentWidget(host)
+        else:
+            self.stack.setCurrentWidget(self.loading)
+
+    def close_sub(self) -> None:
+        from pyggy.ui.registry import SUB_SPECS
+
+        sub = self.sub_current
+        self.sub_current = None
+        parent = next((s.parent for s in SUB_SPECS if s.id == sub), None)
+        if parent and parent != self.current_tab_id():
+            self.go_to(parent)
+        else:
+            self._show_row(self.sidebar.currentRow())
+
     def _show_row(self, row: int) -> None:
+        self.sub_current = None
         item = self.sidebar.item(row)
         if item is None:
             return
@@ -424,6 +476,8 @@ class MainWindow(QMainWindow):
         for tab_id, host in self.hosts.items():
             if tab_id in {s.id for s in self.visible_specs()}:
                 host.show_snapshot(self.snapshot, self.ui_state)
+        if self.sub_current in self.hosts:
+            self.hosts[self.sub_current].show_snapshot(self.snapshot, self.ui_state)
         current = self.current_tab_id()
         if current in self.hosts:
             self.stack.setCurrentWidget(self.hosts[current])

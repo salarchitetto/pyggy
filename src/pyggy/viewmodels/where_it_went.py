@@ -17,6 +17,7 @@ from statistics import median
 from finance_core.budget import SPENDING_KINDS
 from finance_core.dates import Month
 from finance_core.models import Account, Transaction, TxnKind
+from finance_core.profile import Profile
 from pyggy.viewmodels import format as fmt
 
 ZERO = Decimal(0)
@@ -40,7 +41,7 @@ def _category(t: Transaction) -> str:
 class CategoryLine:
     name: str
     spent: Decimal
-    usual: Decimal
+    usual: Decimal | None  # None: under 3 full months, so nothing is "usual" yet
     share: Decimal  # of this month's spending
     trend: tuple[Decimal, ...]  # last 12 months, oldest first
 
@@ -107,7 +108,10 @@ def build_where(
     period: int = 0,
     by_merchant: bool = False,
     large_share: Decimal = LARGE_SHARE,
+    profile: Profile | None = None,
 ) -> WhereView:
+    """With the profile, months and "usual" come from it (after paybacks and rent share),
+    so every tab shows the same figures. Without it (tests), from the transactions."""
     month = Month.of(today)
     prev = month.shift(-1)
     day = today.day
@@ -126,17 +130,32 @@ def build_where(
         if amount and m in months:
             by_cat[_category(t)][m] += amount
     usual_months = [month.shift(-i) for i in range(6, 0, -1)]
+    if profile is not None:
+        by_cat = defaultdict(lambda: defaultdict(lambda: ZERO))
+        for pm in profile.months:
+            if pm.month in months:
+                for name, amount in pm.by_category.items():
+                    by_cat[name][pm.month] = amount
+        this = profile.month(month)
+        if this is not None:
+            spent = this.spending
     lines = []
     for name, per in by_cat.items():
         now = per.get(month, ZERO)
-        usual = Decimal(str(median([per.get(m, ZERO) for m in usual_months])))
-        if now == 0 and usual == 0:
+        usual: Decimal | None
+        if profile is not None:
+            usual = profile.normal(name)  # None with under 3 full months: not sure yet
+        else:
+            usual = Decimal(str(median([per.get(m, ZERO) for m in usual_months]))).quantize(
+                Decimal(1)
+            )
+        if now == 0 and not usual:
             continue
         lines.append(
             CategoryLine(
                 name,
                 now,
-                usual.quantize(Decimal(1)),
+                usual,
                 now / spent if spent else ZERO,
                 tuple(per.get(m, ZERO) for m in months),
             )

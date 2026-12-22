@@ -183,6 +183,7 @@ class WhereItWentPage(TabPage):
             period=self.period.current(),
             by_merchant=self.group.current() == 1,
             large_share=Decimal(str((snap.assumptions or {}).get("large_share", "0.05"))),
+            profile=snap.money,
         )
 
     def _render(self) -> None:
@@ -226,7 +227,11 @@ class WhereItWentPage(TabPage):
             hidden=hide,
         )
         self.t_check.set(str(v.worth_checking), "purchases to sort or confirm", when)
-        self.cat_note.setText(f"Line marks your usual month, {v.usual_label}")
+        money = self.snapshot.money if self.snapshot else None
+        if money is not None and money.full_months < 3:
+            self.cat_note.setText(money.basis)
+        else:
+            self.cat_note.setText(f"Line marks your usual month, {v.usual_label}")
         self.cats.setRowCount(len(v.categories))
         for r, c in enumerate(v.categories):
             meter = QTableWidgetItem()
@@ -235,7 +240,9 @@ class WhereItWentPage(TabPage):
                 _item(c.name, False),
                 meter,
                 _item(fmt.thousands(c.spent, hidden=hide)),
-                _item(fmt.thousands(c.usual, hidden=hide)),
+                _item(
+                    fmt.thousands(c.usual, hidden=hide) if c.usual is not None else "not sure yet"
+                ),
                 _item(f"{c.share:.0%}"),
             ]
             for col, item in enumerate(cells):

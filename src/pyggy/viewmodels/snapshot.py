@@ -14,9 +14,10 @@ from typing import Any
 from finance_core.cashflow import CashRunway, MonthlyCashFlow, cash_runway, monthly_cash_flow
 from finance_core.dates import Month
 from finance_core.ledger.classify import classify
-from finance_core.ledger.real_spending import monthly_spending
+from finance_core.ledger.real_spending import monthly_spending, payback_matches
 from finance_core.models import Account, KindSource, Provenance, Transaction, TxnKind
 from finance_core.networth import NetWorth, accounts_by_id, latest_snapshots, net_worth
+from finance_core.profile import Profile
 from pyggy import reference
 from pyggy.services import history as history_service
 from pyggy.services import housing
@@ -36,6 +37,7 @@ from pyggy.viewmodels.investing import (
     build_retirement,
 )
 from pyggy.viewmodels.labels import ACCOUNT_TYPE_LABELS, KIND_LABELS, SOURCE_LABELS
+from pyggy.viewmodels.money_profile import build_money_profile
 from pyggy.viewmodels.planner import PlannerData, build_planner
 from pyggy.viewmodels.property import PropertyData, build_property
 from pyggy.viewmodels.this_month import ThisMonthView, build_this_month
@@ -109,6 +111,8 @@ class AppSnapshot:
     assumptions: dict[str, Any] = field(default_factory=dict)
     countries: tuple[dict[str, Any], ...] = ()
     goes_back_to: dict[str, date | None] = field(default_factory=dict)  # by account id
+    money: Profile | None = None  # the one profile every tab reads (finance_core.profile)
+    answers_log: tuple[tuple[str, Any, str], ...] = ()  # (question, answer, changed at)
 
     @property
     def category_names(self) -> list[str]:
@@ -134,20 +138,30 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
 
     classification = classify(ledger.list_transactions(db), by_id, ledger.list_rules(db))
     end = Month.of(now.date())
+    matches = payback_matches(
+        classification.posted, planning.get_setting(db, "payback_matches", {}) or {}
+    )
     flows = monthly_cash_flow(
         classification.posted,
         by_id,
         end.shift(-(CASH_FLOW_MONTHS - 1)),
         end,
         planning.list_payroll(db).values(),
+        payback_matches=matches,
     )
     runway = cash_runway(accounts, balances, flows, now)
+    money = build_money_profile(db, now, accounts, by_id, balances, classification.posted, matches)
     year = now.astimezone().year
     payroll = list(planning.list_payroll(db).values())
     year_flows = monthly_cash_flow(
-        classification.posted, by_id, Month(year, 1), Month(year, 12), payroll
+        classification.posted,
+        by_id,
+        Month(year, 1),
+        Month(year, 12),
+        payroll,
+        payback_matches=matches,
     )
-    spending = monthly_spending(classification.posted, by_id)
+    spending = monthly_spending(classification.posted, by_id, payback_matches=matches)
     raw_budgets = planning.get_setting(db, "budgets", {}) or {}
     connections_all = account_repo.list_connections(db)
     finances = build_finances(
@@ -160,6 +174,7 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
         runway=runway,
         user_budgets={k: Decimal(str(v)) for k, v in raw_budgets.items()},
         reauth_banks=[c.institution for c in connections_all if c.status == "needs_reauth"],
+        profile=money,
     )
     holdings_now = snapshots.latest_holdings(db, now)
     holdings_all = snapshots.list_holdings_all(db)
@@ -202,6 +217,7 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
         if trailing
         else Decimal(0),
         assumptions=planning.get_setting(db, "assumptions", {}) or {},
+        money=money,
     )
     props_raw = [
         p for p in (planning.get_setting(db, "properties", []) or []) if isinstance(p, dict)
@@ -328,6 +344,8 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
         home=home_view,
         sync_runs=tuple(planning.list_sync_runs(db)),
         last_backup=_last_backup_text(db),
+        money=money,
+        answers_log=tuple(planning.answer_history(db)),
         goes_back_to={a: c.earliest for a, c in history_service.coverage(db).items()},
         assumptions=planning.get_setting(db, "assumptions", {}) or {},
         countries=tuple(planning.get_setting(db, "countries", []) or []),

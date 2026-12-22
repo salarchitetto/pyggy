@@ -14,6 +14,7 @@ from finance_core.dates import Month
 from finance_core.ledger.real_spending import MonthlySpending
 from finance_core.models import Account, BalanceSnapshot, Transaction, TxnKind
 from finance_core.networth import NetWorth, latest_snapshots, net_worth
+from finance_core.profile import Profile
 from finance_core.recurring import Bill, due_within, find_bills
 from pyggy.viewmodels import format as fmt
 
@@ -58,15 +59,25 @@ def flow_breakdown(
     label: str,
     period: str,
     top: int = 8,
+    invested_override: Decimal | None = None,
 ) -> FlowBreakdown:
     """Categories come before repayments in the ledger, so a partner's rent share comes off
     Rent and any other repayments are spread across categories in proportion; that way the
     categories add up to the same real spending as the month table."""
     take = sum((f.take_home for f in flows), ZERO)
     real = sum((f.real_spending for f in flows), ZERO)
-    invested = sum((f.invested_from_checking for f in flows), ZERO)
+    invested = (
+        invested_override
+        if invested_override is not None
+        else sum((f.invested_from_checking for f in flows), ZERO)
+    )
     totals: dict[str, Decimal] = {}
     for m in (f.spending for f in flows):
+        if m.after_by_category:
+            # after paybacks and rent share: already adds up to real spending
+            for name, amount in m.after_by_category.items():
+                totals[name] = totals.get(name, ZERO) + amount
+            continue
         for name, amount in m.by_category.items():
             totals[name] = totals.get(name, ZERO) + amount
         if m.partner_rent_share_applied and "Rent" in totals:
@@ -237,6 +248,7 @@ def build_finances(
     runway: CashRunway,
     user_budgets: Mapping[str, Decimal] | None = None,
     reauth_banks: Iterable[str] = (),
+    profile: Profile | None = None,
 ) -> FinancesView:
     today = now.astimezone().date()
     month = Month.of(today)
@@ -266,7 +278,12 @@ def build_finances(
 
     history = [spending[m] for m in sorted(spending) if m < month][-12:]
     this_month = spending.get(month, MonthlySpending(month))
-    rows = group_small(category_budgets(this_month, history, user_budgets))
+    typical = (
+        {n.name: n.normal for n in profile.normals if n.normal is not None}
+        if profile is not None and profile.full_months >= 3
+        else None
+    )
+    rows = group_small(category_budgets(this_month, history, user_budgets, typical))
     budget_total = sum((r.budget for r in rows), ZERO)
     pace = month_pace(today, this_month.gross, budget_total, posted)
 
@@ -338,20 +355,30 @@ def build_finances(
             lambda m: m.year == today.year and m <= Month.of(today),
             f"{today.year} so far",
             "This year",
+            profile,
         ),
         flow_month=_flow(
             year_flows,
             lambda m: m == Month.of(today).shift(-1),
             "The last full month",
             calendar.month_name[Month.of(today).shift(-1).month],
+            profile,
         ),
     )
 
 
 def _flow(
-    flows: Sequence[MonthlyCashFlow], keep: Callable[[Month], bool], label: str, period: str
+    flows: Sequence[MonthlyCashFlow],
+    keep: Callable[[Month], bool],
+    label: str,
+    period: str,
+    profile: Profile | None = None,
 ) -> FlowBreakdown | None:
     chosen = [f for f in flows if keep(f.month)]
     if not chosen or not any(f.take_home for f in chosen):
         return None
-    return flow_breakdown(chosen, label, period)
+    invested = None
+    if profile is not None:
+        # Invested by month, without the 401(k): it comes out before take-home pay
+        invested = sum((m.outside_payroll for m in profile.invested.months if keep(m.month)), ZERO)
+    return flow_breakdown(chosen, label, period, invested_override=invested)

@@ -291,6 +291,12 @@ QPushButton[kind="primary"]:hover {{ background: {c["herofill"]}; }}
 QPushButton[kind="primary"]:disabled {{ background: {c["soft"]}; border-color: {c["rule"]};
     color: {c["muted"]}; }}
 QPushButton[kind="danger"] {{ color: {c["warn"]}; }}
+QPushButton#householdLink {{ border: none; background: transparent; color: {c["muted"]};
+    text-align: left; padding: 6px 12px; }}
+QPushButton#householdLink:hover {{ color: {c["ink"]}; text-decoration: underline; }}
+QPushButton#backLink {{ border: none; background: transparent; color: {c["inv"]};
+    padding: 4px 6px; }}
+QPushButton#backLink:hover {{ text-decoration: underline; }}
 QPushButton[segment="true"] {{ border-radius: 0; border: none; background: transparent;
     color: {c["muted"]}; font-weight: 500; padding: 0 14px; }}
 QPushButton[segment="true"]:checked {{ background: transparent; color: {c["ink"]};

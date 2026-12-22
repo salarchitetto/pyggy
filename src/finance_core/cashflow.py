@@ -67,9 +67,10 @@ def monthly_cash_flow(
     end: Month,
     payroll: Iterable[PayrollConfig] = (),
     options: SpendingOptions | None = None,
+    payback_matches: Mapping[str, str] | None = None,
 ) -> list[MonthlyCashFlow]:
     """Cash flow for every month from ``start`` to ``end``. Transactions must be classified."""
-    spending = monthly_spending(transactions, accounts, options)
+    spending = monthly_spending(transactions, accounts, options, payback_matches)
     take_home: dict[Month, Decimal] = defaultdict(lambda: ZERO)
     other: dict[Month, Decimal] = defaultdict(lambda: ZERO)
     invested: dict[Month, Decimal] = defaultdict(lambda: ZERO)

@@ -24,6 +24,7 @@ from finance_core.investments.positions import (
 )
 from finance_core.models import Account, BalanceSnapshot, Holding, InvestmentTransaction, Security
 from finance_core.networth import latest_snapshots, net_worth
+from finance_core.profile import Profile
 from finance_core.reference import ScfPeers, age_band, percentile_rank
 from finance_core.retirement import (
     Outlook,
@@ -233,7 +234,10 @@ def build_retirement(
     peers: ScfPeers | None,
     trailing_spending: Decimal,
     assumptions: Mapping[str, Any] | None = None,
+    money: Profile | None = None,
 ) -> RetirementData:
+    """``money``: the shared profile. When given, investing a month, the yearly invested
+    totals and the savings rate come from it (Invested by month), so they match everywhere."""
     today = now.astimezone().date()
     month = Month.of(today)
     invest_accounts = [
@@ -251,14 +255,25 @@ def build_retirement(
         if complete
         else ZERO
     ).quantize(Decimal(1))
+    if money is not None:
+        done_inv = [m for m in money.invested.months if m.month < month][-6:]
+        if done_inv:
+            monthly = (sum((m.total for m in done_inv), ZERO) / len(done_inv)).quantize(Decimal(1))
     goal = profile.get("retirement_spending_goal")
     spending = Decimal(str(goal)) if goal else trailing_spending.quantize(Decimal(1))
 
     done = [f for f in year_flows if f.month <= month]
     invested_year = sum((f.invested_from_checking + f.k401 for f in done), ZERO)
+    if money is not None:
+        invested_year = money.invested.year_total(today.year)
     take_home = sum((f.take_home for f in done), ZERO)
     k401 = sum((f.k401 for f in done), ZERO)
     rate = investing_rate(sum((f.invested_from_checking for f in done), ZERO), k401, take_home)
+    if money is not None:
+        this_year = [m for m in money.months if m.month.year == today.year and m.month <= month]
+        payroll_part = sum((m.invested - m.invested_outside_payroll for m in this_year), ZERO)
+        base = sum((m.take_home for m in this_year), ZERO) + payroll_part
+        rate = None if base <= 0 else invested_year / base
 
     points = tuple((p.date, p.actual, p.projected) for p in plan_points)
     nw_now = net_worth(accounts, balances, now).total
@@ -302,8 +317,14 @@ def build_retirement(
 
     years = []
     by_year: dict[int, Decimal] = {}
-    for f in flows:
-        by_year[f.month.year] = by_year.get(f.month.year, ZERO) + f.invested_from_checking + f.k401
+    if money is not None:
+        for im in money.invested.months:
+            by_year[im.month.year] = by_year.get(im.month.year, ZERO) + im.total
+    else:
+        for f in flows:
+            by_year[f.month.year] = (
+                by_year.get(f.month.year, ZERO) + f.invested_from_checking + f.k401
+            )
     ends = {}
     for d, v in history:
         ends[d.year] = v

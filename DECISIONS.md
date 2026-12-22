@@ -365,3 +365,26 @@ The user accepted recommendations 1–20 with the changes below, and added 21–
 - **Exports:** CSV and PDF both warn before saving.
 - **Delete all data** removes the database, its working files and safety copies, the salt,
   and every key and token. It says backups and exports saved elsewhere are not deleted.
+- **One profile** (`finance_core.profile`, built once per snapshot in
+  `viewmodels/money_profile.py`, 24 months) feeds every tab:
+  - Where it went: its months and "usual".
+  - This month and Finances: budgets, "after" categories, and invested without the 401(k).
+  - Retirement: investing a month, yearly invested totals and the savings rate.
+  - Tests check that categories add up to each month's total, that Invested by month
+    equals Retirement's years, and that saved + market + added = the total change.
+- **Paybacks** lower the category of the purchase they match: the person's pick, or the one
+  purchase with the same amount (or twice it) in the 60 days before. Otherwise they sit on a
+  "Paid back, purchase not picked" line until picked.
+- **A partner's rent share** lowers Rent. Every tab uses the "after" figures.
+- **Invested by month:** a brokerage buy is paid from a sale first (moving between funds),
+  then a dividend (reinvested: growth, not new money), then new money. Cash moved into a
+  brokerage that hasn't bought anything is "waiting". The 401(k) and match come from the
+  paycheck settings, or from the account's own records when those aren't set, never both.
+- **Saved vs market:** market = the change in investments and property values less money
+  moved into investment accounts (transfers, 401(k), match). Saved = everything else.
+  Added accounts count as neither. Imported totals without bands only extend the chart.
+- **Your profile** opens from Settings and the names in the sidebar:
+  - Typed "normal month" figures win on every tab.
+  - "Not right" switches a line off.
+  - It lists answers with their last-changed dates, and days left blank.
+  - Under 3 full months it says "Not sure yet" and shows no range.

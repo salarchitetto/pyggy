@@ -62,15 +62,20 @@ def category_budgets(
     this_month: MonthlySpending,
     history: Sequence[MonthlySpending],
     user_budgets: Mapping[str, Decimal] | None = None,
+    typical: Mapping[str, Decimal] | None = None,
 ) -> list[CategoryBudget]:
-    """Every category that has a budget or spending this month, largest budget first."""
-    typical = typical_by_category(history)
+    """Every category that has a budget or spending this month, largest budget first.
+
+    Spending is the "after" figure: paybacks lower their purchase's category and a
+    partner's rent share lowers Rent. ``typical``: the profile's normal months, when known."""
+    typical = dict(typical) if typical is not None else typical_by_category(history)
     user = dict(user_budgets or {})
-    names = set(typical) | set(user) | set(this_month.by_category)
+    spent_by = this_month.after_by_category or this_month.by_category
+    names = set(typical) | set(user) | set(spent_by)
     rows = []
     for name in names:
         budget = user.get(name, typical.get(name, ZERO))
-        spent = this_month.by_category.get(name, ZERO)
+        spent = spent_by.get(name, ZERO)
         if budget == 0 and spent == 0:
             continue
         rows.append(CategoryBudget(name, budget, spent, name not in user))

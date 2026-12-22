@@ -41,10 +41,17 @@ class Point:
     debts: Decimal  # positive: what's owed
     source: str  # saved, imported, est
     estimated_accounts: tuple[str, ...] = ()  # names worked back on this day
+    only_total: Decimal | None = None  # an imported row with no bands: the total alone
 
     @property
     def total(self) -> Decimal:
+        if self.only_total is not None:
+            return self.only_total
         return self.cash + self.investments + self.homes - self.debts
+
+    @property
+    def has_bands(self) -> bool:
+        return self.only_total is None
 
 
 @dataclass(frozen=True)
@@ -64,6 +71,7 @@ class AddedMark:
     day: date
     name: str
     amount: Decimal  # its signed first balance
+    band: str = "cash"  # cash, investments, property, debts
 
 
 @dataclass(frozen=True)
@@ -169,14 +177,15 @@ def build_history(
         if p is not None:
             best[d] = p
     for row in imported:
-        cash = row.cash if row.cash is not None else row.total
+        banded = row.cash is not None or row.investments is not None
         p = Point(
             row.day,
-            cash,
+            row.cash or ZERO,
             row.investments or ZERO,
             row.homes or ZERO,
             row.debts or ZERO,
             IMPORTED,
+            only_total=None if banded else row.total,
         )
         if row.day not in best or _RANK[best[row.day].source] < _RANK[IMPORTED]:
             best[row.day] = p
@@ -192,9 +201,17 @@ def build_history(
                 best[d] = p
             d = _month_end_before(d)
     points = tuple(best[d] for d in sorted(best))
-    start = points[0].day if points else None
+    # Added accounts are judged from Pyggy's own first record: an imported total already
+    # includes accounts that existed then.
+    own = [p for p in points if p.source != IMPORTED]
+    start = own[0].day if own else None
     added = tuple(
-        AddedMark(days[0], by_id[acct].name, -values[0] if by_id[acct].is_liability else values[0])
+        AddedMark(
+            days[0],
+            by_id[acct].name,
+            -values[0] if by_id[acct].is_liability else values[0],
+            _band(by_id[acct]),
+        )
         for acct, (days, values) in daily.items()
         if start is not None and days[0] > start and by_id[acct].type not in WORKED_BACK
     )

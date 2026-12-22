@@ -18,6 +18,7 @@ from pyggy.ui.pages.suggestions import SuggestionsPage
 from pyggy.ui.pages.this_month import ThisMonthPage
 from pyggy.ui.pages.today import TodayPage
 from pyggy.ui.pages.where_it_went import WhereItWentPage
+from pyggy.ui.pages.your_profile import YourProfilePage
 from pyggy.ui.tab_host import TabSpec
 
 
@@ -112,4 +113,10 @@ TAB_SPECS: tuple[TabSpec, ...] = (
     TabSpec("connections", "Connections", ConnectionsPage, toggleable=False, icon="connections"),
     TabSpec("profile", "Household", ProfilePage, toggleable=False, icon="review"),
     TabSpec("settings", "Settings", SettingsPage, toggleable=False, icon="settings"),
+)
+
+
+# Sub-pages: opened from a tab (with a link back), never listed in the sidebar.
+SUB_SPECS: tuple[TabSpec, ...] = (
+    TabSpec("your-profile", "Your profile", YourProfilePage, parent="settings", icon="profile"),
 )

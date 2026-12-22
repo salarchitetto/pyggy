@@ -61,6 +61,7 @@ class TabSpec:
     icon: str = "finances"  # key in pyggy.ui.design.icons.PATHS
     empty: str = ""  # what will appear here once there's data (canvas "States": no data yet)
     homes: str = ""  # "buy" or "property": shown only when the household says so
+    parent: str = ""  # a sub-page: opened from this tab, never in the sidebar
 
 
 class TabHost(QStackedWidget):
