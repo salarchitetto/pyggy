@@ -101,6 +101,7 @@ class AppSnapshot:
     sync_runs: tuple[Any, ...] = ()
     last_backup: str | None = None
     assumptions: dict[str, Any] = field(default_factory=dict)
+    countries: tuple[dict[str, Any], ...] = ()
 
     @property
     def data_as_of(self) -> Provenance:
@@ -286,6 +287,7 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
         sync_runs=tuple(planning.list_sync_runs(db)),
         last_backup=planning.get_setting(db, "last_backup"),
         assumptions=planning.get_setting(db, "assumptions", {}) or {},
+        countries=tuple(planning.get_setting(db, "countries", []) or []),
         planner=build_planner(
             today=now.astimezone().date(),
             accounts=accounts,

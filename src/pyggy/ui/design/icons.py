@@ -22,6 +22,7 @@ PATHS = {
     "accounts": "M2.5 6L8 2.8 13.5 6zM4 6.5v5M8 6.5v5M12 6.5v5M2.5 13h11",
     "connections": "M6 2.5v3M10 2.5v3M4.5 5.5h7V8a3.5 3.5 0 0 1-7 0zM8 11.5v2.5",
     "settings": "M2.5 5h6M11.5 5h2M2.5 11h2M7.5 11h6M10 3.5v3M6 9.5v3",
+    "quit": "M3 13.5h10M5 13.5V6l3-3 3 3v7.5M7 9h2",
     # Not in the design's sidebar: the interim Review tab (decision, round 5).
     "review": "M3 8.5l3 3 7-7",
 }

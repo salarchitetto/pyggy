@@ -10,6 +10,7 @@ from pyggy.ui.pages.home import HomePage
 from pyggy.ui.pages.investments import InvestmentsPage
 from pyggy.ui.pages.placeholder import PlaceholderPage
 from pyggy.ui.pages.profile import ProfilePage
+from pyggy.ui.pages.quit import QuitPage
 from pyggy.ui.pages.retirement import RetirementPage
 from pyggy.ui.pages.settings import SettingsPage
 from pyggy.ui.pages.suggestions import SuggestionsPage
@@ -39,6 +40,7 @@ TAB_SPECS: tuple[TabSpec, ...] = (
     TabSpec("where-it-went", "Where it went", WhereItWentPage, icon="where-it-went"),
     TabSpec("retirement", "Retirement", RetirementPage, icon="retirement"),
     TabSpec("investments", "Investments", InvestmentsPage, icon="investments"),
+    TabSpec("quit", "When to quit", QuitPage, icon="quit"),
     TabSpec("goals", "Goals", GoalsPage, icon="goals"),
     TabSpec("home", "Home", HomePage, icon="home"),
     TabSpec("suggestions", "Suggestions", SuggestionsPage, icon="suggestions"),
