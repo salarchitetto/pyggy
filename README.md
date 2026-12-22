@@ -6,7 +6,7 @@ pyggy turns your bank, card, brokerage and retirement accounts into one dashboar
 how much am I really saving, where does my money go, am I on track to retire, and what home can
 I afford without derailing retirement?
 
-> **Status:** early development (M0 scaffold). Not usable yet.
+> **Status:** early development (M1: packaged hello-world window on Linux). Not usable yet.
 
 ## Principles
 
@@ -36,6 +36,18 @@ uv run pre-commit install  # secret / real-data guards on every commit
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) and [DECISIONS.md](DECISIONS.md).
+
+## Build a Linux AppImage
+
+```sh
+packaging/linux/build_appimage.sh     # -> dist/pyggy-<version>-x86_64.AppImage
+./dist/pyggy-*-x86_64.AppImage --self-test
+```
+
+The script runs PyInstaller (one-folder), checks the frozen app's encrypted database and keychain
+access, bundles third-party licences, then packs it with `appimagetool` (downloaded once to
+`~/.cache/pyggy-build`). Running an AppImage needs `libfuse2` (`sudo apt install libfuse2t64` on
+Ubuntu 24.04+). Windows and macOS packaging comes later.
 
 ## First launch of a downloaded build
 

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=pyggy
+Comment=Local-first personal finance
+Exec=pyggy
+Icon=pyggy
+Categories=Office;Finance;
+Terminal=false
+StartupWMClass=pyggy

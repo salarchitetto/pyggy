@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from pathlib import Path
 
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication
 
 from pyggy import APP_NAME, __version__
@@ -18,6 +20,8 @@ def create_app(argv: Sequence[str]) -> QApplication:
     app.setApplicationVersion(__version__)
     app.setOrganizationName(APP_NAME)
     app.setStyle("Fusion")
+    app.setDesktopFileName(APP_NAME)
+    app.setWindowIcon(QIcon(str(Path(__file__).parent / "resources" / "icon.png")))
     return app
 
 

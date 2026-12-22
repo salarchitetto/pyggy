@@ -2,6 +2,11 @@
 
 Read this before asking a question, so nothing is asked twice. Newest first within each date.
 
+## 2026-12-21 (round 3)
+
+- **Linux first.** Package and test only the Linux AppImage for now. Windows (Inno Setup) and macOS (.dmg) packaging and the release workflow are deferred until a GitHub remote exists or those machines are available. *Why:* the user wants to see it running locally right away. This replaces the earlier "all three OSes before features" step.
+- **AppImage self-test:** the build fails unless the frozen app passes `--self-test` (Qt loads, SQLCipher encrypts and rejects a wrong key, the keychain round-trips a secret). *Why:* these native pieces are the most likely to break when packaged.
+
 ## 2026-12-21 (round 2: interview answers)
 
 The user accepted recommendations 1–20 with the changes below, and added 21–30.

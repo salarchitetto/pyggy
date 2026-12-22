@@ -1,0 +1,23 @@
+import pytest
+
+from pyggy import selftest
+
+
+def test_sqlcipher_encrypts_and_rejects_wrong_key():
+    assert selftest.check_sqlcipher().startswith("SQLCipher")
+
+
+def test_qt_version():
+    assert "PySide6" in selftest.check_qt()
+
+
+def test_keyring_roundtrip():
+    import keyring
+    from keyring.backends import fail
+
+    if isinstance(keyring.get_keyring(), fail.Keyring):
+        pytest.skip("no OS keychain available")
+    try:
+        selftest.check_keyring()
+    except Exception as exc:  # locked or headless keychain on CI
+        pytest.skip(f"keychain unavailable: {exc}")

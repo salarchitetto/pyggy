@@ -6,6 +6,11 @@ import sys
 
 
 def main() -> int:
+    if "--self-test" in sys.argv[1:]:
+        from pyggy.selftest import run_selftest
+
+        return run_selftest()
+
     from pyggy.app import run
 
     return run(sys.argv)
