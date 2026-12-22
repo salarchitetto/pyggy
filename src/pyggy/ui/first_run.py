@@ -435,7 +435,7 @@ class FirstRunDialog(QDialog):
         self.link_btn = button("Link a bank", self._link_bank, kind="primary")
         arow.addWidget(self.link_btn)
         arow.addWidget(
-            button("Import a file", lambda: self._page_action("accounts", "import_history"))
+            button("Import a file", lambda: self._page_action("accounts", "import_transactions"))
         )
         arow.addWidget(
             button("Type in a balance", lambda: self._page_action("accounts", "add_manual"))

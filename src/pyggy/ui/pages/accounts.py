@@ -67,6 +67,7 @@ class AccountsPage(TabPage):
         self.list_card = Card("Accounts")
         for text, slot in [
             ("Add by hand", self.add_manual),
+            ("Import transactions…", self.import_transactions),
             ("Link an account", lambda: window.go_to("connections")),
             ("Update value…", self.update_value),
             ("Count in net worth", self.toggle_net_worth),
@@ -291,6 +292,64 @@ class AccountsPage(TabPage):
             return
         self.window_ref.write(
             lambda db: account_repo.set_archived(db, account.id, True), f"Archived {account.name}."
+        )
+
+    def import_transactions(self) -> None:
+        """A bank's CSV or OFX/QFX download into one account (no keys needed)."""
+        from PySide6.QtWidgets import QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout
+
+        from pyggy.importers.transactions_file import FileFormatError, parse_file
+        from pyggy.storage.repos import ledger, snapshots
+
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Import transactions",
+            str(Path.home()),
+            "Bank files (*.csv *.ofx *.qfx *.txt);;All files (*)",
+        )
+        if not path:
+            return
+        accounts = [r.account for r in self.rows.values() if not r.account.archived]
+        if not accounts:
+            self.window_ref.notify("Add the account first (Add by hand), then import into it.")
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Import transactions")
+        form = QFormLayout(dialog)
+        combo = QComboBox()
+        for acct in sorted(accounts, key=lambda a: a.name):
+            combo.addItem(f"{acct.name} ({acct.institution})", acct.id)
+        flip = QCheckBox("Purchases show as positive amounts in this file (common for cards)")
+        form.addRow("Into account", combo)
+        form.addRow(flip)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        form.addRow(buttons)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        account_id = str(combo.currentData())
+        try:
+            parsed = parse_file(Path(path), account_id, flip=flip.isChecked())
+        except (FileFormatError, OSError) as exc:
+            QMessageBox.warning(self, "Import transactions", str(exc))
+            return
+        if not parsed.transactions:
+            QMessageBox.information(self, "Import transactions", "No transactions found.")
+            return
+        count = len(parsed.transactions)
+        skipped = f", {parsed.skipped} rows skipped" if parsed.skipped else ""
+
+        def work(db: Database) -> None:
+            with db.transaction():
+                ledger.upsert_transactions(db, parsed.transactions, source="file")
+                if parsed.balance is not None:
+                    snapshots.append_balances(db, [parsed.balance])
+
+        self.window_ref.write(
+            work, f"Read {count} transactions{skipped}. Ones already imported aren’t added twice."
         )
 
     def import_history(self) -> None:
