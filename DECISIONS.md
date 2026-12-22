@@ -388,3 +388,12 @@ The user accepted recommendations 1–20 with the changes below, and added 21–
   - "Not right" switches a line off.
   - It lists answers with their last-changed dates, and days left blank.
   - Under 3 full months it says "Not sure yet" and shows no range.
+- **New screens:**
+  - **Net worth, all years** (from Finances' "All years"): saved vs market tiles, average
+    month, a month-by-month chart with source styles and added-account marks, "Why it moved"
+    by year, and where the history comes from.
+  - **Net worth import:** match columns, preview, counts added and skipped, never touches a
+    saved day, can be removed later. Sparse imported rows are joined by the dashed line only
+    for drawing.
+  - **Money invested** (from Investments): by month, by account and what counts.
+  - **Real spending** and **Recurring and owed**, described above.

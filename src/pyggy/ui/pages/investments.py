@@ -3,14 +3,21 @@
 from __future__ import annotations
 
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
-from PySide6.QtWidgets import QFrame, QScrollArea, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QScrollArea,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from finance_core.investments.positions import summary_sentence
 from pyggy.ui.pages.investing import HoldingsView, IncomeView, WhatIfView
 from pyggy.ui.tab_host import TabPage, UiState
-from pyggy.ui.widgets import SegmentedSwitch, Summary
+from pyggy.ui.widgets import SegmentedSwitch, Summary, button
 from pyggy.viewmodels import format as fmt
 from pyggy.viewmodels.investing import HoldingsData
 from pyggy.viewmodels.snapshot import AppSnapshot
@@ -51,6 +58,7 @@ class HoldingsTabs(TabPage):
         lay = scroll_body(self)
         self.summary = Summary()
         lay.addWidget(self.summary)
+        self.add_links(lay)
         self.switch = SegmentedSwitch(self.VIEWS)
         self.switch.changed.connect(self._switch)
         self.stack = QStackedWidget()
@@ -65,6 +73,9 @@ class HoldingsTabs(TabPage):
 
     def extra_views(self) -> None:
         """Retirement adds its Outlook first."""
+
+    def add_links(self, lay: Any) -> None:
+        """Investments links to Invested by month."""
 
     def header_widget(self) -> QWidget | None:
         return self.switch
@@ -110,4 +121,8 @@ class HoldingsTabs(TabPage):
 
 
 class InvestmentsPage(HoldingsTabs):
-    pass
+    def add_links(self, lay: Any) -> None:
+        row = QHBoxLayout()
+        row.addWidget(button("Invested by month", lambda: self.window_ref.go_to("invested")))
+        row.addStretch()
+        lay.addLayout(row)

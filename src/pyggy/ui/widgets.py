@@ -320,6 +320,25 @@ class SegmentedSwitch(QFrame):
     def set_current(self, index: int) -> None:
         self.group.button(index).setChecked(True)
 
+    def set_items(self, options: Sequence[str]) -> None:
+        """Replace the options (e.g. the years with data)."""
+        lay = self.layout()
+        for b in list(self.group.buttons()):
+            self.group.removeButton(b)
+            if lay is not None:
+                lay.removeWidget(b)
+            b.setParent(None)
+            b.deleteLater()
+        for i, text in enumerate(options):
+            button = QPushButton(text)
+            button.setCheckable(True)
+            button.setProperty("segment", True)
+            self.group.addButton(button, i)
+            if lay is not None:
+                lay.addWidget(button)
+        if options:
+            self.group.button(0).setChecked(True)
+
     def _target(self) -> QRectF:
         b = self.group.button(max(0, self.current()))
         return QRectF(b.geometry()).adjusted(2, 2, -2, -2)

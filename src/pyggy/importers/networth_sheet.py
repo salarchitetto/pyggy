@@ -230,3 +230,100 @@ def to_rows(points: Iterable[NetWorthPoint]) -> list[list[str]]:
     return [["date", "actual", "projected"]] + [
         [p.date.isoformat(), str(p.actual or ""), str(p.projected or "")] for p in points
     ]
+
+
+# --- Round 10: match columns, preview, then import (canvas "NetWorthImport") ----------
+
+BAND_ROLES = ("date", "cash", "investments", "property", "debts", "net worth")
+_GUESS = {
+    "date": ("date", "month", "day", "as of"),
+    "cash": ("cash", "checking", "savings", "bank"),
+    "investments": ("invest", "brokerage", "401", "ira", "retire", "stocks"),
+    "property": ("property", "home", "house", "real estate"),
+    "debts": ("debt", "loan", "owe", "liabilit", "mortgage", "credit"),
+    "net worth": ("net worth", "networth", "total", "actual"),
+}
+
+
+def read_table(path: Path, sheet: str | None = None) -> tuple[list[str], list[list[object]]]:
+    """The header row (found below any title rows) and the rows under it."""
+    rows = _read_xlsx(path, sheet) if path.suffix.lower() in (".xlsx", ".xlsm") else _read_csv(path)
+    for i, row in enumerate(rows[:20]):
+        cells = [str(c or "").strip() for c in row]
+        if sum(1 for c in cells if c) >= 2 and any(
+            any(w in c.lower() for w in _GUESS["date"]) for c in cells
+        ):
+            return cells, [list(r) for r in rows[i + 1 :]]
+    if not rows:
+        raise SheetFormatError("The file is empty.")
+    return [str(c or "") for c in rows[0]], [list(r) for r in rows[1:]]
+
+
+def guess_columns(headers: Sequence[str]) -> dict[str, int | None]:
+    """Each role's column, guessed from the header text (the person can change it)."""
+    out: dict[str, int | None] = dict.fromkeys(BAND_ROLES)
+    for role in ("net worth", "date", "cash", "investments", "property", "debts"):
+        for i, h in enumerate(headers):
+            low = h.lower()
+            if i in out.values():
+                continue
+            if any(w in low for w in _GUESS[role]):
+                out[role] = i
+                break
+    return out
+
+
+@dataclass(frozen=True)
+class BandRow:
+    day: date
+    total: Decimal
+    cash: Decimal | None
+    investments: Decimal | None
+    property: Decimal | None
+    debts: Decimal | None
+
+
+def map_rows(
+    rows: Sequence[Sequence[object]], columns: dict[str, int | None]
+) -> tuple[list[BandRow], int]:
+    """Rows with a date and a total (given, or worked out from the bands). Returns the rows
+    and how many were left out (no date, or no figures)."""
+    out: list[BandRow] = []
+    skipped = 0
+
+    def cell(row: Sequence[object], role: str) -> Decimal | None:
+        i = columns.get(role)
+        if i is None or i >= len(row):
+            return None
+        try:
+            return parse_money(row[i])
+        except ValueError:
+            return None
+
+    for row in rows:
+        if not any(str(c or "").strip() for c in row):
+            continue
+        di = columns.get("date")
+        try:
+            day = parse_date(row[di]) if di is not None and di < len(row) else None
+        except ValueError:
+            day = None
+        if day is None:
+            skipped += 1
+            continue
+        cash, inv, prop, debts = (
+            cell(row, r) for r in ("cash", "investments", "property", "debts")
+        )
+        total = cell(row, "net worth")
+        if total is None and any(v is not None for v in (cash, inv, prop, debts)):
+            total = (
+                (cash or Decimal(0))
+                + (inv or Decimal(0))
+                + (prop or Decimal(0))
+                - abs(debts or Decimal(0))
+            )
+        if total is None:
+            skipped += 1
+            continue
+        out.append(BandRow(day, total, cash, inv, prop, abs(debts) if debts is not None else None))
+    return out, skipped

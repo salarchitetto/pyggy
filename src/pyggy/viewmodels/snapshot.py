@@ -115,6 +115,7 @@ class AppSnapshot:
     money: Profile | None = None  # the one profile every tab reads (finance_core.profile)
     answers_log: tuple[tuple[str, Any, str], ...] = ()  # (question, answer, changed at)
     recurring_owed: RecurringOwedView | None = None  # This month: Recurring and owed
+    imports: tuple[Any, ...] = ()  # net-worth imports, newest first
 
     @property
     def category_names(self) -> list[str]:
@@ -348,6 +349,7 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
         last_backup=_last_backup_text(db),
         money=money,
         answers_log=tuple(planning.answer_history(db)),
+        imports=tuple(history_service.list_imports(db)),
         recurring_owed=_recurring_owed(db, now, classification.posted, by_id, spending),
         goes_back_to={a: c.earliest for a, c in history_service.coverage(db).items()},
         assumptions=planning.get_setting(db, "assumptions", {}) or {},

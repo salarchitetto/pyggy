@@ -7,7 +7,9 @@ from pyggy.ui.pages.connections import ConnectionsPage
 from pyggy.ui.pages.finances import FinancesPage
 from pyggy.ui.pages.goals import GoalsPage
 from pyggy.ui.pages.home import HomePage
+from pyggy.ui.pages.invested import InvestedPage
 from pyggy.ui.pages.investments import InvestmentsPage
+from pyggy.ui.pages.net_worth import NetWorthPage
 from pyggy.ui.pages.placeholder import PlaceholderPage
 from pyggy.ui.pages.profile import ProfilePage
 from pyggy.ui.pages.property import PropertyPage
@@ -119,4 +121,6 @@ TAB_SPECS: tuple[TabSpec, ...] = (
 # Sub-pages: opened from a tab (with a link back), never listed in the sidebar.
 SUB_SPECS: tuple[TabSpec, ...] = (
     TabSpec("your-profile", "Your profile", YourProfilePage, parent="settings", icon="profile"),
+    TabSpec("net-worth", "Net worth", NetWorthPage, parent="finances", icon="finances"),
+    TabSpec("invested", "Money invested", InvestedPage, parent="investments", icon="investments"),
 )

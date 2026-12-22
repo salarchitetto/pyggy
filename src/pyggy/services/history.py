@@ -126,3 +126,68 @@ def add_older_balance(db: Database, account_id: str, day: date, value: Decimal) 
         )
     when = datetime.combine(day, time(12), UTC)
     snapshots.append_balances(db, [BalanceSnapshot(account_id, when, value, None, "you")])
+
+
+@dataclass(frozen=True)
+class ImportInfo:
+    id: int
+    filename: str
+    imported_at: datetime
+    rows: int
+    skipped: int
+
+
+def saved_days(db: Database) -> set[date]:
+    """Days Pyggy recorded balances itself: an import never changes these."""
+    return {
+        date.fromisoformat(r[0])
+        for r in db.execute("SELECT DISTINCT substr(as_of, 1, 10) FROM balance_snapshots")
+    }
+
+
+def import_net_worth(db: Database, filename: str, rows: Any, skipped_before: int = 0) -> ImportInfo:
+    """Store imported rows (date, total and any bands). Days Pyggy saved are skipped."""
+    mine = saved_days(db)
+    keep = [r for r in rows if r.day not in mine]
+    skipped = skipped_before + (len(rows) - len(keep))
+    now = utcnow()
+    with db.transaction():
+        cur = db.execute(
+            "INSERT INTO networth_imports (filename, imported_at, row_count, skipped) "
+            "VALUES (?, ?, ?, ?)",
+            (filename, ts(now), len(keep), skipped),
+        )
+        import_id = int(cur.lastrowid)
+        db.executemany(
+            "INSERT OR REPLACE INTO networth_history (import_id, date, actual, projected, cash, "
+            "investments, property, debts) VALUES (?, ?, ?, NULL, ?, ?, ?, ?)",
+            [
+                (
+                    import_id,
+                    r.day.isoformat(),
+                    str(r.total),
+                    *(
+                        None if v is None else str(v)
+                        for v in (r.cash, r.investments, r.property, r.debts)
+                    ),
+                )
+                for r in keep
+            ],
+        )
+    return ImportInfo(import_id, filename, now, len(keep), skipped)
+
+
+def list_imports(db: Database) -> list[ImportInfo]:
+    return [
+        ImportInfo(int(r[0]), r[1], datetime.fromisoformat(r[2]), int(r[3]), int(r[4] or 0))
+        for r in db.execute(
+            "SELECT id, filename, imported_at, row_count, skipped FROM networth_imports "
+            "ORDER BY id DESC"
+        )
+    ]
+
+
+def remove_import(db: Database, import_id: int) -> None:
+    with db.transaction():
+        db.execute("DELETE FROM networth_history WHERE import_id = ?", (import_id,))
+        db.execute("DELETE FROM networth_imports WHERE id = ?", (import_id,))
