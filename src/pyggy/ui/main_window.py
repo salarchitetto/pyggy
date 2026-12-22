@@ -251,7 +251,21 @@ class MainWindow(QMainWindow):
 
     def visible_specs(self) -> list[TabSpec]:
         enabled = self.enabled_tab_ids()
-        return [s for s in self.specs if s.id in enabled or not s.toggleable]
+        homes = self.homes()
+        return [
+            s
+            for s in self.specs
+            if (s.id in enabled or not s.toggleable) and (not s.homes or homes.get(s.homes, False))
+        ]
+
+    def homes(self) -> dict[str, bool]:
+        """Buy a home / Property visibility, from the profile (first run or Settings).
+        Before any answer: Buy a home on, Property off."""
+        saved = (self.snapshot.profile or {}).get("homes") if self.snapshot else None
+        base = {"buy": True, "property": False}
+        if isinstance(saved, dict):
+            base.update({k: bool(v) for k, v in saved.items() if k in base})
+        return base
 
     def _rebuild_sidebar(self) -> None:
         current = self.current_tab_id()
@@ -389,7 +403,10 @@ class MainWindow(QMainWindow):
     def _on_refresh(self, result: RefreshResult) -> None:
         self._refreshing = False
         first = self.snapshot is None
+        homes_before = self.homes()
         self.snapshot = result.snapshot
+        if self.homes() != homes_before:
+            self._rebuild_sidebar()
         self.sync_banner.hide()
         self._show_signin(result.snapshot)
         if first:

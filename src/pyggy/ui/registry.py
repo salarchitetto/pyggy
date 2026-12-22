@@ -10,6 +10,7 @@ from pyggy.ui.pages.home import HomePage
 from pyggy.ui.pages.investments import InvestmentsPage
 from pyggy.ui.pages.placeholder import PlaceholderPage
 from pyggy.ui.pages.profile import ProfilePage
+from pyggy.ui.pages.property import PropertyPage
 from pyggy.ui.pages.quit import QuitPage
 from pyggy.ui.pages.retirement import RetirementPage
 from pyggy.ui.pages.settings import SettingsPage
@@ -76,6 +77,13 @@ TAB_SPECS: tuple[TabSpec, ...] = (
         ),
     ),
     TabSpec(
+        "quit",
+        "When to quit",
+        QuitPage,
+        icon="quit",
+        empty=("The date you could quit appears here once your investments and spending are in."),
+    ),
+    TabSpec(
         "investments",
         "Investments",
         InvestmentsPage,
@@ -85,15 +93,9 @@ TAB_SPECS: tuple[TabSpec, ...] = (
             "account is linked or imported."
         ),
     ),
-    TabSpec(
-        "quit",
-        "When to quit",
-        QuitPage,
-        icon="quit",
-        empty=("The date you could quit appears here once your investments and spending are in."),
-    ),
     TabSpec("goals", "Goals", GoalsPage, icon="goals"),
-    TabSpec("home", "Home", HomePage, icon="home"),
+    TabSpec("home", "Buy a home", HomePage, icon="home", homes="buy"),
+    TabSpec("property", "Property", PropertyPage, icon="property", homes="property"),
     TabSpec("suggestions", "Suggestions", SuggestionsPage, icon="suggestions"),
     TabSpec("accounts", "Accounts", AccountsPage, toggleable=False, icon="accounts"),
     TabSpec("connections", "Connections", ConnectionsPage, toggleable=False, icon="connections"),

@@ -137,3 +137,11 @@ def test_connections_save_and_remove_key(qtbot, tmp_path, monkeypatch):
     page._remove()
     assert not store.get(TIINGO_KEY)
     assert page.entry.isVisibleTo(page)
+
+
+def test_home_tabs_follow_the_household(window):
+    ids = [s.id for s in window.visible_specs()]
+    assert ids.index("retirement") < ids.index("quit") < ids.index("investments")
+    assert "home" in ids and "property" not in ids  # demo household rents, thinking of buying
+    title = next(s.title for s in window.specs if s.id == "home")
+    assert title == "Buy a home"

@@ -1,4 +1,4 @@
-"""Plain data for the Home tab: inputs, defaults from linked data, towns and listings."""
+"""Plain data for the Buy a home tab: inputs, defaults from linked data, towns and listings."""
 
 from __future__ import annotations
 

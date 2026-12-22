@@ -60,6 +60,7 @@ class TabSpec:
     default_on: bool = True
     icon: str = "finances"  # key in pyggy.ui.design.icons.PATHS
     empty: str = ""  # what will appear here once there's data (canvas "States": no data yet)
+    homes: str = ""  # "buy" or "property": shown only when the household says so
 
 
 class TabHost(QStackedWidget):

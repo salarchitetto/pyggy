@@ -59,12 +59,30 @@ SIDE = (
 )
 WHO = ("Just me", "Me and a partner", "Us and children", "Something else")
 SAVING = (
-    ("A home", "Adds a goal and the Home tab"),
+    ("A home", "Adds a goal"),
     ("Retirement", "Works out your “enough”"),
     ("A trip", "Adds a goal"),
     ("Paying off debt", "Adds a goal"),
 )
 EMERGENCY = (1, 3, 6, 12)
+PROPERTY = (
+    ("No, I rent", "Your rent counts as a bill"),
+    ("The home I live in", "Adds the Property tab"),
+    ("A rental or second home", "Adds the Property tab"),
+    ("I’m thinking of buying", "Adds the Buy a home tab"),
+)
+# Question numbers, in the design's order (canvas "First run", eight questions).
+Q_WHO, Q_AGE, Q_PAY, Q_PROPERTY, Q_HOUSING, Q_EMERGENCY, Q_SAVING, Q_RETIRE = range(8)
+LAST_Q = Q_RETIRE
+
+
+def homes_from(picks: list[str] | None) -> dict[str, bool]:
+    """Which home tabs to show, from "Do you own any property?" (Settings can change it)."""
+    chosen = set(picks or [])
+    return {
+        "property": bool(chosen & {PROPERTY[1][0], PROPERTY[2][0]}),
+        "buy": PROPERTY[3][0] in chosen,
+    }
 
 
 def _num(text: str) -> Decimal | None:
@@ -118,7 +136,7 @@ def defaults_from(snapshot: AppSnapshot | None) -> Defaults:
 
 def build_questions(d: Defaults, answers: dict[int, Any]) -> list[Question]:
     def take_home() -> Decimal:
-        a = answers.get(2)
+        a = answers.get(Q_PAY)
         v = _num(a) if isinstance(a, str) else None
         return v if v else d.take_home
 
@@ -154,9 +172,17 @@ def build_questions(d: Defaults, answers: dict[int, Any]) -> list[Question]:
             ),
         ),
         Question(
+            "Do you own any property?",
+            "Pick all that fit. Homes, rentals and land all count.",
+            "It decides which tabs you see. You can turn either one on later in Settings.",
+            "multi",
+            PROPERTY,
+            default=["No, I rent", "I’m thinking of buying"],
+        ),
+        Question(
             "What do you pay for housing?",
             "Rent, or your whole house payment.",
-            "The Home tab compares buying against this.",
+            "The Buy a home tab compares buying against this.",
             "number",
             pre="$",
             post="a month",
@@ -208,23 +234,25 @@ def apply_answers(
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     """Fold the interview answers into the stored profile and goals (pure, tested)."""
     p = dict(profile)
-    who = answers.get(0)
+    who = answers.get(Q_WHO)
     if who:
         p["household"] = who
         if who == "Just me":
             p["partner"] = None
         elif not p.get("partner"):
             p["partner"] = {"name": ""}
-    age = _num(str(answers.get(1) or ""))
+    age = _num(str(answers.get(Q_AGE) or ""))
     if age:
         p["birth_year"] = today.year - int(age)
-    th = _num(str(answers.get(2) or ""))
+    th = _num(str(answers.get(Q_PAY) or ""))
     if th:
         p["take_home_month"] = str(th)
-    housing = _num(str(answers.get(3) or ""))
-    if housing is not None and answers.get(3):
+    if answers.get(Q_PROPERTY) is not None:
+        p["homes"] = homes_from(answers.get(Q_PROPERTY))
+    housing = _num(str(answers.get(Q_HOUSING) or ""))
+    if housing is not None and answers.get(Q_HOUSING):
         p["housing_month"] = str(housing)
-    months = answers.get(4)
+    months = answers.get(Q_EMERGENCY)
     out = [dict(g) for g in goals]
     ids = {g.get("id") for g in out}
     if months:
@@ -245,13 +273,13 @@ def apply_answers(
                     "monthly": "0",
                 }
             )
-    for pick in answers.get(5) or []:
+    for pick in answers.get(Q_SAVING) or []:
         gid = {"A home": "down-payment", "A trip": "trip", "Paying off debt": "debt"}.get(pick)
         name = {"A home": "Down payment", "A trip": "Trip", "Paying off debt": "Pay off debt"}
         if gid and gid not in ids:
             out.append({"id": gid, "name": name[pick], "saved": "0", "target": "0", "monthly": "0"})
             ids.add(gid)
-    retire = _num(str(answers.get(6) or ""))
+    retire = _num(str(answers.get(Q_RETIRE) or ""))
     if retire:
         p["retirement_spending_goal"] = str(retire)
     p["interview_done"] = today.isoformat()
@@ -723,7 +751,7 @@ class FirstRunDialog(QDialog):
         self._advance()
 
     def _advance(self) -> None:
-        if self.step == 3 and self.qi < 6:
+        if self.step == 3 and self.qi < LAST_Q:
             self.qi += 1
         else:
             if self.step == 3:
@@ -737,7 +765,7 @@ class FirstRunDialog(QDialog):
             self.qi -= 1
         else:
             self.step = max(0, self.step - 1)
-            self.qi = 6 if self.step == 3 else 0
+            self.qi = LAST_Q if self.step == 3 else 0
         self._show()
 
     def _save_answers(self) -> None:

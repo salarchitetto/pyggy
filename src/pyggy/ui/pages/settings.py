@@ -158,6 +158,15 @@ class SettingsPage(TabPage):
             sl.addWidget(w)
         layout.addWidget(sync)
 
+        homes = QGroupBox("Homes")
+        hl2 = QVBoxLayout(homes)
+        self.buy_tab = QCheckBox("Buy a home tab: for when you’re looking")
+        self.property_tab = QCheckBox("Property tab: for homes and land you already own")
+        for box, key in ((self.buy_tab, "buy"), (self.property_tab, "property")):
+            box.toggled.connect(lambda on, k=key: self._homes_changed(k, on))
+            hl2.addWidget(box)
+        layout.addWidget(homes)
+
         self.assume = QGroupBox("Assumptions (every tab marked “est.” uses these)")
         aform = QFormLayout(self.assume)
         self.assume_fields: dict[str, QLineEdit] = {}
@@ -253,6 +262,9 @@ class SettingsPage(TabPage):
             "use tray mode."
         )
         self.hide_on_open.setChecked(self.window_ref.pref_bool("hide_on_open", False))
+        homes = self.window_ref.homes()
+        self.buy_tab.setChecked(homes["buy"])
+        self.property_tab.setChecked(homes["property"])
         from pyggy.ui.motion import system_prefers_reduced_motion
 
         self.reduce_motion.setChecked(self.window_ref.pref_bool("reduce_motion", False))
@@ -304,6 +316,20 @@ class SettingsPage(TabPage):
             )
         self.export_button.setEnabled(not ctx.is_demo)
         self.restore_button.setEnabled(not ctx.is_demo)
+
+    def _homes_changed(self, key: str, on: bool) -> None:
+        if self._syncing:
+            return
+        homes = dict(self.window_ref.homes())
+        homes[key] = on
+
+        def work(db: Database) -> None:
+            profile = planning.get_setting(db, "profile", {}) or {}
+            profile["homes"] = homes
+            planning.set_setting(db, "profile", profile)
+
+        name = "Buy a home" if key == "buy" else "Property"
+        self.window_ref.write(work, f"{name} tab {'on' if on else 'off'}.")
 
     def _reduce_motion_changed(self, on: bool) -> None:
         if self._syncing:

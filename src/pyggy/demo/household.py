@@ -734,5 +734,6 @@ def build_demo(end: date | None = None) -> DemoHousehold:
             "state": "NJ",
             "retirement_spending_goal": "80000",
             "retire_at_age": 55,
+            "homes": {"buy": True, "property": False},  # renters, thinking of buying
         },
     )

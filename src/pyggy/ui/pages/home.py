@@ -1,4 +1,4 @@
-"""Home tab: Calculator and By town (canvas Home 1 and 2)."""
+"""Buy a home tab: Calculator and By town (canvas Home 1 and 2)."""
 
 from __future__ import annotations
 
