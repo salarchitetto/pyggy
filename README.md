@@ -4,8 +4,7 @@
 
 <h1 align="center">pyggy</h1>
 
-An open-source, **local-first** personal finance desktop app. Linux first; Windows and macOS
-builds come later.
+An open-source, **local-first** personal finance desktop app for Windows, macOS and Linux.
 
 pyggy brings your bank, card, brokerage and retirement accounts into one native window that
 answers:
@@ -20,9 +19,34 @@ answers:
 > Accounts, Connections and Settings. First run and CSV/OFX import work, and so do CSV and PDF
 > export.
 
-Try it with a made-up household (nothing is sent anywhere): `uv run pyggy --demo`
+**[Download pyggy](https://github.com/salarchitetto/pyggy/releases)**: double-click to
+install, no terminal needed. When it opens, pick **Explore the sample household** to look around
+safely (nothing is sent anywhere).
 
 That's **Monty** up top, pyggy's mascot: a pig-headed python coiled up like a stack of coins.
+
+## Download and install
+
+Go to the [latest release](https://github.com/salarchitetto/pyggy/releases) and pick the
+file for your computer:
+
+| Your computer | Download | Then |
+|---|---|---|
+| **Windows** 10 or 11 | `Pyggy-Setup-<version>.exe` | Double-click it and follow the steps. No administrator password needed. Pyggy appears in the Start menu. |
+| **Mac** with Apple silicon (M1 or newer), macOS 12+ | `Pyggy-<version>.dmg` | Double-click it, then drag **Pyggy** onto **Applications**. |
+| **Linux**: Ubuntu, Debian, Mint, Pop!_OS (22.04 or newer) | `pyggy_<version>_amd64.deb` | Double-click it and click **Install** in the Software app. |
+| **Linux**: any other distribution | `pyggy-<version>-x86_64.AppImage` | Right-click → Properties → allow running as a program, then double-click. |
+
+**The first time you open it**, your computer may warn you. These free builds aren't signed with
+paid Apple or Microsoft certificates, so the warning isn't specific to pyggy:
+
+- **Windows** ("Windows protected your PC"): click **More info**, then **Run anyway**.
+- **Mac** ("Apple could not verify…"): open **System Settings → Privacy & Security**, scroll down
+  and click **Open Anyway** next to Pyggy. You only do this once.
+
+To check a download hasn't been tampered with, compare it against `SHA256SUMS.txt` on the release
+page. Intel Macs and ARM Linux builds aren't available yet; you can
+[run from source](#run-from-source) on those.
 
 ## You bring your own keys
 
@@ -124,19 +148,23 @@ Refreshing the bundled reference data (`scripts/update_reference_data.py`) needs
 [Census API key](https://api.census.gov/data/key_signup.html) for the county figures. This is
 for maintainers only; app users never need it.
 
-## Build a Linux AppImage
+## Build the downloads yourself
+
+The [Build downloads](.github/workflows/build.yml) workflow builds and self-tests all of them on
+GitHub's machines. Pushing a version tag (`v1.2.3`) attaches them to that release. To build the
+Linux ones locally:
 
 ```sh
 packaging/linux/build_appimage.sh     # -> dist/pyggy-<version>-x86_64.AppImage
+packaging/linux/build_deb.sh          # -> dist/pyggy_<version>_amd64.deb
 ./dist/pyggy-*-x86_64.AppImage --self-test
 ```
 
 The script runs PyInstaller (one-folder) and checks the frozen app's encrypted database and
 keychain access. It bundles third-party licences, then packs everything with `appimagetool`
-(downloaded once to `~/.cache/pyggy-build`). Running an AppImage needs `libfuse2`
-(`sudo apt install libfuse2t64` on Ubuntu 24.04+).
-
-To run a downloaded build: `chmod +x pyggy-*.AppImage`, then run it.
+(downloaded once to `~/.cache/pyggy-build`). The AppImage's runtime has FUSE built in, so it
+doesn't need `libfuse2`. Where FUSE isn't available at all, run it with
+`APPIMAGE_EXTRACT_AND_RUN=1`.
 
 ## License
 
