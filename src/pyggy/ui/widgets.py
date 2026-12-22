@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from pathlib import Path
 
 from PySide6.QtCore import QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QKeyEvent, QMouseEvent, QPainter, QPaintEvent
@@ -20,7 +19,9 @@ from PySide6.QtWidgets import (
 )
 
 from pyggy.ui import theme
+from pyggy.ui.depth import refresh_shadow, tile_brush
 from pyggy.ui.design import tokens
+from pyggy.ui.motion import count_up_frames, motion
 
 
 def label(
@@ -56,12 +57,36 @@ def repolish(widget: QWidget) -> None:
     style.polish(widget)
 
 
-class Card(QFrame):
-    """White card, 12 px corners, 1 px border; optional title row with right-side widgets."""
+class DepthMixin:
+    """Cards and tiles tell the page behind them to redraw their shadow when they change."""
+
+    def _shadow_changed(self) -> None:
+        refresh_shadow(self)  # type: ignore[arg-type]
+
+    def moveEvent(self, event: object) -> None:  # noqa: N802 - Qt API
+        super().moveEvent(event)  # type: ignore[misc]
+        self._shadow_changed()
+
+    def resizeEvent(self, event: object) -> None:  # noqa: N802 - Qt API
+        super().resizeEvent(event)  # type: ignore[misc]
+        self._shadow_changed()
+
+    def showEvent(self, event: object) -> None:  # noqa: N802 - Qt API
+        super().showEvent(event)  # type: ignore[misc]
+        self._shadow_changed()
+
+    def hideEvent(self, event: object) -> None:  # noqa: N802 - Qt API
+        super().hideEvent(event)  # type: ignore[misc]
+        self._shadow_changed()
+
+
+class Card(DepthMixin, QFrame):
+    """Card: 18 px corners, no border, one soft shadow drawn by the page behind it."""
 
     def __init__(self, title: str = "", parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setProperty("card", True)
+        self.setProperty("depth", True)
         self.outer = QVBoxLayout(self)
         self._pad()
         self.outer.setSpacing(tokens.space(2))
@@ -81,6 +106,15 @@ class Card(QFrame):
         pad = tokens.space(3 if theme.manager().small else 4) - 2
         self.outer.setContentsMargins(pad, 8, pad, 8)
 
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt API
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(theme.manager().color("card"))
+        r = tokens.radius("card")
+        painter.drawRoundedRect(QRectF(self.rect()), r, r)
+        painter.end()
+
     def set_title(self, text: str) -> None:
         self.title.setText(text)
         if text and self.outer.indexOf(self.header) < 0:
@@ -92,14 +126,19 @@ class Card(QFrame):
         self.header.addWidget(widget)
 
 
-class Tile(QFrame):
-    """Headline tile: title + time on top, big figure, a line underneath, optional chart."""
+class Tile(DepthMixin, QFrame):
+    """Headline tile: title + time on top, big figure, a line underneath, optional chart.
+
+    Painted with the design's light gradient; the figure counts up the first time a tab opens.
+    """
 
     def __init__(self, role: str, title: str, *, lead: bool = False) -> None:
         super().__init__()
         self.role = role
         self.lead = lead
+        self._empty = False
         self.setProperty("tile", role)
+        self.setProperty("depth", True)
         self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(14, 9, 14, 10)
@@ -129,7 +168,27 @@ class Tile(QFrame):
         lay.addStretch()
         self.set_empty(False)
 
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt API
+        if self._empty:
+            super().paintEvent(event)  # dashed outline from the stylesheet
+            return
+        mgr = theme.manager()
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        rect = QRectF(self.rect())
+        names = ("hero", "herofill", "card", self.role)
+        colors = {n: mgr.color(n) for n in names}
+        painter.setBrush(tile_brush(rect, self.role, colors))
+        r = tokens.radius("tile")
+        painter.drawRoundedRect(rect, r, r)
+        painter.end()
+
     def set_empty(self, empty: bool, hint: str = "") -> None:
+        if empty != self._empty:
+            self._empty = empty
+            self.setProperty("depth", not empty)
+            self._shadow_changed()
         self.setProperty("tile", "empty" if empty else self.role)
         repolish(self)
         if empty:
@@ -148,11 +207,29 @@ class Tile(QFrame):
         tooltip: str = "",
     ) -> None:
         self.set_empty(False)
-        self.figure.set_text(figure, hidden=hidden)
+        self._count_up(figure, hidden)
         self.detail.setText(detail)
         self.when.setText(when)
         self.est.setVisible(estimate)
         self.figure.setToolTip("" if hidden else tooltip)
+
+    def _count_up(self, figure: str, hidden: bool) -> None:
+        """Numbers count up in 0.9 s the first time a tab opens (once per launch)."""
+        frames = None if hidden else count_up_frames(figure)
+        page = self.window().objectName() if self.window() else ""
+        key = f"tile:{page}:{self.title.text()}:{id(self)}"
+        if frames is None or not motion().first_time(key):
+            self.figure.set_text(figure, hidden=hidden)
+            return
+        self.figure.set_text(frames(0.0))
+        motion().animate(
+            0.0,
+            1.0,
+            "count_up",
+            lambda v: self.figure.set_text(frames(v)),
+            parent=self,
+            done=lambda: self.figure.set_text(figure),
+        )
 
 
 class MoneyLabel(QLabel):
@@ -228,12 +305,54 @@ class SegmentedSwitch(QFrame):
             lay.addWidget(button)
         self.group.button(current).setChecked(True)
         self.group.idClicked.connect(self.changed.emit)
+        self.group.idToggled.connect(lambda _i, on: self._slide() if on else None)
+        self._hl: QRectF | None = None
+        theme.manager().changed.connect(self.update)
 
     def current(self) -> int:
         return self.group.checkedId()
 
     def set_current(self, index: int) -> None:
         self.group.button(index).setChecked(True)
+
+    def _target(self) -> QRectF:
+        b = self.group.button(max(0, self.current()))
+        return QRectF(b.geometry()).adjusted(2, 2, -2, -2)
+
+    def _slide(self) -> None:
+        """Sliding highlight, 0.35 s (selector timing)."""
+        start, end = self._hl, self._target()
+        if start is None or not self.isVisible():
+            self._hl = end
+            self.update()
+            return
+
+        def step(t: float, a: QRectF = start, b: QRectF = end) -> None:
+            self._hl = QRectF(
+                a.x() + (b.x() - a.x()) * t,
+                b.y(),
+                a.width() + (b.width() - a.width()) * t,
+                b.height(),
+            )
+            self.update()
+
+        motion().animate(0.0, 1.0, "selector", step, parent=self)
+
+    def resizeEvent(self, event: object) -> None:  # noqa: N802 - Qt API
+        super().resizeEvent(event)  # type: ignore[arg-type]
+        self._hl = self._target()
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt API
+        super().paintEvent(event)
+        if self._hl is None:
+            self._hl = self._target()
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(theme.manager().color("mist"))
+        r = max(2, tokens.radius("selector") - 3)
+        painter.drawRoundedRect(self._hl, r, r)
+        painter.end()
 
     def keyPressEvent(self, event: QKeyEvent) -> None:  # noqa: N802 - Qt API
         step = {Qt.Key.Key_Left: -1, Qt.Key.Key_Right: 1}.get(Qt.Key(event.key()), 0)
@@ -257,7 +376,16 @@ class ToggleSwitch(QAbstractButton):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setAccessibleName(accessible_name)
+        self._pos = 1.0 if checked else 0.0
+        self.toggled.connect(self._glide)
         theme.manager().changed.connect(self.update)
+
+    def _glide(self, on: bool) -> None:
+        def step(v: float) -> None:
+            self._pos = v
+            self.update()
+
+        motion().animate(self._pos, 1.0 if on else 0.0, "selector", step, parent=self)
 
     def sizeHint(self) -> QSize:  # noqa: N802 - Qt API
         return QSize(42, 26)
@@ -277,7 +405,7 @@ class ToggleSwitch(QAbstractButton):
         painter.setBrush(on_color)
         painter.drawRoundedRect(track, 11, 11)
         painter.setBrush(QColor("#FFFFFF"))
-        x = track.left() + (19 if self.isChecked() else 3)
+        x = track.left() + 3 + 16 * self._pos
         painter.drawEllipse(QRectF(x, track.top() + 3, 16, 16))
         painter.end()
 
@@ -296,25 +424,8 @@ def button(
     return widget
 
 
-class Mascot(QWidget):
-    """Monty, Pyggy's mascot: a pig-headed python coiled like a stack of coins.
+def Mascot(size: int, head: bool = False, parent: QWidget | None = None) -> QWidget:  # noqa: N802
+    """Monty (see pyggy.ui.monty): the animated QPainter widget from the design."""
+    from pyggy.ui.monty import Monty
 
-    ``head=True`` draws just the head (the app icon); it reads better at small sizes.
-    Decorative only, so screen readers skip it.
-    """
-
-    def __init__(self, size: int, head: bool = False, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        from PySide6.QtSvg import QSvgRenderer
-
-        name = "monty-head.svg" if head else "monty.svg"
-        self._renderer = QSvgRenderer(str(Path(__file__).parent / "design" / "mascot" / name))
-        self.setFixedSize(size, size)
-        self.setAccessibleName("")
-        self.setToolTip("Monty")
-
-    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt API
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        self._renderer.render(painter, QRectF(self.rect()))
-        painter.end()
+    return Monty(size, head=head, parent=parent)

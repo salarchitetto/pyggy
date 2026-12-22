@@ -13,7 +13,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
-from PySide6.QtCore import QPoint, QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QElapsedTimer, QPoint, QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QBrush,
     QColor,
@@ -26,8 +26,11 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QSizePolicy, QToolTip, QWidget
 
 from pyggy.ui import theme
+from pyggy.ui.depth import area_brush
+from pyggy.ui.design import tokens
+from pyggy.ui.motion import motion
 
-BAR_RADIUS = 3.0
+BAR_RADIUS = tokens.radius("bar")  # 3 px rounded tops
 
 
 def nice_step(top: float, steps: int = 4) -> float:
@@ -63,6 +66,82 @@ def rounded_top_bar(rect: QRectF, radius: float = BAR_RADIUS) -> QPainterPath:
     path.lineTo(rect.right(), rect.bottom())
     path.closeSubpath()
     return path
+
+
+def smooth_path(points: Sequence[QPointF], path: QPainterPath | None = None) -> QPainterPath:
+    """Curved line through every point (monotone cubic, so it never overshoots a real value:
+    the points stay exact, as the design asks)."""
+    path = path if path is not None else QPainterPath()
+    n = len(points)
+    if n == 0:
+        return path
+    if path.elementCount() == 0:
+        path.moveTo(points[0])
+    else:
+        path.lineTo(points[0])
+    if n < 3:
+        for p in points[1:]:
+            path.lineTo(p)
+        return path
+    xs = [p.x() for p in points]
+    ys = [p.y() for p in points]
+    d = [(ys[i + 1] - ys[i]) / ((xs[i + 1] - xs[i]) or 1e-9) for i in range(n - 1)]
+    m = (
+        [d[0]]
+        + [0.0 if d[i - 1] * d[i] <= 0 else (d[i - 1] + d[i]) / 2 for i in range(1, n - 1)]
+        + [d[-1]]
+    )
+    for i in range(n - 1):  # Fritsch-Carlson limits keep the curve monotone
+        if d[i] == 0:
+            m[i] = m[i + 1] = 0.0
+            continue
+        a, b = m[i] / d[i], m[i + 1] / d[i]
+        h = a * a + b * b
+        if h > 9:
+            k = 3 / h**0.5
+            m[i], m[i + 1] = k * a * d[i], k * b * d[i]
+    for i in range(n - 1):
+        dx = (xs[i + 1] - xs[i]) / 3
+        path.cubicTo(
+            QPointF(xs[i] + dx, ys[i] + m[i] * dx),
+            QPointF(xs[i + 1] - dx, ys[i + 1] - m[i + 1] * dx),
+            points[i + 1],
+        )
+    return path
+
+
+class Reveal:
+    """Lines draw in once per launch (1.2 s); ``progress`` clips the plot from the left."""
+
+    def __init__(self, widget: QWidget, key: str) -> None:
+        self.widget, self.key, self.progress, self.started = widget, key, 1.0, False
+        motion().replay.connect(self._replay)
+
+    def _replay(self) -> None:
+        self.started = False
+        self.maybe_start()
+
+    def maybe_start(self) -> None:
+        if self.started or not self.widget.isVisible():
+            return
+        self.started = True
+        if not motion().first_time(self.key):
+            return
+        self.progress = 0.0
+
+        def step(v: float) -> None:
+            self.progress = v
+            self.widget.update()
+
+        motion().animate(0.0, 1.0, "line_draw", step, parent=self.widget)
+
+    def clip(self, painter: QPainter, rect: QRectF) -> None:
+        if self.progress < 1.0:
+            painter.setClipRect(
+                QRectF(
+                    rect.left(), rect.top() - 50, rect.width() * self.progress, rect.height() + 100
+                )
+            )
 
 
 @dataclass(frozen=True)
@@ -281,19 +360,52 @@ def tooltip_html(title: str, rows: Sequence[tuple[str, Decimal | str]]) -> str:
 
 
 class Sparkline(QWidget):
-    """The net-worth line on the lead tile: ``heroline`` over a ``herofill`` area."""
+    """The net-worth line on the lead tile: a curved ``heroline`` over an area that fades to
+    clear, drawn in once per launch, with a softly pulsing dot on today's value."""
 
     def __init__(self) -> None:
         super().__init__()
         self.values: list[float] = []
         self.hidden = False
         self.setFixedHeight(34)
+        self.reveal = Reveal(self, f"spark:{id(self)}")
+        self._pulse = 0.0
+        self._timer = QTimer(self)
+        self._timer.setInterval(40)
+        self._timer.timeout.connect(self._tick)
+        self._clock = QElapsedTimer()
         theme.manager().changed.connect(self.update)
+        motion().changed.connect(lambda _r: self._sync_timer())
 
     def set_values(self, values: Sequence[Decimal], hidden: bool) -> None:
         self.values = [float(v) for v in values]
         self.hidden = hidden
+        self.reveal.maybe_start()
+        self._sync_timer()
         self.update()
+
+    def _sync_timer(self) -> None:
+        """Idle motion only while on screen, and never with Reduce motion."""
+        run = self.isVisible() and not motion().reduced and len(self.values) > 1
+        if run and not self._timer.isActive():
+            self._clock.start()
+            self._timer.start()
+        elif not run:
+            self._timer.stop()
+            self._pulse = 0.0
+
+    def _tick(self) -> None:
+        self._pulse = (self._clock.elapsed() % 2400) / 2400
+        self.update()
+
+    def showEvent(self, event: object) -> None:  # noqa: N802 - Qt API
+        super().showEvent(event)  # type: ignore[arg-type]
+        self.reveal.maybe_start()
+        self._sync_timer()
+
+    def hideEvent(self, event: object) -> None:  # noqa: N802 - Qt API
+        super().hideEvent(event)  # type: ignore[arg-type]
+        self._sync_timer()
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt API
         if self.hidden or len(self.values) < 2:
@@ -301,24 +413,34 @@ class Sparkline(QWidget):
         c = theme.manager().colors
         lo, hi = min(self.values), max(self.values)
         span = hi - lo or 1.0
-        w, h = self.width(), self.height() - 2
+        w, h = self.width() - 6, self.height() - 6
         points = [
-            QPointF(i / (len(self.values) - 1) * w, 1 + h - (v - lo) / span * h)
+            QPointF(i / (len(self.values) - 1) * w, 3 + h - (v - lo) / span * h)
             for i, v in enumerate(self.values)
         ]
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        area = QPainterPath(QPointF(0, h + 1))
-        for p in points:
-            area.lineTo(p)
-        area.lineTo(QPointF(w, h + 1))
+        self.reveal.clip(painter, QRectF(0, 0, self.width(), self.height()))
+        line = smooth_path(points)
+        area = QPainterPath(line)
+        area.lineTo(QPointF(points[-1].x(), self.height()))
+        area.lineTo(QPointF(0, self.height()))
         area.closeSubpath()
-        painter.fillPath(area, QBrush(QColor(c["herofill"])))
-        line = QPainterPath(points[0])
-        for p in points[1:]:
-            line.lineTo(p)
+        painter.fillPath(area, QBrush(area_brush(0, self.height(), QColor(c["heroline"]))))
         painter.setPen(QPen(QColor(c["heroline"]), 2))
         painter.drawPath(line)
+        if self.reveal.progress >= 1.0:  # the dot on today's net worth
+            last = points[-1]
+            if self._pulse:
+                halo = QColor(c["heroline"])
+                halo.setAlphaF(0.45 * (1 - self._pulse))
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(halo)
+                r = 3 + 6 * self._pulse
+                painter.drawEllipse(last, r, r)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(c["heroline"]))
+            painter.drawEllipse(last, 3, 3)
         painter.end()
 
 
@@ -426,6 +548,9 @@ class TimeChart(QWidget):
         self.hover = -1
         self.y_format: Callable[[float], str] = axis_label
         self.margins = (64, 14, 18, 22)  # left, top, right, bottom
+        self.reveal = Reveal(self, f"time:{id(self)}")
+        self._from: list[list[float | None]] | None = None
+        self._t = 1.0
         self.setFixedHeight(height)
         self.setMouseTracking(True)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
@@ -443,10 +568,44 @@ class TimeChart(QWidget):
         tips: Sequence[tuple[str, list[tuple[str, str]]]] = (),
         hidden: bool = False,
     ) -> None:
+        old = [list(sr.values) for sr in self.series]
+        same_shape = (
+            self.isVisible()
+            and self.n == n
+            and len(old) == len(series)
+            and all(len(a) == len(b.values) for a, b in zip(old, series, strict=False))
+        )
         self.n, self.series, self.bands = n, list(series), list(bands)
         self.now_index, self.target = now_index, target
         self.x_labels, self.tips, self.hidden = dict(x_labels or {}), list(tips), hidden
+        if same_shape and self.reveal.progress >= 1.0 and old != [list(sr.values) for sr in series]:
+            self._reshape(old)  # charts changing shape: 0.55 s
+        self.reveal.maybe_start()
         self.update()
+
+    def _reshape(self, old: list[list[float | None]]) -> None:
+        self._from, self._t = old, 0.0
+
+        def step(v: float) -> None:
+            self._t = v
+            self.update()
+
+        motion().animate(
+            0.0, 1.0, "chart_change", step, parent=self, done=lambda: setattr(self, "_from", None)
+        )
+
+    def _values(self, k: int) -> list[float | None]:
+        new = list(self.series[k].values)
+        if self._from is None or self._t >= 1.0 or k >= len(self._from):
+            return new
+        out: list[float | None] = []
+        for a, b in zip(self._from[k], new, strict=False):
+            out.append(b if a is None or b is None else a + (b - a) * self._t)
+        return out
+
+    def showEvent(self, event: object) -> None:  # noqa: N802 - Qt API
+        super().showEvent(event)  # type: ignore[arg-type]
+        self.reveal.maybe_start()
 
     def _range(self) -> tuple[float, float]:
         values = [v for s in self.series for v in s.values if v is not None]
@@ -504,20 +663,26 @@ class TimeChart(QWidget):
             painter.setPen(QPen(QColor(c["mark"]), 1, Qt.PenStyle.DashLine))
             painter.drawLine(QPointF(x, plot.top()), QPointF(x, plot.bottom()))
         if not self.hidden:
+            painter.save()
+            self.reveal.clip(painter, plot)
             for band in self.bands:
-                path = QPainterPath()
-                top_pts = [(i, h) for i, h in enumerate(band.high) if h is not None]
-                low_pts = [(i, lv) for i, lv in enumerate(band.low) if lv is not None]
+                top_pts = [
+                    QPointF(self._x(i), self._y(h, lo, hi))
+                    for i, h in enumerate(band.high)
+                    if h is not None
+                ]
+                low_pts = [
+                    QPointF(self._x(i), self._y(lv, lo, hi))
+                    for i, lv in enumerate(band.low)
+                    if lv is not None
+                ]
                 if len(top_pts) < 2:
                     continue
-                path.moveTo(self._x(top_pts[0][0]), self._y(top_pts[0][1], lo, hi))
-                for i, h in top_pts[1:]:
-                    path.lineTo(self._x(i), self._y(h, lo, hi))
-                for i, lv in reversed(low_pts):
-                    path.lineTo(self._x(i), self._y(lv, lo, hi))
+                path = smooth_path(top_pts)
+                smooth_path(list(reversed(low_pts)), path)
                 path.closeSubpath()
                 painter.fillPath(path, QColor(c[band.color]))
-            for s in self.series:
+            for k, s in enumerate(self.series):
                 pen = QPen(QColor(c[s.color]), s.width)
                 pen.setStyle(
                     {"dashed": Qt.PenStyle.DashLine, "dotted": Qt.PenStyle.DotLine}.get(
@@ -525,19 +690,17 @@ class TimeChart(QWidget):
                     )
                 )
                 painter.setPen(pen)
-                path = QPainterPath()
-                started = False
-                for i, val in enumerate(s.values):
+                runs: list[list[QPointF]] = [[]]
+                for i, val in enumerate(self._values(k)):
                     if val is None:
-                        started = False
+                        if runs[-1]:
+                            runs.append([])
                         continue
-                    point = QPointF(self._x(i), self._y(val, lo, hi))
-                    if started:
-                        path.lineTo(point)
-                    else:
-                        path.moveTo(point)
-                        started = True
-                painter.drawPath(path)
+                    runs[-1].append(QPointF(self._x(i), self._y(val, lo, hi)))
+                for run in runs:
+                    if len(run) > 1:
+                        painter.drawPath(smooth_path(run))
+            painter.restore()
             if self.target is not None:
                 y = self._y(self.target[0], lo, hi)
                 painter.setPen(QPen(QColor(c["ink"]), 1, Qt.PenStyle.DashLine))
@@ -617,5 +780,5 @@ class BarStrip(QWidget):
             else:
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(QColor(c["inv"]))
-            painter.drawPath(rounded_top_bar(rect, 2))
+            painter.drawPath(rounded_top_bar(rect, tokens.radius("bar")))
         painter.end()

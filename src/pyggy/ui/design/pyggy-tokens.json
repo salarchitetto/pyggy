@@ -37,8 +37,7 @@
     "mask": "Hidden amounts, slider track",
     "tipbg": "Tooltip",
     "tipink": "Tooltip text",
-    "slot": "Track on tiles",
-    "heroink": "Text on the lead tile"
+    "slot": "Track on tiles"
   },
   "type": {
     "lead_figure": {
@@ -123,8 +122,11 @@
   "radius": {
     "bar": 3,
     "label": 6,
-    "button": 9,
-    "card": 12
+    "button": 11,
+    "card": 18,
+    "tile": 18,
+    "summary": 14,
+    "selector": 12
   },
   "size": {
     "row_busy": 24,
@@ -138,8 +140,7 @@
     "min_window": [
       1100,
       700
-    ],
-    "sidebar_item_small": 32
+    ]
   },
   "themes": {
     "Harbor": {
@@ -172,8 +173,7 @@
         "mask": "#C0CBD6",
         "tipbg": "#14222F",
         "tipink": "#FFFFFF",
-        "slot": "#FFFFFF",
-        "heroink": "#FFFFFF"
+        "slot": "#FFFFFF"
       },
       "dark": {
         "bg": "#0F151B",
@@ -204,8 +204,7 @@
         "mask": "#4E5F6E",
         "tipbg": "#E4ECF3",
         "tipink": "#14222F",
-        "slot": "#0F151B",
-        "heroink": "#FFFFFF"
+        "slot": "#0F151B"
       }
     },
     "Plum": {
@@ -238,8 +237,7 @@
         "mask": "#CBC3D0",
         "tipbg": "#241A28",
         "tipink": "#FFFFFF",
-        "slot": "#FFFFFF",
-        "heroink": "#FFFFFF"
+        "slot": "#FFFFFF"
       },
       "dark": {
         "bg": "#131115",
@@ -270,8 +268,7 @@
         "mask": "#5E5159",
         "tipbg": "#F1E9EE",
         "tipink": "#2C1C29",
-        "slot": "#131115",
-        "heroink": "#FFFFFF"
+        "slot": "#131115"
       }
     },
     "Evergreen": {
@@ -304,8 +301,7 @@
         "mask": "#C2CDC4",
         "tipbg": "#18261F",
         "tipink": "#FFFFFF",
-        "slot": "#FFFFFF",
-        "heroink": "#FFFFFF"
+        "slot": "#FFFFFF"
       },
       "dark": {
         "bg": "#10160F",
@@ -336,8 +332,7 @@
         "mask": "#505E54",
         "tipbg": "#E6EEE7",
         "tipink": "#18261F",
-        "slot": "#10160F",
-        "heroink": "#FFFFFF"
+        "slot": "#10160F"
       }
     },
     "Graphite": {
@@ -370,8 +365,7 @@
         "mask": "#C9CBD1",
         "tipbg": "#1C1E22",
         "tipink": "#FFFFFF",
-        "slot": "#FFFFFF",
-        "heroink": "#FFFFFF"
+        "slot": "#FFFFFF"
       },
       "dark": {
         "bg": "#131416",
@@ -402,8 +396,7 @@
         "mask": "#585C65",
         "tipbg": "#ECEDF0",
         "tipink": "#1C1E22",
-        "slot": "#131416",
-        "heroink": "#FFFFFF"
+        "slot": "#131416"
       }
     },
     "Brick": {
@@ -436,8 +429,7 @@
         "mask": "#D1C4BD",
         "tipbg": "#2C1D19",
         "tipink": "#FFFFFF",
-        "slot": "#FFFFFF",
-        "heroink": "#FFFFFF"
+        "slot": "#FFFFFF"
       },
       "dark": {
         "bg": "#171210",
@@ -468,8 +460,7 @@
         "mask": "#65554D",
         "tipbg": "#F3EAE6",
         "tipink": "#2C1D19",
-        "slot": "#171210",
-        "heroink": "#FFFFFF"
+        "slot": "#171210"
       }
     },
     "Sunrise": {
@@ -502,8 +493,7 @@
         "mask": "#C5C9DC",
         "tipbg": "#1B1F3B",
         "tipink": "#FFFFFF",
-        "slot": "#FFFFFF",
-        "heroink": "#FFFFFF"
+        "slot": "#FFFFFF"
       },
       "dark": {
         "bg": "#11131F",
@@ -534,10 +524,50 @@
         "mask": "#585D7C",
         "tipbg": "#E9EBF8",
         "tipink": "#1B1F3B",
-        "slot": "#11131F",
-        "heroink": "#FFFFFF"
+        "slot": "#11131F"
       }
     }
   },
-  "pyggy_additions": "heroink and size.sidebar_item_small were added by pyggy (missing from the Claude Design export); see DECISIONS.md 2026-12-21 round 5."
+  "shadow": {
+    "card": [
+      {
+        "y": 1,
+        "blur": 2,
+        "color": "#0F233C",
+        "alpha": 0.05
+      },
+      {
+        "y": 8,
+        "blur": 24,
+        "color": "#0F233C",
+        "alpha": 0.075
+      }
+    ],
+    "note": "Draw once as an image. Do not use live shadow effects."
+  },
+  "gradient": {
+    "hero": [
+      "herofill 0%",
+      "hero 65%"
+    ],
+    "tile": [
+      "tile color mixed with 34% card 0%",
+      "tile color 75%"
+    ],
+    "angle": 160,
+    "area_under_line": [
+      "line color 33%",
+      "line color 2%"
+    ]
+  },
+  "motion_ms": {
+    "feedback": 200,
+    "selector": 350,
+    "chart_change": 550,
+    "count_up": 900,
+    "line_draw": 1200,
+    "easing": "OutCubic",
+    "overshoot": "OutBack on buttons and tiles only",
+    "reduce_motion": "all durations 0, no idle animation"
+  }
 }

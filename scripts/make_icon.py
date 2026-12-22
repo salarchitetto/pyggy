@@ -1,4 +1,4 @@
-"""Render the app icon from Monty's head (src/pyggy/ui/design/mascot/monty-head.svg).
+"""Render the app icon: Monty's head (drawn by pyggy.ui.monty) on a rounded blue tile.
 
 Writes the window icon (src/pyggy/resources/icon.png) and the Linux (.png), Windows (.ico)
 and macOS (.icns) app icons under packaging/.
@@ -10,19 +10,27 @@ import sys
 from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QGuiApplication, QImage, QPainter
-from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtGui import QColor, QGuiApplication, QImage, QLinearGradient, QPainter
 
 ROOT = Path(__file__).resolve().parents[1]
-HEAD = ROOT / "src/pyggy/ui/design/mascot/monty-head.svg"
+sys.path.insert(0, str(ROOT / "src"))
 
 
 def render(size: int) -> QImage:
+    """The design's app icon: Monty's head on a rounded Harbor-blue tile (canvas "Monty")."""
+    from pyggy.ui.monty import draw_head
+
     img = QImage(size, size, QImage.Format.Format_ARGB32)
     img.fill(Qt.GlobalColor.transparent)
     p = QPainter(img)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    QSvgRenderer(str(HEAD)).render(p, QRectF(0, 0, size, size))
+    grad = QLinearGradient(0, 0, 0, size)
+    grad.setColorAt(0, QColor("#2F557F"))
+    grad.setColorAt(1, QColor("#15375E"))
+    p.setPen(Qt.PenStyle.NoPen)
+    p.setBrush(grad)
+    p.drawRoundedRect(QRectF(0, 0, size, size), size * 0.23, size * 0.23)
+    draw_head(p, size * 0.5, size * 0.545, size / 200, 0, t=3)
     p.end()
     return img
 

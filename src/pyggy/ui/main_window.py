@@ -53,6 +53,10 @@ class MainWindow(QMainWindow):
         self.ctx = ctx
         self.specs = tuple(specs if specs is not None else TAB_SPECS)
         self.prefs = settings or QSettings(APP_NAME, APP_NAME)
+        from pyggy.ui.motion import motion
+
+        motion().set_user_reduce(self.pref_bool("reduce_motion", False))
+        motion().replay.connect(self._replay_opening)
         self.background = Background(self)
         self.snapshot: AppSnapshot | None = None
         self.ui_state = UiState()
@@ -338,6 +342,12 @@ class MainWindow(QMainWindow):
         if extra is not None:
             self.header_slot.addWidget(extra)
             extra.show()
+
+    def _replay_opening(self) -> None:
+        """Settings > Replay opening: run the current tab's count-up and line draw again."""
+        current = self.current_tab_id()
+        if self.snapshot is not None and current in self.hosts:
+            self.hosts[current].show_snapshot(self.snapshot, self.ui_state)
 
     def _render_all(self) -> None:
         if self.snapshot is None:

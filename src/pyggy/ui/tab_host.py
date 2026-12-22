@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 from pyggy.ui import theme
+from pyggy.ui.depth import ShadowSurface
 from pyggy.viewmodels.snapshot import AppSnapshot
 
 if TYPE_CHECKING:
@@ -32,7 +33,7 @@ class UiState:
     hide_amounts: bool = False
 
 
-class TabPage(QWidget):
+class TabPage(ShadowSurface):
     """Base for every tab.
 
     Subclasses build widgets in ``__init__`` and fill them in ``show_snapshot``.

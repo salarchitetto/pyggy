@@ -27,7 +27,9 @@ def scroll_body(page: QWidget) -> QVBoxLayout:
     scroll.setWidgetResizable(True)
     scroll.setFrameShape(QFrame.Shape.NoFrame)
     outer.addWidget(scroll)
-    body = QWidget()
+    from pyggy.ui.depth import ShadowSurface
+
+    body = ShadowSurface()
     body.setObjectName("page")
     scroll.setWidget(body)
     lay = QVBoxLayout(body)

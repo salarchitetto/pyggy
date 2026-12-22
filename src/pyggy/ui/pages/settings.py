@@ -37,7 +37,7 @@ from pyggy.ui.design import tokens
 from pyggy.ui.dialogs import ask_text
 from pyggy.ui.pages.investments import scroll_body
 from pyggy.ui.tab_host import TabPage, UiState
-from pyggy.ui.widgets import Mascot, Summary, button
+from pyggy.ui.widgets import Summary, button
 from pyggy.viewmodels.snapshot import AppSnapshot
 
 ASSUMPTIONS = (
@@ -91,6 +91,17 @@ class SettingsPage(TabPage):
             lambda on: None if self._syncing else window.prefs.setValue("hide_on_open", on)
         )
         form.addRow(self.hide_on_open)
+        motion_row = QHBoxLayout()
+        self.reduce_motion = QCheckBox("Reduce motion")
+        self.reduce_motion.setToolTip(
+            "Turns off counting numbers, drawing lines, sliding switches and Monty's moves. "
+            "Also on automatically when your computer is set to reduce motion."
+        )
+        self.reduce_motion.toggled.connect(self._reduce_motion_changed)
+        motion_row.addWidget(self.reduce_motion)
+        motion_row.addWidget(button("Replay opening", self._replay_opening))
+        motion_row.addStretch()
+        form.addRow(motion_row)
         self.theme = QComboBox()
         for label, value in [("Match computer", "system"), ("Light", "light"), ("Dark", "dark")]:
             self.theme.addItem(label, value)
@@ -203,8 +214,7 @@ class SettingsPage(TabPage):
 
         about = QGroupBox("About")
         about_lay = QHBoxLayout(about)
-        about_lay.addWidget(Mascot(72))
-        about_text = theme.caption(QLabel(window.about_text() + "\n\nMascot: Monty."))
+        about_text = theme.caption(QLabel(window.about_text()))
         about_text.setWordWrap(True)
         about_lay.addWidget(about_text, 1)
         layout.addWidget(about)
@@ -243,6 +253,11 @@ class SettingsPage(TabPage):
             "use tray mode."
         )
         self.hide_on_open.setChecked(self.window_ref.pref_bool("hide_on_open", False))
+        from pyggy.ui.motion import system_prefers_reduced_motion
+
+        self.reduce_motion.setChecked(self.window_ref.pref_bool("reduce_motion", False))
+        if system_prefers_reduced_motion():
+            self.reduce_motion.setText("Reduce motion (your computer asks for this already)")
         saved = snapshot.assumptions or {}
         for key, _title, _default in ASSUMPTIONS:
             value = saved.get(key)
@@ -289,6 +304,24 @@ class SettingsPage(TabPage):
             )
         self.export_button.setEnabled(not ctx.is_demo)
         self.restore_button.setEnabled(not ctx.is_demo)
+
+    def _reduce_motion_changed(self, on: bool) -> None:
+        if self._syncing:
+            return
+        from pyggy.ui.motion import motion
+
+        self.window_ref.prefs.setValue("reduce_motion", on)
+        motion().set_user_reduce(on)
+        self.window_ref.notify("Motion is off." if on else "Motion is on.")
+
+    def _replay_opening(self) -> None:
+        from pyggy.ui.motion import motion
+
+        if motion().reduced:
+            self.window_ref.notify("Reduce motion is on, so there's nothing to replay.")
+            return
+        self.window_ref.go_to("finances")
+        motion().replay_opening()
 
     def _auto_changed(self, on: bool) -> None:
         if not self._syncing:

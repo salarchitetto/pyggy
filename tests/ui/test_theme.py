@@ -6,8 +6,8 @@ from pyggy.ui.widgets import MoneyLabel, SegmentedSwitch, ToggleSwitch
 
 
 def test_every_theme_has_every_role():
-    roles = set(tokens.raw()["roles"])
-    assert "heroink" in roles and tokens.size("sidebar_item_small") == 32
+    roles = set(tokens.raw()["roles"]) | {"heroink"}  # heroink is filled in by tokens.py
+    assert tokens.size("sidebar_item_small") == 32
     assert tokens.default_theme() == "Harbor" and len(tokens.theme_names()) == 6
     for name in tokens.theme_names():
         for mode in tokens.MODES:
@@ -17,7 +17,8 @@ def test_every_theme_has_every_role():
 def test_type_and_sizes_follow_tokens():
     assert tokens.type_style("lead_figure").size == 38
     assert tokens.type_style("lead_figure", small=True).size == 30
-    assert tokens.radius("card") == 12 and tokens.radius("button") == 9
+    assert tokens.radius("card") == 18 and tokens.radius("button") == 11
+    assert tokens.motion_ms("count_up") == 900 and len(tokens.shadow("card")) == 2
 
 
 def test_qss_builds_for_all_themes():
@@ -81,25 +82,21 @@ def test_small_window_switch(qtbot, tmp_path):
 
 
 def test_monty_renders_in_full_and_as_a_head(qtbot):
-    from PySide6.QtGui import QImage, QPainter
-    from PySide6.QtSvg import QSvgRenderer
+    from PySide6.QtGui import QImage
 
-    from pyggy.ui.widgets import Mascot
+    from pyggy.ui.monty import Monty
 
-    for head in (False, True):
-        widget = Mascot(120, head=head)
+    for head, mood in ((False, "idle"), (False, "nap"), (False, "joy"), (True, "idle")):
+        widget = Monty(120, head=head)
+        widget.set_mood(mood)
         qtbot.addWidget(widget)
-        assert widget._renderer.isValid()
         img = QImage(120, 120, QImage.Format.Format_ARGB32)
         img.fill(0)
-        painter = QPainter(img)
-        widget._renderer.render(painter)
-        painter.end()
+        widget.render(img)
         painted = sum(
             1
             for x in range(0, 120, 4)
             for y in range(0, 120, 4)
             if img.pixelColor(x, y).alpha() > 0
         )
-        assert painted > 100  # something real was drawn
-    del QSvgRenderer
+        assert painted > 60, (head, mood)  # something real was drawn

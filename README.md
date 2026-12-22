@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="src/pyggy/ui/design/mascot/monty.svg" width="180" alt="Monty, pyggy's mascot: a pig-headed python coiled up like a stack of coins">
+  <img src="docs/monty.png" width="180" alt="Monty, pyggy's mascot: a pig-headed python coiled up like a stack of coins">
 </p>
 
 <h1 align="center">pyggy</h1>

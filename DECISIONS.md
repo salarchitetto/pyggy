@@ -199,3 +199,29 @@ The user accepted recommendations 1–20 with the changes below, and added 21–
   - Names are read from the encrypted database after it unlocks; they are never copied into
     the plain settings file.
   - Starting in the tray at login skips the screen.
+
+## Round 8: design refresh (Today, Property, Buy a home, new look, motion, Monty)
+
+- **New tokens file** (user-supplied) replaces the old one and is kept exactly as exported.
+  `heroink` (#FFFFFF) and `sidebar_item_small` (32) are filled in by `tokens.py`.
+- **Depth:** cards have 18 px corners, no border and one soft shadow, pre-rendered once into a
+  nine-slice image and painted by the page behind each card (no live effects). This overrides
+  the earlier "no shadows, solid colours" rule. Tiles use the token gradients (160°). Lines are
+  monotone curves through the exact points, and the area under a line fades from 33% to 2%.
+- **Motion:** the token timings apply, with ease-out everywhere. Reduce motion in Settings, the
+  OS's own setting (GNOME, KDE, Windows, macOS) or `PYGGY_REDUCE_MOTION=1` sets every duration
+  to 0 and stops idle animation. "Replay opening" lives in Settings.
+- **Monty** is one QPainter widget ported from the canvas code (idle, coin drop, joy, nap,
+  2 to 4 coils). He appears only in the sidebar mark, Today, first run, the start screen
+  (user OK'd), empty screens and finished goals; he was removed from Settings → About. The app
+  icon is his head on a blue tile, as in the canvas.
+- **Charts stay hand-drawn with Qt (no pyqtgraph).** They do what the design's Qt guide asks:
+  snapping hover, bands, a linked timeline, rounded bars, stripes and masks. The user agreed.
+- **Mortgage and "enough" (user):** the mortgage payment is part of spending until payoff. If
+  the loan is paid off by the year "enough" would be reached, principal and interest drop out
+  of retirement spending; property tax and insurance stay in. Net rental income reduces the
+  yearly spending that "enough" must cover. The home you live in is never counted as part of
+  "enough".
+- **Markets card** uses the user's FRED key (S&P 500, Nasdaq, 10-year, 30-year mortgage).
+  Without a key, the card says how to connect FRED.
+- **First run** has 8 questions (the design's list, with "Do you own any property?").

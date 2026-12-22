@@ -106,8 +106,6 @@ def check_assets() -> str:
     base = Path(pyggy.__file__).parent
     needed = [
         base / "resources" / "icon.png",
-        base / "ui" / "design" / "mascot" / "monty.svg",
-        base / "ui" / "design" / "mascot" / "monty-head.svg",
         base / "ui" / "design" / "pyggy-tokens.json",
     ]
     missing = [str(p.relative_to(base)) for p in needed if not p.is_file()]

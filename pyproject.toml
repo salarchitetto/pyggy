@@ -57,6 +57,8 @@ allowed-confusables = ["−", "–", "’", "×"]  # typographic minus and en da
 "src/pyggy/storage/**" = ["S608"]
 # Names of keychain entries, not secrets.
 "src/pyggy/storage/secrets.py" = ["S105"]
+# Random positions for Monty's decorative coin confetti, not anything security-related.
+"src/pyggy/ui/monty.py" = ["S311"]
 "scripts/**" = ["S603", "S607", "RUF001"]  # en dashes match the Fed bulletin text
 
 [tool.mypy]

@@ -184,6 +184,7 @@ def _px(style: str, small: bool) -> str:
 
 
 def build_qss(c: dict[str, str], small: bool, family: str = FONT_FAMILY) -> str:
+    r_summary, r_selector = tokens.radius("summary"), tokens.radius("selector")
     r_card, r_button, r_label = (
         tokens.radius("card"),
         tokens.radius("button"),
@@ -228,19 +229,16 @@ QListWidget#serviceList::item:hover {{ background: {c["soft"]}; }}
 QListWidget#serviceList::item:selected {{ background: {c["sel"]}; color: {c["ink"]};
     border-radius: 8px; }}
 
-QFrame[card="true"] {{
-    background: {c["card"]}; border: 1px solid {c["rule"]}; border-radius: {r_card}px;
-}}
+QFrame[card="true"] {{ background: transparent; border: none; }}
 QFrame[card="true"] QLabel {{ border: none; }}
-QFrame[tile="hero"] {{ background: {c["hero"]}; border-radius: {r_card}px; }}
+QFrame[tile="hero"] {{ background: transparent; border: none; }}
 QFrame[tile="hero"] QLabel {{ color: {c["heroink"]}; }}
-QFrame[tile="butter"] {{ background: {c["butter"]}; border-radius: {r_card}px; }}
-QFrame[tile="sky"] {{ background: {c["sky"]}; border-radius: {r_card}px; }}
-QFrame[tile="mist"] {{ background: {c["mist"]}; border-radius: {r_card}px; }}
+QFrame[tile="butter"], QFrame[tile="sky"], QFrame[tile="mist"] {{
+    background: transparent; border: none; }}
 QFrame[tile="empty"] {{ background: transparent; border: 1.5px dashed {c["takeline"]};
     border-radius: {r_card}px; }}
 QLabel#summary {{
-    background: {c["mist"]}; border-radius: {r_card}px; padding: 8px 14px;
+    background: {c["mist"]}; border-radius: {r_summary}px; padding: 8px 14px;
     {_px("summary", small)}
 }}
 QFrame[banner="alert"] {{ background: {c["warnbg"]}; border: 1px solid {c["warn"]};
@@ -275,10 +273,10 @@ QPushButton[kind="primary"]:disabled {{ background: {c["soft"]}; border-color: {
 QPushButton[kind="danger"] {{ color: {c["warn"]}; }}
 QPushButton[segment="true"] {{ border-radius: 0; border: none; background: transparent;
     color: {c["muted"]}; font-weight: 500; padding: 0 14px; }}
-QPushButton[segment="true"]:checked {{ background: {c["mist"]}; color: {c["ink"]};
+QPushButton[segment="true"]:checked {{ background: transparent; color: {c["ink"]};
     font-weight: 600; }}
 QFrame[segmented="true"] {{ background: {c["card"]}; border: 1px solid {c["rule"]};
-    border-radius: {r_button}px; }}
+    border-radius: {r_selector}px; }}
 
 QLineEdit, QSpinBox, QDoubleSpinBox, QDateEdit, QComboBox, QPlainTextEdit {{
     background: {c["card"]}; color: {c["ink"]}; border: 1px solid {c["rule"]};
@@ -300,7 +298,8 @@ QSlider::groove:horizontal {{ height: 4px; border-radius: 2px; background: {c["m
 QSlider::sub-page:horizontal {{ height: 4px; border-radius: 2px; background: {c["on"]}; }}
 QSlider::handle:horizontal {{ width: 12px; height: 12px; margin: -7px 0; border-radius: 9px;
     background: {c["on"]}; border: 3px solid {c["card"]}; }}
-QSlider:focus::handle:horizontal {{ border: 3px solid {c["inv"]}; }}
+/* Not "QSlider:focus::handle": Qt applies that border to every slider, focused or not. */
+QSlider::handle:horizontal:focus {{ border: 3px solid {c["inv"]}; }}
 
 QTableView, QTableWidget {{
     background: {c["card"]}; color: {c["ink"]}; border: none; gridline-color: {c["rule"]};
