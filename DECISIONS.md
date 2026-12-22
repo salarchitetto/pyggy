@@ -149,3 +149,24 @@ The user accepted recommendations 1–20 with the changes below, and added 21–
   earlier (7% growth, 2.5% inflation, 25 times spending, 5% of take-home).
 - **Plaid keys are tested before they are saved.** If the test fails, the old keys stay.
   Saved keys show only their last four characters.
+- **Savings rate (judgement call, user deferred it to me):** use the design's definition,
+  (invested + 401(k)) ÷ (take-home + 401(k)), and call it what the sentence calls it:
+  "You're investing {rate} of your pay". It counts only money that grows towards "enough",
+  which is what the retirement date depends on. Cash that piles up in checking isn't counted
+  until it's moved into an investment. This replaces decision 13's broader formula for the
+  Retirement tab; the "To confirm" item is closed.
+- **When to quit countries (user: "top 15 places people want to retire"):** International
+  Living's 2027 Global Retirement Index top 10 (Portugal, Greece, Panama, Costa Rica, Italy,
+  Mexico, France, Spain, Thailand, Malaysia). IL doesn't publish ranks 11–15 openly, so the
+  next five are the Philippines, Ecuador, Colombia, the Dominican Republic and Vietnam, chosen
+  from IL's own cost-of-living and visa category leaders.
+  - Cost of living comes from World Bank price levels (household consumption PPP ÷ exchange
+    rate, 2025, CC BY 4.0) instead of Numbeo, as the canvas allows. This avoids Numbeo's
+    licence terms.
+  - Each country uses its non-pension route where one exists. Panama and Italy are marked
+    "Needs a pension". Italy is marked that way because its consulates usually refuse savings.
+    Vietnam has no retiree visa.
+  - Rules are dated 2026-12 and say "check again" after 6 months. They come from published
+    summaries and have not been checked with consulates; the canvas says to check before
+    shipping, so that is still open.
+  - "Extra a year if you move" defaults to $6,000 and the user can change it.

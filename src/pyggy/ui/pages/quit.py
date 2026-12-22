@@ -9,13 +9,15 @@ shipping (canvas note), so it lists only countries the user adds, with their own
 from __future__ import annotations
 
 import calendar
+import json
 from datetime import date, timedelta
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel
+from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QLineEdit
 
-from finance_core.retirement import enough_target, month_to_date, project
+from finance_core.abroad import CountryOutcome, CountryRule, country_outcome
+from finance_core.retirement import month_to_date
 from pyggy.storage.repos import planning
 from pyggy.ui.dialogs import ask_text
 from pyggy.ui.pages.common import make_table
@@ -29,6 +31,41 @@ from pyggy.viewmodels.snapshot import AppSnapshot
 if TYPE_CHECKING:
     from pyggy.storage.db import Database
     from pyggy.ui.main_window import MainWindow
+
+
+DEFAULT_EXTRA = "6000"
+
+
+def _load_built_in() -> dict[str, Any]:
+    from importlib import resources
+
+    path = resources.files("pyggy.reference_data") / "retire_abroad" / "countries_2026.json"
+    data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    return data
+
+
+BUILT_IN = _load_built_in()
+
+
+def _dec(text: Any, default: Decimal = Decimal(0)) -> Decimal:
+    try:
+        return Decimal(str(text).replace(",", "").replace("$", "").strip() or default)
+    except ArithmeticError:
+        return default
+
+
+def _rule(c: dict[str, Any]) -> CountryRule:
+    return CountryRule(
+        name=str(c.get("name", "?")),
+        cost_index=_dec(c.get("cost_index"), Decimal(100)),
+        income_year=_dec(c.get("income_year")),
+        deposit=_dec(c.get("deposit")),
+        min_age=int(c.get("min_age") or 0),
+        needs_pension=bool(c.get("needs_pension")),
+        available=bool(c.get("available", True)),
+        route=str(c.get("route", "your figures")),
+        local=str(c.get("local", "")),
+    )
 
 
 def last_friday(year: int, month: int) -> date:
@@ -95,13 +132,15 @@ class QuitPage(TabPage):
             ["Country", "When you could go", "Sooner by", "A month there", "Enough there"]
         )
         self.countries.body.addWidget(self.table)
-        self.countries_note = label(
-            "Add countries with your own figures: cost of living against the US (100 = the "
-            "same), the yearly income it asks you to prove, any minimum age, and whether it "
-            "needs a pension. Stay rules change; check each with the consulate.",
-            muted=True,
-            wrap=True,
-        )
+        extra_row = QHBoxLayout()
+        extra_row.addWidget(label("Extra a year if you move (health insurance, trips home): $"))
+        self.extra = QLineEdit(str(window.prefs.value("abroad_extra", DEFAULT_EXTRA)))
+        self.extra.setMaximumWidth(100)
+        self.extra.editingFinished.connect(self._extra_changed)
+        extra_row.addWidget(self.extra)
+        extra_row.addStretch()
+        self.countries.body.addLayout(extra_row)
+        self.countries_note = label("", muted=True, wrap=True)
         self.countries.body.addWidget(self.countries_note)
         self.notice = Card("Before you hand in your notice")
         self.notice_text = label("", wrap=True)
@@ -140,33 +179,47 @@ class QuitPage(TabPage):
             when,
             estimate=True,
         )
-        rows = self._country_rows(snapshot, r, reach)
-        best = min((x for x in rows if x["date"]), key=lambda x: x["date"], default=None)
+        rows = self._country_rows(snapshot, r)
+        best = min((x for x in rows if x.go), key=lambda x: x.go or r.today, default=None)
         self.t_else.set(
-            best["name"] if best else "–",
-            f"from {best['date']:%b %Y}" if best else "add countries to compare",
+            best.rule.name if best else "–",
+            f"from {best.go:%b %Y}" if best and best.go else "nowhere yet",
             when,
             estimate=bool(best),
         )
-        now_n = sum(1 for x in rows if x["now"])
+        now_n = sum(1 for x in rows if x.now)
         self.t_now.set(str(now_n), "countries you could stay in", when)
         self.table.setRowCount(len(rows))
         for i, x in enumerate(rows):
             sooner = ""
-            if x["date"] and reach:
-                months = (reach.year - x["date"].year) * 12 + reach.month - x["date"].month
+            if x.go and reach:
+                months = (reach.year - x.go.year) * 12 + reach.month - x.go.month
                 sooner = f"{months // 12}y {months % 12}m" if months > 0 else "–"
-            go = "✓ Now" if x["now"] else (f"{x['date']:%b %Y}" if x["date"] else x["note"])
+            go = "✓ Now" if x.now else (f"{x.go:%b %Y}" if x.go else x.blocked or "Not in 60 years")
             cells = [
-                x["name"],
+                x.rule.name,
                 go,
                 sooner,
-                fmt.money(x["month"], hidden=hide),
-                fmt.money(x["enough"], hidden=hide),
+                fmt.money(x.cost_year / 12, hidden=hide),
+                fmt.money(x.enough, hidden=hide),
             ]
             for c, text in enumerate(cells):
-                self.table.setItem(i, c, _item(text, c > 1))
+                item = _item(text, c > 1)
+                item.setToolTip(f"{x.rule.route}: {x.rule.local}" if x.rule.route else "")
+                self.table.setItem(i, c, item)
         _fit(self.table, len(rows))
+        checked = BUILT_IN.get("rules_checked", "")
+        stale = ""
+        if checked:
+            y, m = (int(v) for v in checked.split("-"))
+            if (r.today.year - y) * 12 + r.today.month - m >= 6:
+                stale = " These rules are over 6 months old: check again."
+        self.countries_note.setText(
+            f"Top 10 from {BUILT_IN.get('selection_source', '')}, plus five more. Cost of "
+            f"living: {BUILT_IN.get('cost_source', '')}, national averages; big cities cost "
+            f"more. Stay rules checked {checked} from published summaries, not with consulates, "
+            f"and can change.{stale} Hover a row for the rule. Taxes aren’t counted."
+        )
         holdings = snapshot.holdings
         retirement_share = Decimal(0)
         if holdings and holdings.totals.value:
@@ -184,37 +237,33 @@ class QuitPage(TabPage):
             "there for a few months first. Big cities cost more than averages."
         )
 
-    def _country_rows(
-        self, snapshot: AppSnapshot, r: Any, home: date | None
-    ) -> list[dict[str, Any]]:
-        countries = list(snapshot.countries)
-        self._countries = countries
-        rows = []
-        age = r.age
-        for c in countries:
-            index = Decimal(str(c.get("cost_index", 100))) / 100
-            extra = Decimal(str(c.get("extra_year", 0)))
-            yearly = r.spending_default * index + extra
-            proof = Decimal(str(c.get("income_year", 0)))
-            enough = max(enough_target(yearly, r.enough_multiple), proof * r.enough_multiple)
-            proj = project(r.invested, r.monthly_default, r.growth_default, r.inflation, 720)
-            month = proj.month_reaching(enough)
-            go = month_to_date(r.today, month) if month is not None else None
-            min_age = int(c.get("min_age", 0) or 0)
-            pension = bool(c.get("needs_pension"))
-            now = month == 0 and not pension and (age is None or age >= min_age)
-            note = "Needs a pension" if pension else ("–" if go is None else "")
-            rows.append(
-                {
-                    "name": c.get("name", "?"),
-                    "date": None if pension else go,
-                    "now": now,
-                    "month": yearly / 12,
-                    "enough": enough,
-                    "note": note,
-                }
+    def _country_rows(self, snapshot: AppSnapshot, r: Any) -> list[CountryOutcome]:
+        self._countries = list(snapshot.countries)
+        extra = _dec(self.extra.text(), Decimal(DEFAULT_EXTRA))
+        rules = [_rule(c) for c in BUILT_IN.get("countries", [])]
+        rules += [_rule(c) for c in self._countries]
+        outcomes = [
+            country_outcome(
+                rule,
+                today=r.today,
+                invested=r.invested,
+                monthly=r.monthly_default,
+                growth=r.growth_default,
+                inflation=r.inflation,
+                spending_year=r.spending_default,
+                extra_year=extra,
+                multiple=r.enough_multiple,
+                age=r.age,
             )
-        return rows
+            for rule in rules
+        ]
+        far = date(9999, 1, 1)
+        return sorted(outcomes, key=lambda o: (not o.now, o.go or far, o.rule.name))
+
+    def _extra_changed(self) -> None:
+        self.window_ref.prefs.setValue("abroad_extra", self.extra.text().strip())
+        if self.snapshot is not None:
+            self.show_snapshot(self.snapshot, self.window_ref.ui_state)
 
     def _add_country(self) -> None:
         text = ask_text(
@@ -248,10 +297,12 @@ class QuitPage(TabPage):
 
     def _remove_country(self) -> None:
         row = self.table.currentRow()
+        item = self.table.item(row, 0) if row >= 0 else None
         countries = getattr(self, "_countries", []) or []
-        if not 0 <= row < len(countries):
+        name = item.text() if item else None
+        if not any(c.get("name") == name for c in countries):
+            self.window_ref.notify("Only countries you added can be removed.")
             return
-        name = countries[row].get("name")
 
         def work(db: Database) -> None:
             items = planning.get_setting(db, "countries", []) or []

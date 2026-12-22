@@ -1,0 +1,23 @@
+{
+  "about": "Where people most want to retire: International Living's 2027 Annual Global Retirement Index top 10 (published 2026-12-01), plus five more chosen for this list from IL's cost-of-living and visa category leaders (IL publishes no ranks 11-15 openly). Cost index: World Bank, PPP conversion factor for household final consumption (PA.NUS.PRVT.PP) divided by the official exchange rate (PA.NUS.FCRF), 2025 (Vietnam 2024), US = 100; national averages, CC BY 4.0. Stay rules: the non-pension route where one exists, from published 2026 summaries, NOT checked with consulates. Amounts converted at 2025 average rates (EUR 1.13, THB 32.88, USD for dollarized countries).",
+  "rules_checked": "2026-12",
+  "cost_source": "World Bank price levels, household consumption, 2025 (CC BY 4.0)",
+  "selection_source": "International Living, Annual Global Retirement Index 2027",
+  "countries": [
+    {"rank": 1, "name": "Portugal", "cost_index": 64.9, "route": "D7 passive-income visa", "income_year": 12475, "deposit": 0, "min_age": 0, "needs_pension": false, "local": "EUR 920 a month (minimum wage); +50% for a spouse"},
+    {"rank": 2, "name": "Greece", "cost_index": 65.5, "route": "Financially independent person visa", "income_year": 47460, "deposit": 0, "min_age": 0, "needs_pension": false, "local": "EUR 3,500 a month; +20% for a spouse"},
+    {"rank": 3, "name": "Panama", "cost_index": 49.7, "route": "Pensionado visa", "income_year": 12000, "deposit": 0, "min_age": 0, "needs_pension": true, "local": "USD 1,000 a month lifetime pension; non-pension routes need a USD 300,000 investment"},
+    {"rank": 4, "name": "Costa Rica", "cost_index": 62.5, "route": "Rentista", "income_year": 30000, "deposit": 60000, "min_age": 0, "needs_pension": false, "local": "USD 2,500 a month for two years, or a USD 60,000 deposit"},
+    {"rank": 5, "name": "Italy", "cost_index": 72.9, "route": "Elective residence visa", "income_year": 35030, "deposit": 0, "min_age": 0, "needs_pension": true, "local": "About EUR 31,000 a year of recurring income (pension, annuity, rent); savings are usually refused"},
+    {"rank": 6, "name": "Mexico", "cost_index": 58.8, "route": "Temporary resident (economic solvency)", "income_year": 52320, "deposit": 75000, "min_age": 0, "needs_pension": false, "local": "About USD 4,360 a month of income, or about USD 75,000 average balance over 12 months; varies by consulate"},
+    {"rank": 7, "name": "France", "cost_index": 82.8, "route": "Long-stay visitor visa", "income_year": 19337, "deposit": 0, "min_age": 0, "needs_pension": false, "local": "Resources of at least the net minimum wage, about EUR 1,426 a month"},
+    {"rank": 8, "name": "Spain", "cost_index": 68.7, "route": "Non-lucrative visa", "income_year": 32544, "deposit": 0, "min_age": 0, "needs_pension": false, "local": "EUR 2,400 a month (400% of IPREM), income or savings; +EUR 600 a month per dependent"},
+    {"rank": 9, "name": "Thailand", "cost_index": 32.3, "route": "Non-immigrant O-A (retirement)", "income_year": 23720, "deposit": 24330, "min_age": 50, "needs_pension": false, "local": "Age 50+; THB 800,000 in a Thai bank or THB 65,000 a month; health insurance required"},
+    {"rank": 10, "name": "Malaysia", "cost_index": 33.4, "route": "MM2H (Silver)", "income_year": 0, "deposit": 150000, "min_age": 30, "needs_pension": false, "local": "Age 30+; USD 150,000 fixed deposit, and a home purchase is also required; tiers changed in 2024"},
+    {"rank": 11, "name": "Philippines", "cost_index": 35.7, "route": "SRRV Smile", "income_year": 0, "deposit": 50000, "min_age": 35, "needs_pension": false, "local": "Age 35-49: USD 50,000 deposit; 50+: USD 20,000"},
+    {"rank": 12, "name": "Ecuador", "cost_index": 44.2, "route": "Rentista (passive income)", "income_year": 17350, "deposit": 0, "min_age": 0, "needs_pension": false, "local": "About 3 times the basic wage, about USD 1,446 a month; investor route about USD 48,000"},
+    {"rank": 13, "name": "Colombia", "cost_index": 41.1, "route": "Rentista (M visa)", "income_year": 56040, "deposit": 0, "min_age": 0, "needs_pension": false, "local": "10 times the minimum wage, about USD 4,670 a month; pensioner route about USD 1,672 a month"},
+    {"rank": 14, "name": "Dominican Republic", "cost_index": 38.4, "route": "Rentista", "income_year": 24000, "deposit": 0, "min_age": 0, "needs_pension": false, "local": "USD 2,000 a month of passive income for five years; pensioner route USD 1,500"},
+    {"rank": 15, "name": "Vietnam", "cost_index": 29.6, "route": "None", "income_year": 0, "deposit": 0, "min_age": 0, "needs_pension": false, "available": false, "local": "No long-stay retirement visa; people rely on repeated tourist or business visas"}
+  ]
+}
