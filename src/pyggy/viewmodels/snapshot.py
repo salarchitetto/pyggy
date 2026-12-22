@@ -98,6 +98,8 @@ class AppSnapshot:
     home: HomeData | None = None
     this_month: ThisMonthView | None = None
     planner: PlannerData | None = None
+    sync_runs: tuple[Any, ...] = ()
+    last_backup: str | None = None
 
     @property
     def data_as_of(self) -> Provenance:
@@ -277,6 +279,8 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
         retirement_holdings=retirement_holdings,
         retirement=retirement_view,
         home=home_view,
+        sync_runs=tuple(planning.list_sync_runs(db)),
+        last_backup=planning.get_setting(db, "last_backup"),
         planner=build_planner(
             today=now.astimezone().date(),
             accounts=accounts,

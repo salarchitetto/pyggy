@@ -185,6 +185,13 @@ class SettingsPage(TabPage):
 
         def work(db: Database) -> str:
             info = export_backup(db, dest, passphrase, store, include_api_keys=include_keys)
+            from pyggy.storage.repos import planning as _planning
+
+            _planning.set_setting(
+                db,
+                "last_backup",
+                info.created_at.astimezone().strftime("%b %d, %I:%M %p").replace(" 0", " "),
+            )
             return f"Backup saved to {dest} ({info.secret_count} secret(s) included)."
 
         self.window_ref.read(work, self.window_ref.notify)

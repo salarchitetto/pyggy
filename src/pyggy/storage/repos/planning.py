@@ -147,3 +147,19 @@ def finish_sync_run(db: Database, run_id: int, status: str, message: str = "") -
         "UPDATE sync_runs SET finished_at = ?, status = ?, message = ? WHERE id = ?",
         (ts(utcnow()), status, message, run_id),
     )
+
+
+@dataclass(frozen=True, slots=True)
+class SyncRun:
+    connector: str
+    started_at: str
+    status: str
+    message: str
+
+
+def list_sync_runs(db: Database, limit: int = 5) -> list[SyncRun]:
+    rows = db.execute(
+        "SELECT connector, started_at, status, message FROM sync_runs ORDER BY id DESC LIMIT ?",
+        (limit,),
+    ).fetchall()
+    return [SyncRun(r[0], r[1], r[2], r[3]) for r in rows]

@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
-    QLabel,
     QMessageBox,
-    QPushButton,
-    QVBoxLayout,
+    QTableWidgetItem,
 )
 
 from finance_core.models import Account
@@ -20,10 +20,12 @@ from pyggy.services.manual import create_manual_account, record_value
 from pyggy.storage.db import Database
 from pyggy.storage.repos import accounts as account_repo
 from pyggy.storage.repos import planning
-from pyggy.ui import theme
 from pyggy.ui.dialogs import ManualAccountDialog, ask_text
-from pyggy.ui.pages.common import fill_table, make_table, selected_key
+from pyggy.ui.pages.common import METER_ROLE, MeterDelegate, make_table, selected_key
+from pyggy.ui.pages.investing import _fit, _item
+from pyggy.ui.pages.investments import scroll_body
 from pyggy.ui.tab_host import TabPage, UiState
+from pyggy.ui.widgets import Card, Summary, Tile, button, label
 from pyggy.viewmodels import format as fmt
 from pyggy.viewmodels.snapshot import AccountRow, AppSnapshot
 
@@ -31,55 +33,187 @@ if TYPE_CHECKING:
     from pyggy.ui.main_window import MainWindow
 
 
+GROUPS = (
+    ("Retirement", ("retirement", "hsa")),
+    ("Taxable investments", ("brokerage",)),
+    ("Savings", ("savings",)),
+    ("Checking", ("checking",)),
+    ("Home, car and other", ("property", "vehicle", "other_asset")),
+)
+
+
 class AccountsPage(TabPage):
     def __init__(self, window: MainWindow) -> None:
         super().__init__(window)
         self.rows: dict[str, AccountRow] = {}
-        layout = QVBoxLayout(self)
-        layout.addWidget(
-            theme.caption(
-                QLabel(
-                    "Every balance shows when it was last updated. "
-                    "Manual values are your own estimates."
-                )
-            )
-        )
-        bar = QHBoxLayout()
+        lay = scroll_body(self)
+        self.summary = Summary()
+        lay.addWidget(self.summary)
+        tiles = QHBoxLayout()
+        tiles.setSpacing(8)
+        self.t_nw = Tile("hero", "Net worth", lead=True)
+        self.t_own = Tile("butter", "You own")
+        self.t_owe = Tile("sky", "You owe")
+        self.t_sync = Tile("mist", "Last synced")
+        for t, stretch in ((self.t_nw, 13), (self.t_own, 10), (self.t_owe, 10), (self.t_sync, 10)):
+            tiles.addWidget(t, stretch)
+        lay.addLayout(tiles)
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        self.held = Card("Where it’s held")
+        self.held_table = make_table(["", "Value", "Share"])
+        self.held_table.setItemDelegateForColumn(2, MeterDelegate(self.held_table))
+        self.held.body.addWidget(self.held_table)
+        self.list_card = Card("Accounts")
         for text, slot in [
-            ("&Add manual account…", self.add_manual),
-            ("&Update value…", self.update_value),
-            ("Count / don't count in &net worth", self.toggle_net_worth),
-            ("&Archive", self.archive),
-            ("&Import net-worth history…", self.import_history),
+            ("Add by hand", self.add_manual),
+            ("Link an account", lambda: window.go_to("connections")),
+            ("Update value…", self.update_value),
+            ("Count in net worth", self.toggle_net_worth),
+            ("Archive", self.archive),
+            ("Import net-worth history…", self.import_history),
         ]:
-            button = QPushButton(text)
-            button.clicked.connect(slot)
-            bar.addWidget(button)
-        bar.addStretch()
-        layout.addLayout(bar)
+            self.list_card.add_header_widget(
+                button(text, slot, kind="primary" if text == "Link an account" else None)
+            )
         self.table = make_table(
-            ["Account", "Type", "Institution", "Owner", "Balance", "Updated", "In net worth"]
+            ["Account", "Where", "Type", "Source", "As of", "Status", "Balance"]
         )
-        layout.addWidget(self.table, 1)
-        self.history_note = theme.caption(QLabel())
-        layout.addWidget(self.history_note)
+        self.list_card.body.addWidget(self.table)
+        row.addWidget(self.held, 2)
+        row.addWidget(self.list_card, 5)
+        lay.addLayout(row)
+        bottom = QHBoxLayout()
+        bottom.setSpacing(8)
+        self.syncs = Card("Recent syncs")
+        self.sync_table = make_table(["When", "What came in", "Result"])
+        self.syncs.body.addWidget(self.sync_table)
+        self.data_card = Card("Your data")
+        self.data_text = label("", wrap=True)
+        self.data_card.body.addWidget(self.data_text)
+        self.data_card.add_header_widget(button("Back up now", lambda: window.go_to("settings")))
+        bottom.addWidget(self.syncs, 3)
+        bottom.addWidget(self.data_card, 2)
+        lay.addLayout(bottom)
+        lay.addStretch()
 
     def show_snapshot(self, snapshot: AppSnapshot, ui: UiState) -> None:
-        self.rows = {r.account.id: r for r in snapshot.accounts}
+        hide = ui.hide_amounts
         now = snapshot.generated_at
-        rows = [
-            [
-                r.account.name + (" (manual)" if r.account.is_manual else ""),
-                r.type_label,
-                r.account.institution,
-                r.account.owner.value,
-                fmt.money(r.balance, hidden=ui.hide_amounts, cents=True),
-                fmt.as_of(r.balance_as_of, now),
-                "yes" if r.counted_in_net_worth else "no",
-            ]
+        nw = snapshot.net_worth
+        self.rows = {r.account.id: r for r in snapshot.accounts}
+        stale = [
+            r
             for r in snapshot.accounts
+            if r.balance_as_of is not None and (now - r.balance_as_of).days > 7
         ]
-        fill_table(self.table, rows, keys=list(self.rows), right_align=[4])
+        problem = [
+            c.connection.institution for c in snapshot.connections if c.connection.status != "ok"
+        ]
+        if problem:
+            line = (
+                f"{len(problem)} of {len(snapshot.connections)} connections need attention, "
+                f"starting with {problem[0]}."
+            )
+        else:
+            line = f"All {len(snapshot.accounts)} accounts are up to date."
+        if stale:
+            s0 = stale[0]
+            line += (
+                f" The {s0.account.name} balance is from {fmt.when_short(s0.balance_as_of, now)}."
+            )
+        self.summary.setText(line)
+        newest = max((ln.snapshot.as_of for ln in nw.lines), default=None)
+        self.t_nw.set(
+            fmt.money(nw.total, hidden=hide),
+            "what you own, less what you owe",
+            fmt.date_range_text(nw.provenance.as_of, newest, now),
+            hidden=hide,
+        )
+        owned = [ln for ln in nw.lines if not ln.account.is_liability]
+        owed = [ln for ln in nw.lines if ln.account.is_liability]
+        self.t_own.set(
+            fmt.money(nw.assets, hidden=hide),
+            f"{len(owned)} accounts",
+            fmt.when_short(newest, now, comma=True),
+            hidden=hide,
+        )
+        self.t_owe.set(
+            fmt.money(nw.liabilities, hidden=hide),
+            ", ".join(ln.account.name for ln in owed[:2]) or "nothing owed",
+            fmt.when_short(newest, now, comma=True),
+            hidden=hide,
+        )
+        last = snapshot.last_sync
+        self.t_sync.set(
+            fmt.clock(last) if last else "–",
+            "sample data" if snapshot.mode == "demo" else "every 6 hours while Pyggy is open",
+            fmt.when_short(last, now, comma=True) if last else "",
+        )
+        total = nw.assets or Decimal(1)
+        held = []
+        for name, types in GROUPS:
+            value = sum(
+                (ln.snapshot.current for ln in owned if ln.account.type.value in types), Decimal(0)
+            )
+            if value:
+                held.append((name, value, value / total))
+        held.sort(key=lambda h: h[1], reverse=True)
+        held.append(("You owe", nw.liabilities, Decimal(0)))
+        self.held_table.setRowCount(len(held))
+        for r, (name, value, share) in enumerate(held):
+            meter = QTableWidgetItem(f"{share:.0%}" if share else "")
+            meter.setData(METER_ROLE, (float(share), hide)) if share else None
+            for c, item in enumerate(
+                [_item(name, False), _item(fmt.money(value, hidden=hide)), meter]
+            ):
+                self.held_table.setItem(r, c, item)
+        _fit(self.held_table, len(held), fixed={2: 90})
+        rows = list(snapshot.accounts)
+        self.table.setRowCount(len(rows))
+        statuses = {c.connection.id: c.connection.status for c in snapshot.connections}
+        for r, a in enumerate(rows):
+            acct = a.account
+            source = (
+                "by hand" if acct.is_manual else ("sample" if snapshot.mode == "demo" else "linked")
+            )
+            stale_row = a.balance_as_of is not None and (now - a.balance_as_of).days > 7
+            status = "monthly" if stale_row else "up to date"
+            if not acct.include_in_net_worth:
+                status = "not in net worth"
+            balance = a.balance if a.balance is not None else None
+            if balance is not None and acct.is_liability:
+                balance = -balance
+            cells = [
+                _item(acct.name, False),
+                _item(acct.institution, False, True),
+                _item(a.type_label, False),
+                _item(source, False, True),
+                _item(fmt.when_short(a.balance_as_of, now), False, True),
+                _item(status, False, True),
+                _item(fmt.thousands_cents(balance, hidden=hide) if balance is not None else "–"),
+            ]
+            cells[0].setData(Qt.ItemDataRole.UserRole, acct.id)
+            for c, item in enumerate(cells):
+                self.table.setItem(r, c, item)
+        _fit(self.table, len(rows))
+        del statuses
+        runs = list(snapshot.sync_runs)
+        self.sync_table.setRowCount(len(runs))
+        for r, run in enumerate(runs):
+            from datetime import datetime as _dt
+
+            when = fmt.when_short(_dt.fromisoformat(run.started_at), now, comma=True)
+            for c, text in enumerate([when, run.message or run.connector, run.status]):
+                self.sync_table.setItem(r, c, _item(text, False, c == 2))
+        _fit(self.sync_table, len(runs), stretch=1)
+        self.syncs.setVisible(bool(runs))
+        backup = snapshot.last_backup or "never"
+        self.data_text.setText(
+            "Stored: on this computer only, encrypted\n"
+            "Bank passwords: never seen by Pyggy\n"
+            f"Last backup: {backup}"
+        )
 
     def _selected(self) -> Account | None:
         key = selected_key(self.table)
