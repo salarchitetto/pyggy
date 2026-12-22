@@ -7,7 +7,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
+    QHBoxLayout,
     QLabel,
     QPlainTextEdit,
     QPushButton,
@@ -56,6 +58,7 @@ class TabSpec:
     toggleable: bool = True  # can the user hide it?
     default_on: bool = True
     icon: str = "finances"  # key in pyggy.ui.design.icons.PATHS
+    empty: str = ""  # what will appear here once there's data (canvas "States": no data yet)
 
 
 class TabHost(QStackedWidget):
@@ -101,6 +104,9 @@ class TabHost(QStackedWidget):
 
     def show_snapshot(self, snapshot: AppSnapshot, ui: UiState) -> None:
         self._last = (snapshot, ui)
+        if self.spec.empty and not snapshot.accounts:
+            self._show_empty()
+            return
         try:
             page = self._ensure_page()
             page.show_snapshot(snapshot, ui)
@@ -108,6 +114,35 @@ class TabHost(QStackedWidget):
             self.show_error(exc)
         else:
             self.setCurrentWidget(page)
+
+    def _show_empty(self) -> None:
+        if getattr(self, "empty_panel", None) is None:
+            from pyggy.ui.widgets import button, label
+
+            panel = QWidget()
+            lay = QVBoxLayout(panel)
+            lay.addStretch()
+            title = QLabel("Nothing here yet")
+            title.setObjectName("tabTitle")
+            lay.addWidget(title, 0, Qt.AlignmentFlag.AlignHCenter)
+            text = label(self.spec.empty, wrap=True)
+            text.setMaximumWidth(560)
+            text.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            lay.addWidget(text, 0, Qt.AlignmentFlag.AlignHCenter)
+            row = QHBoxLayout()
+            row.addStretch()
+            row.addWidget(
+                button(
+                    "Link an account", lambda: self.window_ref.go_to("connections"), kind="primary"
+                )
+            )
+            row.addWidget(button("Add one by hand", lambda: self.window_ref.go_to("accounts")))
+            row.addStretch()
+            lay.addLayout(row)
+            lay.addStretch()
+            self.empty_panel = panel
+            self.addWidget(panel)
+        self.setCurrentWidget(self.empty_panel)
 
     def show_error(self, exc: BaseException) -> None:
         import traceback

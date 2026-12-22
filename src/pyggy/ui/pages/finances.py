@@ -62,7 +62,7 @@ class Banner(QFrame):
         lay.addWidget(self.action)
         self.setAccessibleName("Alert")
 
-    def show_banks(self, banks: tuple[str, ...]) -> None:
+    def show_banks(self, banks: tuple[str, ...], since: str = "the last sync") -> None:
         if not banks:
             self.hide()
             return
@@ -70,7 +70,7 @@ class Banner(QFrame):
         more = f" and {len(banks) - 1} more" if len(banks) > 1 else ""
         self.text.setText(
             f"<b>{bank}{more} needs you to sign in again.</b> Its balances and transactions "
-            "are from the last sync, so runway, budget and bills may be out of date."
+            f"are from {since}, so net worth, runway, budget and bills may be out of date."
         )
         self.action.setText(f"Sign in to {bank}")
         self.show()
@@ -274,7 +274,7 @@ class FinancesPage(TabPage):
             self.selected = view.today.month - 1
         hide = ui.hide_amounts
         now = snapshot.generated_at
-        self.banner.show_banks(view.reauth_banks)
+        self.banner.hide()  # the window shows the sign-in banner on every tab
         self.summary.setText(summary_text(view, hide))
         has = view.has_data
         for widget in (self.flow, self.acc_card, self.cat_card):

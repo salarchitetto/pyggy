@@ -129,6 +129,18 @@ class MainWindow(QMainWindow):
         main_lay.setContentsMargins(8, 12, 16, 12)
         main_lay.setSpacing(tokens.space(2))
         main_lay.addWidget(self.header)
+        from pyggy.ui.pages.finances import Banner
+
+        self.signin_banner = Banner(self)
+        self.signin_banner.hide()
+        main_lay.addWidget(self.signin_banner)
+        self.sync_banner = QLabel(
+            "Updating balances and purchases. You’re seeing the last figures until it’s done."
+        )
+        self.sync_banner.setProperty("banner", "info")
+        self.sync_banner.setContentsMargins(16, 6, 16, 6)
+        self.sync_banner.hide()
+        main_lay.addWidget(self.sync_banner)
         main_lay.addWidget(self.stack, 1)
 
         central = QWidget()
@@ -249,6 +261,16 @@ class MainWindow(QMainWindow):
                 self.sidebar.setCurrentRow(row)
                 return
 
+    def _show_signin(self, snap: AppSnapshot) -> None:
+        broken = [c.connection for c in snap.connections if c.connection.status == "needs_reauth"]
+        if not broken:
+            self.signin_banner.hide()
+            return
+        oldest = min((c.last_synced_at for c in broken if c.last_synced_at), default=None)
+        since = fmt.when_short(oldest, snap.generated_at) if oldest else "the last sync"
+        self.signin_banner.show_banks(tuple(c.institution for c in broken), since)
+        self.signin_banner.setVisible(self.current_tab_id() != "connections")
+
     def _maybe_first_run(self) -> None:
         snap = self.snapshot
         if (
@@ -292,6 +314,8 @@ class MainWindow(QMainWindow):
             self.hosts[tab_id] = host
             self.stack.addWidget(host)
         self.tab_title.setText(host.spec.title.replace(" (temporary)", ""))
+        if self.snapshot is not None:
+            self._show_signin(self.snapshot)
         while self.header_slot.count():
             slot_item = self.header_slot.takeAt(0)
             slot_widget = slot_item.widget() if slot_item is not None else None
@@ -335,6 +359,8 @@ class MainWindow(QMainWindow):
         self.refresh_action.setEnabled(False)
         if sync and not self.ctx.is_demo:
             self.status.setText("Syncing…")
+            if self.snapshot is not None and self.snapshot.connections:
+                self.sync_banner.show()
         ctx = self.ctx
 
         def task() -> RefreshResult:
@@ -346,6 +372,8 @@ class MainWindow(QMainWindow):
         self._refreshing = False
         first = self.snapshot is None
         self.snapshot = result.snapshot
+        self.sync_banner.hide()
+        self._show_signin(result.snapshot)
         if first:
             QTimer.singleShot(0, self._maybe_first_run)
         for listener in list(self.snapshot_listeners):
@@ -371,6 +399,7 @@ class MainWindow(QMainWindow):
 
     def _on_refresh_error(self, message: str, details: str) -> None:
         self._refreshing = False
+        self.sync_banner.hide()
         self.refresh_action.setEnabled(True)
         self.status.setText("Refresh failed")
         log.error("refresh failed: %s", details)

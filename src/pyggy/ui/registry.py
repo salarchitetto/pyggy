@@ -35,12 +35,63 @@ def _placeholder(title: str, milestone: str, icon: str) -> TabSpec:
 # Order follows the design's sidebar. Review, Transactions and Profile are interim tabs:
 # Review/Transactions move into "Where it went", Profile into first run (decisions, round 5).
 TAB_SPECS: tuple[TabSpec, ...] = (
-    TabSpec("finances", "Finances", FinancesPage, icon="finances"),
-    TabSpec("this-month", "This month", ThisMonthPage, icon="this-month"),
-    TabSpec("where-it-went", "Where it went", WhereItWentPage, icon="where-it-went"),
-    TabSpec("retirement", "Retirement", RetirementPage, icon="retirement"),
-    TabSpec("investments", "Investments", InvestmentsPage, icon="investments"),
-    TabSpec("quit", "When to quit", QuitPage, icon="quit"),
+    TabSpec(
+        "finances",
+        "Finances",
+        FinancesPage,
+        icon="finances",
+        empty=(
+            "Your net worth, cash runway, budget and upcoming bills appear here "
+            "once an account is linked or added."
+        ),
+    ),
+    TabSpec(
+        "this-month",
+        "This month",
+        ThisMonthPage,
+        icon="this-month",
+        empty=(
+            "This month’s spending against a budget drafted from your history "
+            "appears here once purchases come in."
+        ),
+    ),
+    TabSpec(
+        "where-it-went",
+        "Where it went",
+        WhereItWentPage,
+        icon="where-it-went",
+        empty=(
+            "Spending by category and merchant, and purchases to check, appear here "
+            "once purchases come in."
+        ),
+    ),
+    TabSpec(
+        "retirement",
+        "Retirement",
+        RetirementPage,
+        icon="retirement",
+        empty=(
+            "Your progress to “enough” and the year you could reach it appear here "
+            "once investment accounts are added."
+        ),
+    ),
+    TabSpec(
+        "investments",
+        "Investments",
+        InvestmentsPage,
+        icon="investments",
+        empty=(
+            "Holdings, gains and income appear here once a brokerage or retirement "
+            "account is linked or imported."
+        ),
+    ),
+    TabSpec(
+        "quit",
+        "When to quit",
+        QuitPage,
+        icon="quit",
+        empty=("The date you could quit appears here once your investments and spending are in."),
+    ),
     TabSpec("goals", "Goals", GoalsPage, icon="goals"),
     TabSpec("home", "Home", HomePage, icon="home"),
     TabSpec("suggestions", "Suggestions", SuggestionsPage, icon="suggestions"),
