@@ -368,6 +368,34 @@ ALTER TABLE networth_imports ADD COLUMN skipped INTEGER NOT NULL DEFAULT 0;
     ),
 )
 
+MIGRATIONS += (
+    Migration(
+        5,
+        "two people: person 1 and person 2, links by person, joint accounts",
+        """
+-- Owners are person 1 and person 2 (never husband or wife); names live in settings.
+UPDATE accounts SET owner = 'person1' WHERE owner = 'self';
+UPDATE accounts SET owner = 'person2' WHERE owner = 'partner';
+UPDATE payroll_configs SET owner = 'person1' WHERE owner = 'self';
+UPDATE payroll_configs SET owner = 'person2' WHERE owner = 'partner';
+
+-- Each bank sign-in belongs to the Plaid keys that made it: person 1 or person 2.
+ALTER TABLE connections ADD COLUMN person INTEGER NOT NULL DEFAULT 1;
+
+-- The same account linked by both people. answer: NULL (not asked yet: one copy counts),
+-- 'yes' (joint: keep both links, count one copy) or 'no' (two separate accounts).
+CREATE TABLE joint_pairs (
+    account_a TEXT NOT NULL REFERENCES accounts(id),
+    account_b TEXT NOT NULL REFERENCES accounts(id),
+    answer TEXT,
+    found_at TEXT NOT NULL,
+    answered_at TEXT,
+    PRIMARY KEY (account_a, account_b)
+);
+""",
+    ),
+)
+
 LATEST_VERSION = MIGRATIONS[-1].version
 
 

@@ -21,7 +21,7 @@ def create_manual_account(
     value: Decimal,
     *,
     tax_treatment: TaxTreatment = TaxTreatment.NOT_APPLICABLE,
-    owner: Owner = Owner.SELF,
+    owner: Owner = Owner.PERSON_1,
     include_in_net_worth: bool | None = None,
     as_of: datetime | None = None,
     account_id: str | None = None,

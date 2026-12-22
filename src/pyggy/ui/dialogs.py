@@ -115,8 +115,8 @@ class ManualAccountDialog(QDialog):
             self.tax.addItem(label, value)
         self.owner = QComboBox()
         for owner_label, owner in [
-            ("Me", Owner.SELF),
-            ("Partner", Owner.PARTNER),
+            ("Me", Owner.PERSON_1),
+            ("Partner", Owner.PERSON_2),
             ("Joint", Owner.JOINT),
         ]:
             self.owner.addItem(owner_label, owner)

@@ -129,7 +129,7 @@ def build_planner(
         taxable = max(ZERO, gross - ty.standard_deduction[status] - k401_so_far - k401_rest)
         marginal = tax_marginal(taxable, status, ty)
 
-    mine = next((p for p in payroll if p.owner.value == "self"), None)
+    mine = next((p for p in payroll if p.owner.value == "person1"), None)
     k401_limit = k401_employee_limit(ty, age) if ty else ZERO
     trackers = []
     if ty is not None:

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
+from finance_core.models import Owner
 from pyggy.connectors.base import Connector, ConnectorResult
 from pyggy.storage.db import Database
 from pyggy.storage.repos import accounts as account_repo
@@ -27,9 +28,12 @@ def store_result(db: Database, result: ConnectorResult, source: str) -> SyncSumm
         conn = replace(result.connection, last_synced_at=result.fetched_at)
         account_repo.upsert_connection(db, conn)
         for rec in result.accounts:
+            account = rec.account
+            if conn.person == 2 and account.owner is Owner.PERSON_1:
+                account = replace(account, owner=Owner.PERSON_2)  # new accounts: whose keys
             account_repo.upsert_account(
                 db,
-                rec.account,
+                account,
                 connection_id=conn.id,
                 external_id=rec.external_id,
                 mask=rec.mask,

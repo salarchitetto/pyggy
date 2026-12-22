@@ -39,7 +39,7 @@ from pyggy.viewmodels.snapshot import AppSnapshot
 if TYPE_CHECKING:
     from pyggy.ui.main_window import MainWindow
 
-PAYROLL_IDS = {Owner.SELF: "self-job", Owner.PARTNER: "partner-job"}
+PAYROLL_IDS = {Owner.PERSON_1: "self-job", Owner.PERSON_2: "partner-job"}
 
 
 def _money_edit(placeholder: str = "") -> QLineEdit:
@@ -204,9 +204,9 @@ class ProfilePage(TabPage):
         layout.addWidget(self.partner)
 
         self.pay_self = PaycheckBox(
-            "Your paycheck (401(k) and match never show in checking)", Owner.SELF
+            "Your paycheck (401(k) and match never show in checking)", Owner.PERSON_1
         )
-        self.pay_partner = PaycheckBox("Partner's paycheck", Owner.PARTNER)
+        self.pay_partner = PaycheckBox("Partner's paycheck", Owner.PERSON_2)
         layout.addWidget(self.pay_self)
         layout.addWidget(self.pay_partner)
 
@@ -257,7 +257,7 @@ class ProfilePage(TabPage):
         self.window_ref.read(load, self._load_payroll)
 
     def _load_payroll(self, configs: dict[str, PayrollConfig]) -> None:
-        for owner, box in [(Owner.SELF, self.pay_self), (Owner.PARTNER, self.pay_partner)]:
+        for owner, box in [(Owner.PERSON_1, self.pay_self), (Owner.PERSON_2, self.pay_partner)]:
             match = next(((cid, c) for cid, c in configs.items() if c.owner is owner), None)
             if match:
                 self._payroll_ids[owner] = match[0]
@@ -287,7 +287,10 @@ class ProfilePage(TabPage):
                 }
             paychecks = [
                 (owner, box.config())
-                for owner, box in [(Owner.SELF, self.pay_self), (Owner.PARTNER, self.pay_partner)]
+                for owner, box in [
+                    (Owner.PERSON_1, self.pay_self),
+                    (Owner.PERSON_2, self.pay_partner),
+                ]
             ]
         except ValueError as exc:
             QMessageBox.warning(self, "Check the form", str(exc))

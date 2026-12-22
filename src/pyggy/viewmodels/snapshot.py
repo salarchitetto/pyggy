@@ -116,6 +116,8 @@ class AppSnapshot:
     answers_log: tuple[tuple[str, Any, str], ...] = ()  # (question, answer, changed at)
     recurring_owed: RecurringOwedView | None = None  # This month: Recurring and owed
     imports: tuple[Any, ...] = ()  # net-worth imports, newest first
+    person: int | None = None  # None: Together; 1 or 2: one person's view
+    left_out: dict[str, str] = field(default_factory=dict)  # joint copies not counted
 
     @property
     def category_names(self) -> list[str]:
@@ -132,14 +134,35 @@ class AppSnapshot:
         return self.net_worth.provenance
 
 
-def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
-    accounts = account_repo.list_accounts(db)
+def build_app_snapshot(
+    db: Database, now: datetime, mode: str, person: int | None = None
+) -> AppSnapshot:
+    """``person``: None for Together, or 1 / 2 for one person's view (their accounts plus
+    their share of joint ones). Joint accounts linked by both people count once."""
+    from pyggy.services import joint
+    from pyggy.services import people as people_service
+    from pyggy.viewmodels import people_scope
+
+    scope = people_scope.Scope(
+        person,
+        people_service.joint_share(db, person) if person else Decimal(1),
+        joint.not_counted(db),
+    )
+    # Classify with every account (Together), so a card payment or a transfer between the
+    # two people is recognised as one; then keep and split this view's share.
+    all_accounts = [a for a in account_repo.list_accounts(db) if a.id not in scope.left_out]
+    full = classify(
+        [t for t in ledger.list_transactions(db) if t.account_id not in scope.left_out],
+        accounts_by_id(all_accounts),
+        ledger.list_rules(db),
+    )
+    accounts, balances, scoped_posted, factors = people_scope.apply(
+        scope, all_accounts, snapshots.list_balances(db), list(full.posted)
+    )
     by_id = accounts_by_id(accounts)
-    balances = snapshots.list_balances(db)
     latest = latest_snapshots(balances, now)
     nw = net_worth(accounts, balances, now)
-
-    classification = classify(ledger.list_transactions(db), by_id, ledger.list_rules(db))
+    classification = people_scope.classification(full, scoped_posted, factors)
     end = Month.of(now.date())
     matches = payback_matches(
         classification.posted, planning.get_setting(db, "payback_matches", {}) or {}
@@ -153,7 +176,18 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
         payback_matches=matches,
     )
     runway = cash_runway(accounts, balances, flows, now)
-    money = build_money_profile(db, now, accounts, by_id, balances, classification.posted, matches)
+    inv_scoped = people_scope.investment_txns(snapshots.list_investment_transactions(db), factors)
+    money = build_money_profile(
+        db,
+        now,
+        accounts,
+        by_id,
+        balances,
+        classification.posted,
+        matches,
+        investment_txns=inv_scoped,
+        property_share=scope.property_share,
+    )
     year = now.astimezone().year
     payroll = list(planning.list_payroll(db).values())
     year_flows = monthly_cash_flow(
@@ -179,10 +213,10 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
         reauth_banks=[c.institution for c in connections_all if c.status == "needs_reauth"],
         profile=money,
     )
-    holdings_now = snapshots.latest_holdings(db, now)
-    holdings_all = snapshots.list_holdings_all(db)
+    holdings_now = people_scope.holdings(snapshots.latest_holdings(db, now), factors)
+    holdings_all = people_scope.holdings(snapshots.list_holdings_all(db), factors)
     securities = snapshots.list_securities(db)
-    inv_txns = snapshots.list_investment_transactions(db)
+    inv_txns = inv_scoped
     closes = snapshots.latest_closes(db)
     entered = {
         k: Decimal(str(v)) for k, v in (planning.get_setting(db, "entered_costs", {}) or {}).items()
@@ -375,6 +409,8 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
         money=money,
         answers_log=tuple(planning.answer_history(db)),
         imports=tuple(history_service.list_imports(db)),
+        person=person,
+        left_out=dict(scope.left_out),
         recurring_owed=_recurring_owed(db, now, classification.posted, by_id, spending),
         goes_back_to={a: c.earliest for a, c in history_service.coverage(db).items()},
         assumptions=planning.get_setting(db, "assumptions", {}) or {},

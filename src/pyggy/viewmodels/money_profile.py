@@ -54,6 +54,8 @@ def build_money_profile(
     balances: Sequence[BalanceSnapshot],
     posted: Sequence[Transaction],
     matches: Mapping[str, str],
+    investment_txns: Sequence[Any] | None = None,
+    property_share: Decimal = Decimal(1),
 ) -> Profile:
     today = now.astimezone().date()
     end = Month.of(today)
@@ -75,19 +77,29 @@ def build_money_profile(
     invested = invested_by_month(
         months=months,
         accounts=by_id,
-        investment_txns=snapshots.list_investment_transactions(db),
+        investment_txns=(
+            investment_txns
+            if investment_txns is not None
+            else snapshots.list_investment_transactions(db)
+        ),
         payroll_employee={f.month: f.payroll_employee - f.payroll_hsa for f in flows},
         payroll_match={f.month: f.payroll_match for f in flows},
         payroll_account=k401_acct,
         moved_in_from_cash=moved_in,
     )
+
+    def share(series: dict[str, list[tuple[date, Decimal]]]) -> dict[str, list[Any]]:
+        if property_share == 1:
+            return dict(series)
+        return {k: [(d, v * property_share) for d, v in rows] for k, rows in series.items()}
+
     history = build_history(
         accounts,
         balances,
         posted,
-        history_service.daily_records(db, history_service.PROPERTY_VALUE),
-        history_service.daily_records(db, history_service.LOAN_BALANCE),
-        imported_rows(db),
+        share(history_service.daily_records(db, history_service.PROPERTY_VALUE)),
+        share(history_service.daily_records(db, history_service.LOAN_BALANCE)),
+        imported_rows(db) if property_share == 1 else [],  # imports are household totals
     )
     typed_raw = planning.get_setting(db, "profile_typed", {}) or {}
     typed = {k: v for k, v in ((k, _dec(v)) for k, v in typed_raw.items()) if v is not None}

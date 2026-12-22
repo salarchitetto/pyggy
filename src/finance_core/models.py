@@ -52,8 +52,10 @@ class TaxTreatment(StrEnum):
 
 
 class Owner(StrEnum):
-    SELF = "self"
-    PARTNER = "partner"
+    """Whose account it is. Always person 1 and person 2 (names come from settings)."""
+
+    PERSON_1 = "person1"
+    PERSON_2 = "person2"
     JOINT = "joint"
 
 
@@ -105,7 +107,7 @@ class Account:
     name: str
     type: AccountType
     tax_treatment: TaxTreatment = TaxTreatment.NOT_APPLICABLE
-    owner: Owner = Owner.SELF
+    owner: Owner = Owner.PERSON_1
     institution: str = ""
     include_in_net_worth: bool = True
     is_manual: bool = False

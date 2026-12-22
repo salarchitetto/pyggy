@@ -46,6 +46,24 @@ class PlaidNotConfiguredError(RuntimeError):
     pass
 
 
+PEOPLE = (1, 2)  # two Plaid accounts at most: one for each person
+
+
+def _suffix(person: int) -> str:
+    """Person 1 keeps the original names (so existing keys still work); person 2's end in :2."""
+    if person not in PEOPLE:
+        raise ValueError("person must be 1 or 2")
+    return "" if person == 1 else f":{person}"
+
+
+def client_id_name(person: int = 1) -> str:
+    return PLAID_CLIENT_ID + _suffix(person)
+
+
+def secret_name(env: Environment, person: int = 1) -> str:
+    return SECRET_NAMES[env] + _suffix(person)
+
+
 # -- keys and environment -----------------------------------------------------------
 
 
@@ -57,19 +75,32 @@ def set_environment(db: Database, env: Environment) -> None:
     planning.set_setting(db, ENV_SETTING, env.value)
 
 
-def save_keys(secrets: SecretStore, client_id: str, secret: str, env: Environment) -> None:
+def save_keys(
+    secrets: SecretStore, client_id: str, secret: str, env: Environment, person: int = 1
+) -> None:
     if not client_id.strip() or not secret.strip():
         raise ValueError("Enter both the client ID and the secret.")
-    secrets.set(PLAID_CLIENT_ID, client_id.strip())
-    secrets.set(SECRET_NAMES[env], secret.strip())
+    secrets.set(client_id_name(person), client_id.strip())
+    secrets.set(secret_name(env, person), secret.strip())
 
 
-def has_keys(secrets: SecretStore, env: Environment) -> bool:
-    return bool(secrets.get(PLAID_CLIENT_ID) and secrets.get(SECRET_NAMES[env]))
+def has_keys(secrets: SecretStore, env: Environment, person: int = 1) -> bool:
+    return bool(secrets.get(client_id_name(person)) and secrets.get(secret_name(env, person)))
 
 
-def credentials(secrets: SecretStore, env: Environment) -> Credentials:
-    client_id, secret = secrets.get(PLAID_CLIENT_ID), secrets.get(SECRET_NAMES[env])
+def people_with_keys(secrets: SecretStore, env: Environment) -> list[int]:
+    return [p for p in PEOPLE if has_keys(secrets, env, p)]
+
+
+def remove_keys(secrets: SecretStore, person: int) -> None:
+    """Delete one person's Plaid keys (every environment)."""
+    secrets.delete(client_id_name(person))
+    for env in Environment:
+        secrets.delete(secret_name(env, person))
+
+
+def credentials(secrets: SecretStore, env: Environment, person: int = 1) -> Credentials:
+    client_id, secret = secrets.get(client_id_name(person)), secrets.get(secret_name(env, person))
     if not client_id or not secret:
         raise PlaidNotConfiguredError(f"Add your Plaid {env.value} keys in Connections first.")
     return Credentials(client_id, secret, env)
@@ -82,13 +113,14 @@ def default_client_factory(transport: httpx.BaseTransport | None = None) -> Clie
     return lambda creds: PlaidClient(creds, transport)
 
 
-def user_id(db: Database) -> str:
+def user_id(db: Database, person: int = 1) -> str:
     """A random, stable id for Plaid's ``client_user_id``. Contains nothing personal."""
-    existing = planning.get_setting(db, USER_ID_SETTING)
+    key = USER_ID_SETTING + _suffix(person)
+    existing = planning.get_setting(db, key)
     if existing:
         return str(existing)
     new = f"pyggy-{uuid.uuid4().hex}"
-    planning.set_setting(db, USER_ID_SETTING, new)
+    planning.set_setting(db, key, new)
     return new
 
 
@@ -101,12 +133,15 @@ def test_keys(make_client: ClientFactory, creds: Credentials) -> None:
 # -- login-slot accounting ----------------------------------------------------------
 
 
-def production_items_used(db: Database) -> int:
-    counted = int(planning.get_setting(db, ITEMS_CREATED_SETTING, 0) or 0)
+def production_items_used(db: Database, person: int = 1) -> int:
+    """Each person has their own 10 free links. A removed link still counts."""
+    counted = int(planning.get_setting(db, ITEMS_CREATED_SETTING + _suffix(person), 0) or 0)
     known = sum(
         1
         for c in account_repo.list_connections(db)
-        if c.connector == "plaid" and c.environment == Environment.PRODUCTION.value
+        if c.connector == "plaid"
+        and c.environment == Environment.PRODUCTION.value
+        and c.person == person
     )
     return max(counted, known)
 
@@ -133,6 +168,7 @@ class LinkStart:
     link_token: str
     url: str
     update_mode: bool
+    person: int = 1  # the keys that started it: the sign-in is stored against them
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,8 +185,12 @@ def start_link(
     secrets: SecretStore,
     make_client: ClientFactory,
     reconnect: Connection | None = None,
+    person: int = 1,
 ) -> LinkStart:
-    """Start Hosted Link. With ``reconnect``, use update mode for that Item (no new slot)."""
+    """Start Hosted Link with ``person``'s keys. With ``reconnect``, update mode for that Item
+    (no new slot), always with the keys that made it."""
+    if reconnect is not None:
+        person = reconnect.person
     env = (
         Environment(reconnect.environment)
         if reconnect and reconnect.environment
@@ -165,8 +205,8 @@ def start_link(
                 "them). Use Link a bank… to link it again (that uses one Plaid login), then "
                 "archive the old accounts on the Accounts tab."
             )
-    with make_client(credentials(secrets, env)) as client:
-        resp = client.create_link_token(user_id(db), access_token=access_token)
+    with make_client(credentials(secrets, env, person)) as client:
+        resp = client.create_link_token(user_id(db, person), access_token=access_token)
     url = resp.get("hosted_link_url")
     if not url:
         raise PlaidError(
@@ -175,7 +215,7 @@ def start_link(
             "NO_HOSTED_LINK",
             "Plaid did not return a Hosted Link URL for these keys.",
         )
-    return LinkStart(resp["link_token"], url, reconnect is not None)
+    return LinkStart(resp["link_token"], url, reconnect is not None, person)
 
 
 def check_link(
@@ -186,7 +226,7 @@ def check_link(
     env: Environment | None = None,
 ) -> LinkStatus:
     """Poll /link/token/get. A session is done when it has results, an exit or a finish time."""
-    with make_client(credentials(secrets, env or get_environment(db))) as client:
+    with make_client(credentials(secrets, env or get_environment(db), start.person)) as client:
         resp = client.get_link_token(start.link_token)
     return parse_link_status(resp, start.update_mode)
 
@@ -234,12 +274,14 @@ def complete_new_link(
     make_client: ClientFactory,
     status: LinkStatus,
     env: Environment | None = None,
+    person: int = 1,
 ) -> Connection:
-    """Exchange the public token, keep the access token in the keychain, record the slot."""
+    """Exchange the public token with ``person``'s keys, keep the access token in the
+    keychain, and record the slot against that person."""
     if status.state is not LinkState.SUCCESS or not status.public_token:
         raise ValueError("link did not succeed")
     env = env or get_environment(db)
-    with make_client(credentials(secrets, env)) as client:
+    with make_client(credentials(secrets, env, person)) as client:
         resp = client.exchange_public_token(status.public_token)
     item_id = str(resp["item_id"])
     connection = Connection(
@@ -248,15 +290,17 @@ def complete_new_link(
         institution=status.institution_name or "Bank",
         external_id=item_id,
         environment=env.value,
+        person=person,
     )
     secrets.set(token_name(connection.id), str(resp["access_token"]))
     with db.transaction():
-        counted = int(planning.get_setting(db, ITEMS_CREATED_SETTING, 0) or 0)
+        counter = ITEMS_CREATED_SETTING + _suffix(person)
+        counted = int(planning.get_setting(db, counter, 0) or 0)
         is_new = account_repo.get_connection(db, connection.id) is None
         account_repo.upsert_connection(db, connection)
         if env is Environment.PRODUCTION and is_new:
-            used = max(counted + 1, production_items_used(db))
-            planning.set_setting(db, ITEMS_CREATED_SETTING, used)
+            used = max(counted + 1, production_items_used(db, person))
+            planning.set_setting(db, counter, used)
     return account_repo.get_connection(db, connection.id) or connection
 
 
@@ -264,13 +308,14 @@ def link_sandbox_test_bank(
     db: Database,
     secrets: SecretStore,
     make_client: ClientFactory,
+    person: int = 1,
 ) -> Connection:
     """Sandbox only: link Plaid's fake 'First Platypus Bank' without a browser."""
-    creds = credentials(secrets, Environment.SANDBOX)
+    creds = credentials(secrets, Environment.SANDBOX, person)
     with make_client(creds) as client:
         public = client.sandbox_public_token()["public_token"]
     status = LinkStatus(LinkState.SUCCESS, public, "ins_109508", "First Platypus Bank (Sandbox)")
-    return complete_new_link(db, secrets, make_client, status, Environment.SANDBOX)
+    return complete_new_link(db, secrets, make_client, status, Environment.SANDBOX, person)
 
 
 def mark_reconnected(db: Database, connection_id: str) -> None:
@@ -298,7 +343,7 @@ def sync_connection(
     env = Environment(connection.environment or Environment.SANDBOX.value)
     run = planning.start_sync_run(db, "plaid", connection.id)
     try:
-        creds = credentials(secrets, env)
+        creds = credentials(secrets, env, connection.person)  # never another person's keys
         missing_detail = db.execute(
             "SELECT 1 FROM investment_transactions t JOIN accounts a ON a.id = t.account_id "
             "WHERE a.connection_id = ? AND t.subtype = '' LIMIT 1",
@@ -330,9 +375,14 @@ def sync_all(
     secrets: SecretStore,
     make_client: ClientFactory,
 ) -> list[SyncOutcome]:
-    """Sync every Plaid connection, one after another. One failure doesn't stop the rest."""
-    return [
+    """Sync every Plaid connection, one after another. One failure doesn't stop the rest
+    (so if one person's Plaid account fails, the other keeps syncing)."""
+    from pyggy.services import joint
+
+    outcomes = [
         sync_connection(db, secrets, make_client, c)
         for c in account_repo.list_connections(db)
         if c.connector == "plaid" and c.status != "disconnected"
     ]
+    joint.find_pairs(db)  # both people linked the same account? ask, count one copy
+    return outcomes

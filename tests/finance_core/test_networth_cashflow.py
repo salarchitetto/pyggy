@@ -74,7 +74,7 @@ def test_unsettled_trade_not_double_counted():
 
 def test_payroll_match_and_annual_limit():
     cfg = PayrollConfig(
-        owner=Owner.SELF,
+        owner=Owner.PERSON_1,
         frequency=PayFrequency.SEMIMONTHLY,
         anchor_payday=date(2026, 1, 15),
         gross_per_paycheck=Decimal(6000),
@@ -105,7 +105,7 @@ def test_cash_flow_and_savings_rate(accounts):
         txn("chk", d, "12", provider_category="INCOME_INTEREST_EARNED"),
     ]
     cfg = PayrollConfig(
-        Owner.SELF,
+        Owner.PERSON_1,
         PayFrequency.MONTHLY,
         date(2026, 1, 31),
         Decimal(12000),

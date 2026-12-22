@@ -26,6 +26,9 @@ API_KEY_NAMES = frozenset(
         PLAID_CLIENT_ID,
         PLAID_SECRET_SANDBOX,
         PLAID_SECRET_PRODUCTION,
+        PLAID_CLIENT_ID + ":2",  # person 2's own Plaid account
+        PLAID_SECRET_SANDBOX + ":2",
+        PLAID_SECRET_PRODUCTION + ":2",
         TIINGO_KEY,
         FRED_KEY,
         RENTCAST_KEY,

@@ -26,6 +26,7 @@ class Connection:
     sync_cursor: str | None = None
     last_synced_at: datetime | None = None
     created_at: datetime | None = None  # set by the database on first insert
+    person: int = 1  # whose Plaid keys made this sign-in: 1 or 2 (never mixed)
 
 
 def _account(row: tuple[Any, ...]) -> Account:
@@ -107,7 +108,7 @@ def set_archived(db: Database, account_id: str, archived: bool) -> None:
 def upsert_connection(db: Database, conn: Connection) -> None:
     db.execute(
         "INSERT INTO connections (id, connector, institution, external_id, environment, status, "
-        "sync_cursor, created_at, last_synced_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
+        "sync_cursor, created_at, last_synced_at, person) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
         "ON CONFLICT(id) DO UPDATE SET institution=excluded.institution, "
         "external_id=excluded.external_id, environment=excluded.environment, "
         "status=excluded.status, sync_cursor=excluded.sync_cursor, "
@@ -122,6 +123,7 @@ def upsert_connection(db: Database, conn: Connection) -> None:
             conn.sync_cursor,
             ts(utcnow()),
             ts(conn.last_synced_at),
+            conn.person,
         ),
     )
 
@@ -129,10 +131,13 @@ def upsert_connection(db: Database, conn: Connection) -> None:
 def list_connections(db: Database) -> list[Connection]:
     rows = db.execute(
         "SELECT id, connector, institution, external_id, environment, status, sync_cursor, "
-        "last_synced_at, created_at FROM connections ORDER BY created_at"
+        "last_synced_at, created_at, person FROM connections ORDER BY created_at"
     ).fetchall()
     return [
-        Connection(r[0], r[1], r[2], r[3], r[4], r[5], r[6], to_ts(r[7]), to_ts(r[8])) for r in rows
+        Connection(
+            r[0], r[1], r[2], r[3], r[4], r[5], r[6], to_ts(r[7]), to_ts(r[8]), int(r[9] or 1)
+        )
+        for r in rows
     ]
 
 
@@ -142,3 +147,15 @@ def get_connection(db: Database, connection_id: str) -> Connection | None:
 
 def set_connection_status(db: Database, connection_id: str, status: str) -> None:
     db.execute("UPDATE connections SET status = ? WHERE id = ?", (status, connection_id))
+
+
+def set_owner(db: Database, account_id: str, owner: str) -> None:
+    db.execute("UPDATE accounts SET owner = ? WHERE id = ?", (owner, account_id))
+
+
+def link_details(db: Database) -> dict[str, tuple[str | None, str | None]]:
+    """Each account's connection and ending (mask), for joint-account matching."""
+    return {
+        str(r[0]): (r[1], r[2])
+        for r in db.execute("SELECT id, connection_id, mask FROM accounts").fetchall()
+    }

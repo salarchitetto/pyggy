@@ -108,7 +108,7 @@ ALLOCATIONS = {
 }
 
 PAYROLL = PayrollConfig(
-    owner=Owner.SELF,
+    owner=Owner.PERSON_1,
     frequency=PayFrequency.SEMIMONTHLY,
     anchor_payday=date(2025, 1, 15),
     gross_per_paycheck=Decimal("6875.00"),  # $165,000 / year
@@ -692,7 +692,7 @@ def build_demo(end: date | None = None) -> DemoHousehold:
         "Riley's 401(k) (not linked)",
         AccountType.RETIREMENT,
         TaxTreatment.TAX_DEFERRED,
-        Owner.PARTNER,
+        Owner.PERSON_2,
         institution="Manual",
         is_manual=True,
     )

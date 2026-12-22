@@ -159,7 +159,7 @@ def test_settings_payroll_and_networth_history(db):
     assert planning.get_setting(db, "missing", 7) == 7
 
     cfg = PayrollConfig(
-        Owner.SELF,
+        Owner.PERSON_1,
         PayFrequency.BIWEEKLY,
         date(2026, 1, 2),
         Decimal(5000),
