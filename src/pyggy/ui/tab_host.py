@@ -51,6 +51,7 @@ class TabSpec:
     factory: Callable[[MainWindow], TabPage]
     toggleable: bool = True  # can the user hide it?
     default_on: bool = True
+    icon: str = "finances"  # key in pyggy.ui.design.icons.PATHS
 
 
 class TabHost(QStackedWidget):
@@ -88,6 +89,9 @@ class TabHost(QStackedWidget):
     def _ensure_page(self) -> TabPage:
         if self.page is None:
             self.page = self.spec.factory(self.window_ref)
+            layout = self.page.layout()
+            if layout is not None:
+                layout.setContentsMargins(0, 0, 0, 0)
             self.addWidget(self.page)
         return self.page
 

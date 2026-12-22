@@ -2,6 +2,17 @@
 
 Read this before asking a question, so nothing is asked twice. Newest first within each date.
 
+## 2026-12-21 (round 5: the design arrives)
+
+- **Design source:** the Claude Design canvas "Pyggy interface" (pages Hearth, First run and states, Design system, Themes; "Directions A and B" rejected) plus `pyggy-tokens.json`, now at `src/pyggy/ui/design/pyggy-tokens.json`. The summary-sentence templates in the canvas notes are followed word for word. The canvas is read-only for us.
+- **Tokens win over the screen CSS** for sizes and corners: 12 px cards, tiles and summary; 9 px buttons, switches, sidebar and tooltips; 6 px labels; 3 px bar tops; tab title 22, card title 15, lead figure 38, tile figure 29. *Why:* the user's choice; the tokens file and the Design-system page agree with each other, and `hearth.css` was an earlier pass. Colours already match exactly across all 6 themes × light/dark.
+- **Selected sidebar item:** the `hero` colour with white text, as the tokens describe. *Why:* the user's choice.
+- **Tokens additions** (missing from the file; added in our copy, with a note): `heroink` = `#FFFFFF` in every theme (text on the lead tile), and `sidebar_item_small` = 32.
+- **Review queue home:** transaction tagging and category fixes move into **Where it went** (the design's transaction list with category menus and "guessed category" checks) and first run's "Check them" step. Until Where it went is built, the current Review tab stays, restyled. *Why:* the user's choice; the design has no Review tab.
+- **First run is in the MVP**, built after the four main tabs and replacing the plain profile form. *Why:* the user's choice.
+- **Unbuilt tabs** (This month, Where it went, Goals, Suggestions, Assistant) stay out of the sidebar until they exist. The Assistant only ever appears when local AI is on.
+- **Font:** Figtree (SIL OFL 1.1) is bundled with the app, with tabular figures (`tnum`) set on the app font.
+
 ## 2026-12-21 (round 4: home data and sequencing)
 
 - **Reference data decisions** (made by Claude, routine):

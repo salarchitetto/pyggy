@@ -12,6 +12,11 @@ The full licence texts are in the `licenses/` folder next to the executable.
   and for Qt: https://download.qt.io/official_releases/qt/
 - pyggy's own source code: see the project repository (MIT).
 
+## Figtree font: SIL Open Font License 1.1
+
+Copyright 2022 The Figtree Project Authors (https://github.com/erikdkennedy/figtree).
+Bundled unmodified in `pyggy/ui/design/fonts/`; the licence text is `OFL.txt` there.
+
 ## Others
 
 SQLCipher (BSD-style), pyqtgraph (MIT), keyring (MIT), and Python itself (PSF License).

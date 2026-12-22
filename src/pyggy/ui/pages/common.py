@@ -19,7 +19,9 @@ def make_table(headers: Sequence[str]) -> QTableWidget:
     table.verticalHeader().setVisible(False)
     table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
     table.horizontalHeader().setStretchLastSection(True)
-    table.setAlternatingRowColors(True)
+    table.setAlternatingRowColors(False)
+    table.setShowGrid(False)  # horizontal rules only, drawn by the stylesheet
+    table.verticalHeader().setDefaultSectionSize(24)
     return table
 
 

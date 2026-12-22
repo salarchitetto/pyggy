@@ -6,8 +6,8 @@ import logging
 from collections.abc import Callable, Sequence
 from typing import Any, TypeVar
 
-from PySide6.QtCore import QSettings, Qt, QTimer
-from PySide6.QtGui import QAction, QCloseEvent, QIcon, QKeySequence, QShortcut
+from PySide6.QtCore import QSettings, QSize, Qt, QTimer
+from PySide6.QtGui import QAction, QCloseEvent, QIcon, QKeySequence, QResizeEvent, QShortcut
 from PySide6.QtWidgets import (
     QApplication,
     QHBoxLayout,
@@ -17,10 +17,10 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMenu,
     QMessageBox,
-    QSplitter,
+    QPushButton,
     QStackedWidget,
     QSystemTrayIcon,
-    QToolBar,
+    QVBoxLayout,
     QWidget,
 )
 
@@ -28,6 +28,7 @@ from pyggy import APP_NAME, __version__
 from pyggy.context import AppContext
 from pyggy.storage.db import Database, utcnow
 from pyggy.ui import theme
+from pyggy.ui.design import icons, tokens
 from pyggy.ui.tab_host import TabHost, TabSpec, UiState
 from pyggy.ui.workers import Background
 from pyggy.viewmodels import format as fmt
@@ -67,74 +68,146 @@ class MainWindow(QMainWindow):
 
         title = f"{APP_NAME} {__version__}" + (" — DEMO (fictional data)" if ctx.is_demo else "")
         self.setWindowTitle(title)
-        self.resize(1200, 780)
+        min_w, min_h = tokens.size("min_window")
+        self.setMinimumSize(min_w, min_h)
+        self.resize(1440, 900)
 
+        # Sidebar: wordmark, tabs with icons, household name at the bottom.
+        self.side_panel = QWidget()
+        self.side_panel.setObjectName("sidebar")
+        side = QVBoxLayout(self.side_panel)
+        side.setContentsMargins(8, 14, 8, 14)
+        side.setSpacing(0)
+        brand = QLabel("Pyggy")
+        brand.setObjectName("brand")
+        side.addWidget(brand)
         self.sidebar = QListWidget()
+        self.sidebar.setObjectName("nav")
         self.sidebar.setAccessibleName("Tabs")
-        self.sidebar.setMaximumWidth(220)
+        self.sidebar.setIconSize(QSize(17, 17))
+        self.sidebar.setSpacing(0)
+        self.sidebar.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.sidebar.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.sidebar.setTextElideMode(Qt.TextElideMode.ElideRight)
+        self.sidebar.currentRowChanged.connect(self._show_row)
+        side.addWidget(self.sidebar, 1)
+        self.household = QLabel()
+        self.household.setProperty("muted", True)
+        self.household.setContentsMargins(12, 0, 12, 0)
+        side.addWidget(self.household)
+
+        # Title bar of the current tab: title, sync time, Hide amounts, Sync now.
+        self.header = QWidget()
+        bar = QHBoxLayout(self.header)
+        bar.setContentsMargins(0, 0, 0, 0)
+        bar.setSpacing(tokens.space(2))
+        self.tab_title = QLabel("")
+        self.tab_title.setObjectName("tabTitle")
+        self.status = QLabel()
+        self.status.setProperty("muted", True)
+        self.hide_button = QPushButton("Hide amounts")
+        self.sync_button = QPushButton("Sync now")
+        bar.addWidget(self.tab_title)
+        bar.addStretch(1)
+        bar.addWidget(self.status)
+        bar.addWidget(self.hide_button)
+        bar.addWidget(self.sync_button)
+
         self.stack = QStackedWidget()
+        self.stack.setObjectName("pages")
         self.loading = QLabel("Loading…")
         self.loading.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.stack.addWidget(self.loading)
-        self.sidebar.currentRowChanged.connect(self._show_row)
-        splitter = QSplitter()
-        splitter.addWidget(self.sidebar)
-        splitter.addWidget(self.stack)
-        splitter.setStretchFactor(1, 1)
+
+        main = QWidget()
+        main.setObjectName("page")
+        main_lay = QVBoxLayout(main)
+        main_lay.setContentsMargins(8, 12, 16, 12)
+        main_lay.setSpacing(tokens.space(2))
+        main_lay.addWidget(self.header)
+        main_lay.addWidget(self.stack, 1)
+
         central = QWidget()
+        central.setObjectName("page")
         layout = QHBoxLayout(central)
         layout.setContentsMargins(0, 0, 0, 0)
-        layout.addWidget(splitter)
+        layout.setSpacing(0)
+        layout.addWidget(self.side_panel)
+        layout.addWidget(main, 1)
         self.setCentralWidget(central)
 
+        self._notice_timer = QTimer(self)
+        self._notice_timer.setSingleShot(True)
+        self._notice_timer.timeout.connect(self._update_status)
         self._build_actions()
-        self.status = QLabel()
-        self.statusBar().addPermanentWidget(self.status)
-        self.set_theme(self.theme_name())
+        theme.manager().changed.connect(self._theme_changed)
+        theme.manager().set_theme(self.theme_choice(), self.theme_mode())
+        self._apply_sidebar_size()
         self._rebuild_sidebar()
         self.set_auto_sync(self.pref_bool("auto_sync", True))
         self.set_tray(self.pref_bool("tray", False))
 
     # -- actions --------------------------------------------------------------
     def _build_actions(self) -> None:
-        toolbar = QToolBar("Main")
-        toolbar.setObjectName("main-toolbar")
-        toolbar.setMovable(False)
-        self.addToolBar(toolbar)
-        self.refresh_action = QAction("&Refresh", self)
+        self.refresh_action = QAction("Sync now", self)
         self.refresh_action.setShortcuts(
             [QKeySequence(QKeySequence.StandardKey.Refresh), QKeySequence("Ctrl+R")]
         )
-        self.refresh_action.setToolTip("Reload data and recalculate (F5)")
-        self.refresh_action.triggered.connect(self.refresh)
-        toolbar.addAction(self.refresh_action)
-        self.hide_action = QAction("&Hide amounts", self)
+        self.refresh_action.triggered.connect(lambda: self.refresh(sync=True))
+        self.refresh_action.changed.connect(
+            lambda: self.sync_button.setEnabled(self.refresh_action.isEnabled())
+        )
+        self.addAction(self.refresh_action)
+        self.sync_button.setToolTip("Sync linked banks and recalculate (F5)")
+        self.sync_button.clicked.connect(self.refresh_action.trigger)
+
+        self.hide_action = QAction("Hide amounts", self)
         self.hide_action.setCheckable(True)
         self.hide_action.setShortcut(QKeySequence("Ctrl+Shift+H"))
         self.hide_action.toggled.connect(self._set_hidden)
-        toolbar.addAction(self.hide_action)
+        self.addAction(self.hide_action)
+        self.hide_button.setToolTip("Hide every amount, e.g. for screen sharing (Ctrl+Shift+H)")
+        self.hide_button.clicked.connect(self.hide_action.toggle)
 
-        view = self.menuBar().addMenu("&View")
-        view.addAction(self.refresh_action)
-        view.addAction(self.hide_action)
-        help_menu = self.menuBar().addMenu("&Help")
-        about = QAction("&About pyggy", self)
-        about.triggered.connect(self._about)
-        help_menu.addAction(about)
         for n in range(1, 10):
             shortcut = QShortcut(QKeySequence(f"Ctrl+{n}"), self)
             shortcut.activated.connect(lambda n=n: self.sidebar.setCurrentRow(n - 1))
 
-    def _about(self) -> None:
-        QMessageBox.about(
-            self,
-            "About pyggy",
-            f"pyggy {__version__} — local-first personal finance.\n\n"
+    def about_text(self) -> str:
+        return (
+            f"pyggy {__version__}, local-first personal finance.\n\n"
             "Not financial advice: figures are facts and labelled estimates.\n\n"
             "MIT licensed. Uses Qt for Python (PySide6) under the LGPL v3; Qt libraries are "
-            "dynamically linked and replaceable. Third-party licences are in the 'licenses' "
-            "folder next to the program.",
+            "dynamically linked and replaceable. Figtree font under the SIL Open Font "
+            "License 1.1. Third-party licences are in the 'licenses' folder next to the "
+            "program."
         )
+
+    def _about(self) -> None:
+        QMessageBox.about(self, "About pyggy", self.about_text())
+
+    # -- look -------------------------------------------------------------------
+    def _theme_changed(self) -> None:
+        self._apply_sidebar_size()
+        self._rebuild_icons()
+
+    def _apply_sidebar_size(self) -> None:
+        small = theme.manager().small
+        self.side_panel.setFixedWidth(tokens.size("sidebar_small" if small else "sidebar"))
+
+    def _rebuild_icons(self) -> None:
+        colors = theme.manager().colors
+        for row in range(self.sidebar.count()):
+            item = self.sidebar.item(row)
+            spec = next(
+                (s for s in self.specs if s.id == item.data(Qt.ItemDataRole.UserRole)), None
+            )
+            if spec is not None and spec.icon in icons.PATHS:
+                item.setIcon(icons.icon(spec.icon, colors["muted"], colors["heroink"]))
+
+    def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 - Qt API
+        super().resizeEvent(event)
+        theme.manager().set_small(self.width() < tokens.size("small_below_width"))
 
     # -- tabs -----------------------------------------------------------------
     def enabled_tab_ids(self) -> set[str]:
@@ -161,6 +234,7 @@ class MainWindow(QMainWindow):
             item.setData(Qt.ItemDataRole.UserRole, spec.id)
             self.sidebar.addItem(item)
         self.sidebar.blockSignals(False)
+        self._rebuild_icons()
         ids = [s.id for s in self.visible_specs()]
         self.sidebar.setCurrentRow(ids.index(current) if current in ids else 0)
         self._update_review_badge()
@@ -180,6 +254,7 @@ class MainWindow(QMainWindow):
             host = TabHost(spec, self)
             self.hosts[tab_id] = host
             self.stack.addWidget(host)
+        self.tab_title.setText(host.spec.title.replace(" (temporary)", ""))
         if self.snapshot is not None:
             host.show_snapshot(self.snapshot, self.ui_state)
             self.stack.setCurrentWidget(host)
@@ -212,9 +287,8 @@ class MainWindow(QMainWindow):
             return
         self._refreshing = True
         self.refresh_action.setEnabled(False)
-        self.status.setText(
-            "Syncing and refreshing…" if sync and not self.ctx.is_demo else "Refreshing…"
-        )
+        if sync and not self.ctx.is_demo:
+            self.status.setText("Syncing…")
         ctx = self.ctx
 
         def task() -> RefreshResult:
@@ -252,16 +326,19 @@ class MainWindow(QMainWindow):
         QMessageBox.warning(self, "Refresh failed", message)
 
     def _update_status(self) -> None:
-        if self.snapshot is None:
+        if self.snapshot is None or self._notice_timer.isActive():
             return
-        mode = "Demo (fictional data)" if self.ctx.is_demo else "My data"
-        parts = [mode, f"recalculated {fmt.as_of(self.snapshot.generated_at, utcnow())}"]
-        if not self.ctx.is_demo:
-            last = self.snapshot.last_sync
-            parts.append(
-                f"banks synced {fmt.as_of(last, utcnow())}" if last else "no banks synced yet"
-            )
-        self.status.setText(" · ".join(parts))
+        profile = self.snapshot.profile or {}
+        partner = profile.get("partner") if isinstance(profile.get("partner"), dict) else None
+        names = [str(profile.get("name", "")).split(" ")[0]]
+        if partner:
+            names.append(str(partner.get("name", "")).split(" ")[0])
+        self.household.setText(" and ".join(n for n in names if n))
+        if self.ctx.is_demo:
+            self.status.setText("Sample data")
+            return
+        last = self.snapshot.last_sync
+        self.status.setText(fmt.synced_text(last, utcnow()) if last else "Nothing linked yet")
 
     def read(self, fn: Callable[[Database], T], on_done: Callable[[T], Any]) -> None:
         """Run ``fn`` with its own database connection off the UI thread."""
@@ -283,7 +360,9 @@ class MainWindow(QMainWindow):
         self.read(fn, done)
 
     def notify(self, message: str) -> None:
-        self.statusBar().showMessage(message, 8000)
+        """Show a short message in the title bar for a few seconds."""
+        self.status.setText(message)
+        self._notice_timer.start(6000)
 
     def _error(self, title: str, message: str) -> None:
         QMessageBox.warning(self, title, message)
@@ -292,15 +371,26 @@ class MainWindow(QMainWindow):
     def pref_bool(self, key: str, default: bool) -> bool:
         return bool(self.prefs.value(key, default, type=bool))
 
-    def theme_name(self) -> str:
-        return str(self.prefs.value("theme", "system"))
+    def theme_choice(self) -> str:
+        return str(self.prefs.value("theme_name", tokens.default_theme()))
 
-    def set_theme(self, name: str) -> None:
-        self.prefs.setValue("theme", name)
-        theme.set_theme(name)
+    def theme_mode(self) -> str:
+        legacy = self.prefs.value("theme")  # M5 stored the mode under "theme"
+        return str(self.prefs.value("theme_mode", legacy or "system"))
+
+    def theme_name(self) -> str:  # kept for the Settings page
+        return self.theme_mode()
+
+    def set_theme(self, mode: str | None = None, name: str | None = None) -> None:
+        if mode is not None:
+            self.prefs.setValue("theme_mode", mode)
+        if name is not None:
+            self.prefs.setValue("theme_name", name)
+        theme.manager().set_theme(name, mode)
 
     def _set_hidden(self, hidden: bool) -> None:
         self.ui_state = UiState(hide_amounts=hidden)
+        self.hide_button.setText("Show amounts" if hidden else "Hide amounts")
         self._render_all()
 
     def set_auto_sync(self, on: bool) -> None:

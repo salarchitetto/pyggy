@@ -7,7 +7,9 @@ repos:
       - id: check-merge-conflict
       - id: detect-private-key
       - id: end-of-file-fixer
+        exclude: ^src/pyggy/ui/design/fonts/  # third-party licence text stays unmodified
       - id: trailing-whitespace
+        exclude: ^src/pyggy/ui/design/fonts/
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.21.2
     hooks:

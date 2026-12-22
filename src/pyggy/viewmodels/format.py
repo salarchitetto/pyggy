@@ -54,3 +54,21 @@ def as_of(then: datetime | None, now: datetime) -> str:
     local = then.astimezone()
     stamp = local.strftime("%b %d, %Y %I:%M %p").replace(" 0", " ")
     return f"as of {stamp} ({relative_age(then, now)})"
+
+
+def clock(then: datetime) -> str:
+    """'8:04 am' in local time."""
+    local = then.astimezone()
+    return local.strftime("%I:%M %p").lstrip("0").lower()
+
+
+def synced_text(then: datetime, now: datetime) -> str:
+    """'Synced today, 8:04 am' / 'Synced yesterday, 6:10 pm' / 'Synced Dec 18, 9:00 am'."""
+    local, today = then.astimezone(), now.astimezone().date()
+    if local.date() == today:
+        day = "today"
+    elif (today - local.date()).days == 1:
+        day = "yesterday"
+    else:
+        day = local.strftime("%b %d").replace(" 0", " ")
+    return f"Synced {day}, {clock(then)}"

@@ -11,6 +11,7 @@ hiddenimports = collect_submodules("keyring.backends") + ["sqlcipher3.dbapi2"]
 datas = [
     (str(ROOT / "src/pyggy/resources"), "pyggy/resources"),
     (str(ROOT / "src/pyggy/reference_data"), "pyggy/reference_data"),
+    (str(ROOT / "src/pyggy/ui/design"), "pyggy/ui/design"),
 ]
 datas += copy_metadata("keyring")  # keyring discovers backends via entry points
 
@@ -18,7 +19,7 @@ datas += copy_metadata("keyring")  # keyring discovers backends via entry points
 excludes = [
     "tkinter",
     "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtWebEngineQuick",
-    "PySide6.QtWebChannel", "PySide6.QtWebSockets", "PySide6.QtQuick", "PySide6.QtQml",
+    "PySide6.QtWebChannel", "PySide6.QtWebSockets", "PySide6.QtQuick",
     "PySide6.Qt3DCore", "PySide6.QtMultimedia", "PySide6.QtBluetooth", "PySide6.QtPositioning",
 ]
 

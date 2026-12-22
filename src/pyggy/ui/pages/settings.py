@@ -28,6 +28,7 @@ from pyggy.storage.db import Database
 from pyggy.storage.keys import new_key
 from pyggy.storage.secrets import DB_KEY
 from pyggy.ui import theme
+from pyggy.ui.design import tokens
 from pyggy.ui.dialogs import ask_text
 from pyggy.ui.tab_host import TabPage, UiState
 from pyggy.viewmodels.snapshot import AppSnapshot
@@ -39,6 +40,7 @@ if TYPE_CHECKING:
 class SettingsPage(TabPage):
     def __init__(self, window: MainWindow) -> None:
         super().__init__(window)
+        self._syncing = False
         layout = QVBoxLayout(self)
 
         tabs = QGroupBox("Tabs to show")
@@ -54,13 +56,24 @@ class SettingsPage(TabPage):
 
         look = QGroupBox("Appearance and privacy")
         form = QFormLayout(look)
+        self.theme_name = QComboBox()
+        for name in tokens.theme_names():
+            self.theme_name.addItem(
+                name + (" (default)" if name == tokens.default_theme() else ""), name
+            )
+        self.theme_name.currentIndexChanged.connect(
+            lambda: (
+                None if self._syncing else window.set_theme(name=str(self.theme_name.currentData()))
+            )
+        )
+        form.addRow("&Theme", self.theme_name)
         self.theme = QComboBox()
-        for label, value in [("Follow the system", "system"), ("Light", "light"), ("Dark", "dark")]:
+        for label, value in [("Match computer", "system"), ("Light", "light"), ("Dark", "dark")]:
             self.theme.addItem(label, value)
         self.theme.currentIndexChanged.connect(
-            lambda: window.set_theme(str(self.theme.currentData()))
+            lambda: None if self._syncing else window.set_theme(mode=str(self.theme.currentData()))
         )
-        form.addRow("&Theme", self.theme)
+        form.addRow("&Light or dark", self.theme)
         self.start_mode = QComboBox()
         for label, value in [
             ("Ask each time", ""),
@@ -73,7 +86,8 @@ class SettingsPage(TabPage):
         form.addRow(
             theme.caption(
                 QLabel(
-                    "Hide all amounts (for screen sharing): Ctrl+Shift+H, or View → Hide amounts."
+                    "Hide all amounts (for screen sharing): Ctrl+Shift+H, or Hide amounts "
+                    "at the top."
                 )
             )
         )
@@ -90,6 +104,10 @@ class SettingsPage(TabPage):
         dform.addWidget(self.export_button)
         dform.addWidget(self.restore_button)
         layout.addWidget(data)
+        about = QGroupBox("About")
+        about_lay = QVBoxLayout(about)
+        about_lay.addWidget(theme.caption(QLabel(window.about_text())))
+        layout.addWidget(about)
         layout.addStretch()
         self._syncing = False
 
@@ -99,7 +117,10 @@ class SettingsPage(TabPage):
         enabled = self.window_ref.enabled_tab_ids()
         for tab_id, box in self.tab_boxes.items():
             box.setChecked(tab_id in enabled)
-        self.theme.setCurrentIndex(max(0, self.theme.findData(self.window_ref.theme_name())))
+        self.theme.setCurrentIndex(max(0, self.theme.findData(self.window_ref.theme_mode())))
+        self.theme_name.setCurrentIndex(
+            max(0, self.theme_name.findData(self.window_ref.theme_choice()))
+        )
         mode = str(self.window_ref.prefs.value("start_mode", "") or "")
         self.start_mode.setCurrentIndex(max(0, self.start_mode.findData(mode)))
         self._syncing = False
