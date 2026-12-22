@@ -1,0 +1,126 @@
+"""Build everything the screens show, in one pass, from one database connection.
+
+``build_app_snapshot`` runs on a worker thread and returns immutable data only.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime
+from decimal import Decimal
+from typing import Any
+
+from finance_core.cashflow import CashRunway, MonthlyCashFlow, cash_runway, monthly_cash_flow
+from finance_core.dates import Month
+from finance_core.ledger.classify import classify
+from finance_core.models import Account, KindSource, Provenance, Transaction, TxnKind
+from finance_core.networth import NetWorth, accounts_by_id, latest_snapshots, net_worth
+from pyggy.storage.db import Database
+from pyggy.storage.repos import accounts as account_repo
+from pyggy.storage.repos import ledger, planning, snapshots
+from pyggy.viewmodels.labels import ACCOUNT_TYPE_LABELS, KIND_LABELS, SOURCE_LABELS
+
+CASH_FLOW_MONTHS = 12
+
+
+@dataclass(frozen=True, slots=True)
+class AccountRow:
+    account: Account
+    type_label: str
+    balance: Decimal | None
+    balance_as_of: datetime | None
+    counted_in_net_worth: bool
+
+
+@dataclass(frozen=True, slots=True)
+class TxnRow:
+    txn: Transaction
+    account_name: str
+    kind_label: str
+    source_label: str
+    needs_review: bool
+    review_reason: str = ""
+    suggestions: tuple[TxnKind, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class AppSnapshot:
+    generated_at: datetime
+    mode: str  # "demo" or "real"
+    accounts: tuple[AccountRow, ...]
+    net_worth: NetWorth
+    cash_flow: tuple[MonthlyCashFlow, ...]  # oldest first, the current month last
+    runway: CashRunway
+    transactions: tuple[TxnRow, ...]  # newest first, posted and pending
+    review: tuple[TxnRow, ...]
+    profile: dict[str, Any] = field(default_factory=dict)
+    last_sync: datetime | None = None
+
+    @property
+    def data_as_of(self) -> Provenance:
+        return self.net_worth.provenance
+
+
+def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
+    accounts = account_repo.list_accounts(db)
+    by_id = accounts_by_id(accounts)
+    balances = snapshots.list_balances(db)
+    latest = latest_snapshots(balances, now)
+    nw = net_worth(accounts, balances, now)
+
+    classification = classify(ledger.list_transactions(db), by_id, ledger.list_rules(db))
+    end = Month.of(now.date())
+    flows = monthly_cash_flow(
+        classification.posted,
+        by_id,
+        end.shift(-(CASH_FLOW_MONTHS - 1)),
+        end,
+        planning.list_payroll(db).values(),
+    )
+    runway = cash_runway(accounts, balances, flows, now)
+
+    reviews = {r.transaction_id: r for r in classification.review}
+
+    def row(t: Transaction) -> TxnRow:
+        item = reviews.get(t.id)
+        kind = t.kind or TxnKind.UNKNOWN
+        source = SOURCE_LABELS.get(t.kind_source or KindSource.DEFAULT, "")
+        return TxnRow(
+            txn=t,
+            account_name=by_id[t.account_id].name if t.account_id in by_id else t.account_id,
+            kind_label="Pending" if t.pending else KIND_LABELS[kind],
+            source_label="" if t.pending else source,
+            needs_review=item is not None,
+            review_reason=item.reason if item else "",
+            suggestions=item.suggestions if item else (),
+        )
+
+    all_txns = sorted(
+        (*classification.posted, *classification.pending),
+        key=lambda t: (t.posted, t.id),
+        reverse=True,
+    )
+    rows = tuple(row(t) for t in all_txns)
+    connections = account_repo.list_connections(db)
+    last_sync = max((c.last_synced_at for c in connections if c.last_synced_at), default=None)
+    return AppSnapshot(
+        generated_at=now,
+        mode=mode,
+        accounts=tuple(
+            AccountRow(
+                a,
+                ACCOUNT_TYPE_LABELS[a.type],
+                latest[a.id].current if a.id in latest else None,
+                latest[a.id].as_of if a.id in latest else None,
+                a.include_in_net_worth,
+            )
+            for a in accounts
+        ),
+        net_worth=nw,
+        cash_flow=tuple(flows),
+        runway=runway,
+        transactions=rows,
+        review=tuple(r for r in rows if r.needs_review),
+        profile=planning.get_setting(db, "profile", {}) or {},
+        last_sync=last_sync,
+    )

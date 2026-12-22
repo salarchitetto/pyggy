@@ -1,0 +1,194 @@
+"""Bare-bones dialogs: tag a transaction, add a manual account, enter a passphrase."""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from decimal import Decimal
+
+from PySide6.QtWidgets import (
+    QCheckBox,
+    QComboBox,
+    QCompleter,
+    QDialog,
+    QDialogButtonBox,
+    QFormLayout,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+    QVBoxLayout,
+    QWidget,
+)
+
+from finance_core.models import AccountType, Owner, TaxTreatment, Transaction, TxnKind
+from pyggy.importers.networth_sheet import parse_money
+from pyggy.services.review import Answer, suggested_match_text
+from pyggy.ui import theme
+from pyggy.viewmodels import format as fmt
+from pyggy.viewmodels.labels import ACCOUNT_TYPE_LABELS, KIND_LABELS
+
+
+class AnswerDialog(QDialog):
+    """Set a transaction's type and category, optionally remembering it as a rule."""
+
+    def __init__(
+        self,
+        txn: Transaction,
+        account_name: str,
+        reason: str,
+        suggestions: Sequence[TxnKind],
+        categories: Sequence[str],
+        parent: QWidget | None = None,
+    ) -> None:
+        super().__init__(parent)
+        self.txn = txn
+        self.setWindowTitle("Tag transaction")
+        layout = QVBoxLayout(self)
+        layout.addWidget(
+            theme.error_text(
+                QLabel(
+                    f"{txn.posted:%b %d, %Y} · {account_name} · {txn.description} · "
+                    f"{fmt.money(txn.amount, cents=True)}"
+                )
+            )
+        )
+        if reason:
+            layout.addWidget(theme.caption(QLabel(reason)))
+
+        form = QFormLayout()
+        self.kind = QComboBox()
+        ordered = list(suggestions) + [k for k in TxnKind if k not in suggestions]
+        for kind in ordered:
+            self.kind.addItem(KIND_LABELS[kind], kind)
+        if txn.kind in ordered:
+            self.kind.setCurrentIndex(ordered.index(txn.kind))
+        form.addRow("&Type", self.kind)
+
+        self.category = QLineEdit(txn.category)
+        self.category.setCompleter(QCompleter(sorted(set(categories))))
+        self.category.setPlaceholderText("e.g. Groceries")
+        form.addRow("&Category", self.category)
+
+        self.remember = QCheckBox("&Remember for similar transactions (saves a rule)")
+        self.match_text = QLineEdit(suggested_match_text(txn))
+        self.match_text.setEnabled(False)
+        self.remember.toggled.connect(self.match_text.setEnabled)
+        form.addRow(self.remember)
+        form.addRow("Description contains", self.match_text)
+        layout.addLayout(form)
+
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+
+    def answer(self) -> Answer:
+        kind = self.kind.currentData()
+        return Answer(
+            transaction_id=self.txn.id,
+            kind=kind if isinstance(kind, TxnKind) else None,
+            category=self.category.text().strip() or None,
+            remember=self.remember.isChecked(),
+            match_text=self.match_text.text().strip() or None,
+        )
+
+
+class ManualAccountDialog(QDialog):
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("Add a manual account")
+        form = QFormLayout(self)
+        self.name = QLineEdit()
+        self.name.setPlaceholderText("e.g. Home, Car, Old 401(k)")
+        self.type = QComboBox()
+        for t in AccountType:
+            self.type.addItem(ACCOUNT_TYPE_LABELS[t], t)
+        self.tax = QComboBox()
+        for label, value in [
+            ("Not applicable", TaxTreatment.NOT_APPLICABLE),
+            ("Taxable", TaxTreatment.TAXABLE),
+            ("Pre-tax (traditional 401(k)/IRA)", TaxTreatment.TAX_DEFERRED),
+            ("Roth", TaxTreatment.ROTH),
+            ("HSA", TaxTreatment.HSA),
+        ]:
+            self.tax.addItem(label, value)
+        self.owner = QComboBox()
+        for owner_label, owner in [
+            ("Me", Owner.SELF),
+            ("Partner", Owner.PARTNER),
+            ("Joint", Owner.JOINT),
+        ]:
+            self.owner.addItem(owner_label, owner)
+        self.value = QLineEdit()
+        self.value.setPlaceholderText("Current value (amount owed for debts)")
+        self.include = QCheckBox("Count in net worth")
+        self.include.setChecked(True)
+        self.type.currentIndexChanged.connect(
+            lambda: self.include.setChecked(self.type.currentData() is not AccountType.RSU)
+        )
+        form.addRow("&Name", self.name)
+        form.addRow("&Type", self.type)
+        form.addRow("Ta&x treatment", self.tax)
+        form.addRow("&Owner", self.owner)
+        form.addRow("&Value", self.value)
+        form.addRow(self.include)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(self._validate)
+        buttons.rejected.connect(self.reject)
+        form.addRow(buttons)
+
+    def _validate(self) -> None:
+        try:
+            if not self.name.text().strip():
+                raise ValueError("Enter a name.")
+            if self.amount() is None:
+                raise ValueError("Enter a value.")
+        except ValueError as exc:
+            QMessageBox.warning(self, "Check the form", str(exc))
+            return
+        self.accept()
+
+    def amount(self) -> Decimal | None:
+        return parse_money(self.value.text())
+
+
+def ask_text(
+    parent: QWidget | None,
+    title: str,
+    prompt: str,
+    *,
+    secret: bool = False,
+    confirm: bool = False,
+) -> str | None:
+    """A small text/passphrase prompt. With ``confirm`` the user types it twice."""
+    dialog = QDialog(parent)
+    dialog.setWindowTitle(title)
+    form = QFormLayout(dialog)
+    form.addRow(theme.caption(QLabel(prompt)))
+    first = QLineEdit()
+    second = QLineEdit()
+    for edit in (first, second):
+        if secret:
+            edit.setEchoMode(QLineEdit.EchoMode.Password)
+    form.addRow("&Enter", first)
+    if confirm:
+        form.addRow("&Repeat", second)
+    buttons = QDialogButtonBox(
+        QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+    )
+
+    def check() -> None:
+        if confirm and first.text() != second.text():
+            QMessageBox.warning(dialog, title, "The two entries don't match.")
+            return
+        dialog.accept()
+
+    buttons.accepted.connect(check)
+    buttons.rejected.connect(dialog.reject)
+    form.addRow(buttons)
+    if dialog.exec() != QDialog.DialogCode.Accepted:
+        return None
+    return first.text()

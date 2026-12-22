@@ -1,11 +1,76 @@
-from PySide6.QtWidgets import QLabel
+from datetime import date
 
+import pytest
+from PySide6.QtCore import QSettings, Qt
+
+from pyggy.context import open_demo_context
 from pyggy.ui.main_window import MainWindow
+from pyggy.ui.registry import TAB_SPECS
+from pyggy.ui.tab_host import TabPage, TabSpec
+from pyggy.viewmodels.format import HIDDEN
 
 
-def test_main_window_opens(qtbot):
-    window = MainWindow()
-    qtbot.addWidget(window)
-    window.show()
-    assert window.windowTitle() == "pyggy"
-    assert window.findChild(QLabel, "greeting") is not None
+class Boom(TabPage):
+    def show_snapshot(self, snapshot, ui):
+        raise RuntimeError("kaboom")
+
+
+@pytest.fixture(scope="module")
+def demo_ctx():
+    ctx = open_demo_context(date(2026, 12, 21))
+    yield ctx
+    ctx.close()
+
+
+@pytest.fixture
+def window(qtbot, tmp_path, demo_ctx):
+    prefs = QSettings(str(tmp_path / "prefs.ini"), QSettings.Format.IniFormat)
+    specs = (*TAB_SPECS, TabSpec("boom", "Broken tab", Boom))
+    win = MainWindow(demo_ctx, specs=specs, settings=prefs)
+    win.ctx = demo_ctx
+    win.close = lambda: None  # keep the shared demo context alive across tests
+    qtbot.addWidget(win)
+    win.show()
+    win.refresh()
+    qtbot.waitUntil(lambda: win.snapshot is not None, timeout=20000)
+    return win
+
+
+def _select(win, tab_id):
+    for row in range(win.sidebar.count()):
+        if win.sidebar.item(row).data(Qt.ItemDataRole.UserRole) == tab_id:
+            win.sidebar.setCurrentRow(row)
+            return win.hosts[tab_id]
+    raise AssertionError(tab_id)
+
+
+def test_every_tab_renders_and_errors_are_contained(window):
+    for spec in window.visible_specs():
+        host = _select(window, spec.id)
+        if spec.id == "boom":
+            assert host.currentWidget() is host.error_panel
+            assert "kaboom" in host.error_title.text()
+        else:
+            assert host.currentWidget() is host.page, spec.id
+    # the app still works after the broken tab
+    assert _select(window, "overview").currentWidget() is window.hosts["overview"].page
+
+
+def test_demo_title_and_review_badge(window):
+    assert "DEMO" in window.windowTitle()
+    titles = [window.sidebar.item(r).text() for r in range(window.sidebar.count())]
+    assert "Review (2)" in titles
+
+
+def test_hide_amounts(window):
+    host = _select(window, "overview")
+    window.hide_action.setChecked(True)
+    assert host.page.net_worth.text() == HIDDEN
+    window.hide_action.setChecked(False)
+    assert host.page.net_worth.text().startswith("$")
+
+
+def test_tabs_can_be_turned_off(window):
+    window.set_enabled_tabs(["overview"])
+    ids = [s.id for s in window.visible_specs()]
+    assert "retirement" not in ids and "review" in ids and "overview" in ids

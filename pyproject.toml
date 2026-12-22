@@ -46,6 +46,8 @@ src = ["src", "tests"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "N", "ANN", "S", "DTZ"]
 ignore = ["ANN401"]
+# The typographic minus sign (U+2212) is used on purpose for displayed negative amounts.
+allowed-confusables = ["−"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S101", "S105", "ANN"]
@@ -89,4 +91,18 @@ forbidden_modules = [
     "pyggy", "PySide6", "pyqtgraph", "sqlite3", "sqlcipher3", "keyring",
     "socket", "http", "urllib", "ssl",
 ]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "viewmodels are UI-toolkit free (the seam for a new design)"
+type = "forbidden"
+source_modules = ["pyggy.viewmodels"]
+forbidden_modules = ["PySide6", "pyqtgraph", "pyggy.ui"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "storage and services never import the UI"
+type = "forbidden"
+source_modules = ["pyggy.storage", "pyggy.services", "pyggy.connectors", "pyggy.importers", "pyggy.demo"]
+forbidden_modules = ["PySide6", "pyqtgraph", "pyggy.ui", "pyggy.viewmodels"]
 allow_indirect_imports = true

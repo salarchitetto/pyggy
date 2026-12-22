@@ -1,7 +1,7 @@
 """Load the demo household into a database.
 
-Demo mode always uses its own **in-memory** database, regenerated at each launch, so it can
-never mix with, or overwrite, real data.
+Demo mode always uses its own throwaway database (see ``pyggy.context.open_demo_context``),
+regenerated at each launch, so it can never mix with, or overwrite, real data.
 """
 
 from __future__ import annotations

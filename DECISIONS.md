@@ -4,6 +4,14 @@ Read this before asking a question, so nothing is asked twice. Newest first with
 
 ## 2026-12-21 (round 3)
 
+- **M5 shell decisions** (made by Claude, routine):
+  - *Demo database:* changed from in-memory to a throwaway **encrypted temp file**, deleted when the app quits. Background threads need their own connections, and separate connections can't share an in-memory database. It still never touches real data.
+  - *Threading:* every task (refresh, writes, imports, backups) opens its own database connection on a worker thread. The UI thread never runs SQL.
+  - *Tabs in the shell:* "Overview (temporary)" shows the engine working until the Finances tab (M7). Finances, Retirement, Investments and Home are placeholders that can be switched on or off. Review, Transactions, Accounts, Profile and Settings are always shown.
+  - *UI preferences* (theme, visible tabs, start mode) are stored in Qt's settings file (`~/.config/pyggy/pyggy.conf` on Linux). They contain no financial data. The profile, paychecks and rules live in the encrypted database.
+  - *Keyboard:* sidebar arrow keys, Ctrl+1…9 to jump to a tab, F5/Ctrl+R to refresh, Ctrl+Shift+H to hide amounts, and keyboard accelerators on every form field.
+  - *Switching from the keychain to an optional passphrase* (decision 11) is not built yet. The passphrase path is used automatically when no keychain exists.
+  - *Rules from the review queue* match "description contains" (numbers stripped) plus the direction of money (in or out). The match text can be edited before saving.
 - **Small decisions made during M2–M4** (made by Claude, routine; the user can override any of them):
   - *Savings-rate inputs:* "payroll contributions" in decision 13 counts pre-tax **and Roth** 401(k), payroll HSA, and the employer match, in both the numerator and the denominator. None of it reaches checking.
   - *Loan and mortgage payments* count as spending in full by default, because the principal/interest split isn't in the transaction data. There is an option to turn this off.

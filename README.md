@@ -6,8 +6,10 @@ pyggy turns your bank, card, brokerage and retirement accounts into one dashboar
 how much am I really saving, where does my money go, am I on track to retire, and what home can
 I afford without derailing retirement?
 
-> **Status:** early development. The calculation core, encrypted storage, demo household and
-> imports exist, and the UI is next. Not usable yet.
+> **Status:** early development. Bare-bones app shell with the demo household, review queue,
+> transactions, accounts, profile and backups. The main tabs and Plaid are next.
+
+Try it: `uv run pyggy --demo`
 
 ## Principles
 
