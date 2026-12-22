@@ -480,9 +480,7 @@ class FinancesPage(TabPage):
         items = [r for r in snap.review if not r.txn.pending][:REVIEW_ROWS]
         left = len([r for r in snap.review if not r.txn.pending])
         self.review_left.setText(f"{left} left" if left else "done")
-        cats = sorted(
-            {r.txn.category for r in snap.transactions if r.txn.category} | {"Everything else"}
-        )
+        cats = snap.category_names
         for row in items:
             self.review_rows.addWidget(self._review_row(row, cats, hide))
         self.done.setVisible(not items)

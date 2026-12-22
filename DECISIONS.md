@@ -285,3 +285,23 @@ The user accepted recommendations 1–20 with the changes below, and added 21–
     which state when a name matches more than one; pasted lists and duplicates are handled.
   - "No, I rent" and "The home I live in" exclude each other.
   - The old first-run wizard is gone.
+- **Children in the money maths:**
+  - A college goal with an amount is a one-off draw on investments in September of the year the
+    child turns 18, less what the 529 is expected to hold by then (balance plus monthly, no
+    growth assumed).
+  - Childcare drops out of retirement spending once it ends, but only when that spending comes
+    from actual spending (a typed-in figure is left alone). Its end date can be changed in
+    Settings → Household.
+  - Retirement and When to quit both include all of this, and Retirement notes what's counted
+    and what isn't yet.
+  - A 529 counts toward the college goals, spread evenly. A linked 529 (Plaid "529" or
+    "education savings account") replaces the typed balance and is kept out of retirement
+    money.
+  - A Kids category appears only for households with children. Without children, college goals
+    and anything about children stay hidden.
+- **Goals may have no amount yet.** Such a goal is never "done", has no finish date, and is
+  never counted as behind. This fixed a crash on blank amounts from setup.
+- **RentCast:** each watched town is re-checked weekly, or less often when weekly checks would
+  pass the 40-per-31-days cap: days between checks = max(7, ceil(31 × towns ÷ cap)).
+- **Towns to watch** in Settings is the same list as the question and By town. Saving it keeps
+  each town's other details, such as commute time.

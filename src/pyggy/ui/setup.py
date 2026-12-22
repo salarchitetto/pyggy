@@ -430,7 +430,18 @@ class SetupView(ShadowSurface):
                 planning.set_setting(db, "profile", res.profile)
                 planning.set_setting(db, "goals", res.goals)
                 if res.towns is not None:
-                    planning.set_setting(db, "towns", res.towns)
+                    old = {
+                        f"{t.get('name', '').lower()}|{t.get('state', '').upper()}": t
+                        for t in (planning.get_setting(db, "towns", []) or [])
+                    }
+                    planning.set_setting(
+                        db,
+                        "towns",
+                        [
+                            {**old.get(f"{t['name'].lower()}|{t['state'].upper()}", {}), **t}
+                            for t in res.towns
+                        ],
+                    )
             known = {
                 str(p.get("address") or p.get("name") or "").lower()
                 for p in property_service.list_properties(db)

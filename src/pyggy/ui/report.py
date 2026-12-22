@@ -60,7 +60,8 @@ def summary_html(s: AppSnapshot) -> str:
         parts.append("<h2>Goals</h2><ul>")
         for g in p.goals:
             parts.append(
-                f"<li>{escape(g.name)}: {fmt.money(g.saved)} of {fmt.money(g.target)}</li>"
+                f"<li>{escape(g.name)}: {fmt.money(g.saved)} of "
+                f"{fmt.money(g.target) if g.target is not None else 'no amount yet'}</li>"
             )
         parts.append("</ul>")
     return "\n".join(parts)

@@ -47,6 +47,7 @@ class TaxTreatment(StrEnum):
     TAX_DEFERRED = "tax_deferred"  # traditional 401(k)/IRA
     ROTH = "roth"
     HSA = "hsa"
+    EDUCATION = "education"  # 529 and Coverdell: for college, never retirement
     NOT_APPLICABLE = "n/a"
 
 

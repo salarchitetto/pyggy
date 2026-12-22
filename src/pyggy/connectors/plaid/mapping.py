@@ -119,6 +119,8 @@ def map_account_type(kind: str, subtype: str | None) -> tuple[AccountType, TaxTr
     if kind == "investment":
         if sub in {"hsa", "health reimbursement arrangement"}:
             return AccountType.HSA, TaxTreatment.HSA
+        if sub in {"529", "education savings account"}:
+            return AccountType.BROKERAGE, TaxTreatment.EDUCATION
         if sub in ROTH_SUBTYPES:
             return AccountType.RETIREMENT, TaxTreatment.ROTH
         if sub in PRETAX_SUBTYPES:

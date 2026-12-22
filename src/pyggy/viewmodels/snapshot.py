@@ -109,6 +109,16 @@ class AppSnapshot:
     countries: tuple[dict[str, Any], ...] = ()
 
     @property
+    def category_names(self) -> list[str]:
+        """Categories to choose from: those in use, Everything else, and Kids for households
+        with children (nothing about children for anyone else)."""
+        names = {r.txn.category for r in self.transactions if r.txn.category}
+        names.add("Everything else")
+        if (self.profile or {}).get("has_kids") == "Yes":
+            names.add("Kids")
+        return sorted(names)
+
+    @property
     def data_as_of(self) -> Provenance:
         return self.net_worth.provenance
 
@@ -194,6 +204,7 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
     props_raw = [
         p for p in (planning.get_setting(db, "properties", []) or []) if isinstance(p, dict)
     ]
+    retirement_view = _with_household(retirement_view, db)
     retirement_view = _with_property(
         retirement_view, props_raw, profile_raw := (planning.get_setting(db, "profile", {}) or {})
     )
@@ -330,7 +341,7 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
             tax_years=reference.tax_years(),
             positions=holdings_view.positions,
             to_review=len(classification.review),
-            goals_raw=planning.get_setting(db, "goals", []) or [],
+            goals_raw=_goals_with_529(db),
             states=planning.get_setting(db, "suggestions_state", {}) or {},
             monthly_spending=runway.monthly_spending,
             savings_apy=Decimal(str(planning.get_setting(db, "savings_apy", "0.04"))),
@@ -349,6 +360,59 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
             home_view,
             classification.posted,
         ),
+    )
+
+
+def _linked_529(db: Database) -> Decimal | None:
+    accts = [a for a in account_repo.list_accounts(db) if a.tax_treatment.value == "education"]
+    if not accts:
+        return None
+    from pyggy.storage.db import utcnow
+
+    latest = latest_snapshots(snapshots.list_balances(db), utcnow())
+    return sum((latest[a.id].current for a in accts if a.id in latest), Decimal(0))
+
+
+def _goals_with_529(db: Database) -> list[dict[str, Any]]:
+    """Goals for the Goals tab, with the 529 spread over the college goals."""
+    from finance_core.household import plan_529, with_529
+
+    profile = planning.get_setting(db, "profile", {}) or {}
+    goals = planning.get_setting(db, "goals", []) or []
+    if profile.get("has_kids") != "Yes":
+        return [g for g in goals if g.get("kind") != "college"]  # nothing about children
+    return with_529(goals, plan_529(profile, _linked_529(db)))
+
+
+def _with_household(r: RetirementData, db: Database) -> RetirementData:
+    """Childcare and college in Retirement (and so in When to quit and Today)."""
+    import dataclasses
+
+    from finance_core.household import college_draws, plan_529, spending_off_for_childcare
+    from finance_core.retirement import LumpSum, month_to_date
+
+    profile = planning.get_setting(db, "profile", {}) or {}
+    if profile.get("has_kids") != "Yes":
+        return r
+    goals = planning.get_setting(db, "goals", []) or []
+    plan = plan_529(profile, _linked_529(db))
+    draws, missing = college_draws(goals, plan, r.today)
+    base = r.outlook(r.growth_default, r.monthly_default, r.spending_default)
+    reach = month_to_date(r.today, base.reach_mid).year if base.reach_mid is not None else None
+    typed = bool(profile.get("retirement_spending_goal"))
+    off = spending_off_for_childcare(profile, not typed, reach)
+    notes = []
+    if off:
+        notes.append("childcare drops out of retirement spending once it ends")
+    if draws:
+        notes.append("college is paid from investments when each child turns 18, after the 529")
+    if missing:
+        notes.append(f"{', '.join(missing)} isn’t included yet: set an amount on Goals")
+    return dataclasses.replace(
+        r,
+        spending_default=max(Decimal(0), r.spending_default - off),
+        college_lumps=tuple(LumpSum(d.month, -d.amount) for d in draws),
+        household_note=("Counts children: " + "; ".join(notes) + ".") if notes else "",
     )
 
 

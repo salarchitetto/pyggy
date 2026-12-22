@@ -17,18 +17,18 @@ class Goal:
     id: str
     name: str
     saved: Decimal
-    target: Decimal
+    target: Decimal | None  # None: no amount chosen yet (e.g. a college goal from setup)
     monthly: Decimal
     target_date: date | None = None
 
     @property
     def done(self) -> bool:
-        return self.saved >= self.target
+        return self.target is not None and self.saved >= self.target
 
     def months_left(self) -> int | None:
         if self.done:
             return 0
-        if self.monthly <= 0:
+        if self.target is None or self.monthly <= 0:
             return None
         left = self.target - self.saved
         return int(-(-left // self.monthly))
@@ -38,14 +38,14 @@ class Goal:
         return None if months is None else month_to_date(today, months)
 
     def on_track(self, today: date) -> bool:
-        if self.done or self.target_date is None:
+        if self.done or self.target_date is None or self.target is None:
             return True
         finish = self.finish(today)
         return finish is not None and finish <= self.target_date
 
     def needed_monthly(self, today: date) -> Decimal | None:
         """Monthly amount that would finish by the target date."""
-        if self.target_date is None or self.done:
+        if self.target_date is None or self.done or self.target is None:
             return None
         months = (self.target_date.year - today.year) * 12 + self.target_date.month - today.month
         return (self.target - self.saved) / max(1, months)

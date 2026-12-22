@@ -235,8 +235,10 @@ class GoalsPage(TabPage):
         _fit(self.limit_table, len(p.trackers), fixed={1: 110})
 
     @staticmethod
-    def _edit_item(value: Decimal, hide: bool) -> QTableWidgetItem:
-        item = _item(fmt.money(value, hidden=hide))
+    def _edit_item(value: Decimal | None, hide: bool) -> QTableWidgetItem:
+        item = _item("" if value is None else fmt.money(value, hidden=hide))
+        if value is None:
+            item.setToolTip("No amount yet: type one in")
         item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
         return item
 
@@ -253,7 +255,7 @@ class GoalsPage(TabPage):
                 "id": g.id,
                 "name": g.name,
                 "saved": str(g.saved),
-                "target": str(g.target),
+                "target": "" if g.target is None else str(g.target),
                 "monthly": str(g.monthly),
             }
             if g.target_date:

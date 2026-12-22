@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from decimal import Decimal
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QVBoxLayout,
+    QWidget,
 )
 
 from pyggy.storage.backup import (
@@ -158,6 +159,10 @@ class SettingsPage(TabPage):
         for box, key in ((self.buy_tab, "buy"), (self.property_tab, "property")):
             box.toggled.connect(lambda on, k=key: self._homes_changed(k, on))
             hl2.addWidget(box)
+        hl2.addWidget(QLabel("Towns to watch (the same list as Buy a home, By town)"))
+        self.towns_holder = QVBoxLayout()
+        hl2.addLayout(self.towns_holder)
+        self.towns_widget: Any = None
         layout.addWidget(homes)
 
         self.assume = QGroupBox("Assumptions (every tab marked “est.” uses these)")
@@ -180,6 +185,20 @@ class SettingsPage(TabPage):
         self.household_text = QLabel()
         self.household_text.setWordWrap(True)
         hl.addWidget(self.household_text)
+        self.care_row = QWidget()
+        cr = QHBoxLayout(self.care_row)
+        cr.setContentsMargins(0, 0, 0, 0)
+        cr.addWidget(QLabel("Childcare ends"))
+        from PySide6.QtWidgets import QDateEdit
+
+        self.care_end = QDateEdit()
+        self.care_end.setCalendarPopup(True)
+        self.care_end.setDisplayFormat("MMMM yyyy")
+        self.care_end.dateChanged.connect(self._care_end_changed)
+        cr.addWidget(self.care_end)
+        cr.addWidget(QLabel("After this, it’s left out of later years."))
+        cr.addStretch()
+        hl.addWidget(self.care_row)
         hl.addWidget(button("Redo the interview", self._interview))
         hl.addWidget(button("Paychecks and other details", lambda: window.go_to("profile")))
         layout.addWidget(self.household)
@@ -258,6 +277,15 @@ class SettingsPage(TabPage):
         self.lock.setChecked(lock_service.is_locked() and not ctx.is_demo)
         self.lock.setEnabled(not ctx.is_demo)
         homes = self.window_ref.homes()
+        self._show_towns(snapshot)
+        care = (snapshot.profile or {}).get("childcare") or {}
+        has_care = (snapshot.profile or {}).get("has_kids") == "Yes" and bool(care.get("monthly"))
+        self.care_row.setVisible(has_care)
+        if has_care and care.get("ends"):
+            from PySide6.QtCore import QDate
+
+            y, m, d = (int(x) for x in str(care["ends"]).split("-"))
+            self.care_end.setDate(QDate(y, m, d))
         self.buy_tab.setChecked(homes["buy"])
         self.property_tab.setChecked(homes["property"])
         from pyggy.ui.motion import system_prefers_reduced_motion
@@ -311,6 +339,60 @@ class SettingsPage(TabPage):
             )
         self.export_button.setEnabled(not ctx.is_demo)
         self.restore_button.setEnabled(not ctx.is_demo)
+
+    def _care_end_changed(self) -> None:
+        if self._syncing:
+            return
+        d = self.care_end.date()
+        ends = f"{d.year():04d}-{d.month():02d}-01"
+
+        def work(db: Database) -> None:
+            profile = planning.get_setting(db, "profile", {}) or {}
+            care = dict(profile.get("childcare") or {})
+            care["ends"] = ends
+            profile["childcare"] = care
+            planning.set_setting(db, "profile", profile)
+
+        self.window_ref.write(work, f"Childcare ends {d.toString('MMMM yyyy')}.")
+
+    def _show_towns(self, snapshot: AppSnapshot) -> None:
+        from pyggy.ui.question_widgets import ListAnswer
+        from pyggy.ui.setup import _town_suggestions
+        from pyggy.viewmodels.questions import BY_ID, STATE_CODES
+
+        if self.towns_widget is not None:
+            return
+        towns = [
+            {"name": t.name, "state": t.state}
+            for t in (snapshot.home.towns if snapshot.home else ())
+        ]
+        profile_state = str((snapshot.profile or {}).get("state") or "")
+        self.towns_widget = ListAnswer(
+            BY_ID["towns"],
+            towns,
+            towns=True,
+            suggestions=_town_suggestions(snapshot),
+            default_state=lambda: (
+                profile_state if profile_state else next(iter(STATE_CODES.values()), "")
+            ),
+        )
+        self.towns_widget.changed.connect(self._save_towns)
+        self.towns_holder.addWidget(self.towns_widget)
+
+    def _save_towns(self) -> None:
+        towns = self.towns_widget.value() if self.towns_widget else []
+
+        def work(db: Database) -> None:
+            old = {
+                f"{t.get('name', '').lower()}|{t.get('state', '').upper()}": t
+                for t in (planning.get_setting(db, "towns", []) or [])
+            }
+            merged = [
+                {**old.get(f"{t['name'].lower()}|{t['state'].upper()}", {}), **t} for t in towns
+            ]  # keeps commute times and other details
+            planning.set_setting(db, "towns", merged)
+
+        self.window_ref.write(work, f"Towns to watch: {len(towns)}.")
 
     def _homes_changed(self, key: str, on: bool) -> None:
         if self._syncing:

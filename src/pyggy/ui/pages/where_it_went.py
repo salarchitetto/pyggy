@@ -314,11 +314,7 @@ class WhereItWentPage(TabPage):
         row = self.rows.get(key or "") if hasattr(self, "rows") else None
         if row is None or row.txn.pending:
             return
-        categories = (
-            sorted({r.txn.category for r in self.snapshot.transactions if r.txn.category})
-            if self.snapshot
-            else []
-        )
+        categories = self.snapshot.category_names if self.snapshot else []
         dialog = AnswerDialog(
             row.txn, row.account_name, row.review_reason, row.suggestions, categories, self
         )

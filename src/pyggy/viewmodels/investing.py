@@ -180,6 +180,8 @@ class RetirementData:
     peer_note: str = ""
     enough_multiple: Decimal = Decimal(25)
     enough_note: str = ""  # what Property changed about the spending "enough" must cover
+    college_lumps: tuple[Any, ...] = ()  # LumpSum draws for college goals with an amount
+    household_note: str = ""  # childcare and college: what's counted, or not yet
 
     def outlook(
         self, growth: Decimal, monthly: Decimal, spending: Decimal, lumps: Sequence[Any] = ()
@@ -191,7 +193,7 @@ class RetirementData:
             growth,
             self.inflation,
             720,
-            lumps,
+            [*lumps, *self.college_lumps],  # college always counts once it has an amount
             self.enough_multiple,
         )
 
@@ -234,7 +236,11 @@ def build_retirement(
 ) -> RetirementData:
     today = now.astimezone().date()
     month = Month.of(today)
-    invest_accounts = [a for a in accounts if a.is_investment and a.include_in_net_worth]
+    invest_accounts = [
+        a
+        for a in accounts
+        if a.is_investment and a.include_in_net_worth and a.tax_treatment.value != "education"
+    ]  # 529s are for college
     latest = latest_snapshots(balances, now)
     invested = sum((latest[a.id].current for a in invest_accounts if a.id in latest), ZERO)
     as_of = min((latest[a.id].as_of for a in invest_accounts if a.id in latest), default=None)

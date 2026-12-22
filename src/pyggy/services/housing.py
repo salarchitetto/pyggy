@@ -146,6 +146,14 @@ def list_listings(db: Database, city: str, state: str) -> list[StoredListing]:
     return result
 
 
+def refresh_days(towns: int, cap: int) -> int:
+    """Days between checks of each town: weekly, or slower when weekly checks of every town
+    would pass the monthly cap (31 days), so RentCast never goes over."""
+    if towns <= 0 or cap <= 0:
+        return CACHE_DAYS
+    return max(CACHE_DAYS, -(-31 * towns // cap))
+
+
 def search_town(
     db: Database,
     secrets: SecretStore,
@@ -159,7 +167,9 @@ def search_town(
     """Listings for a town: from the 7-day cache, or one RentCast request (quota-checked)."""
     key = _key(city, state)
     last = _last_search(db, key)
-    if last is not None and not force and now() - last[0] < timedelta(days=CACHE_DAYS):
+    towns = planning.get_setting(db, "towns", []) or []
+    wait = refresh_days(len(towns), quota.rentcast_cap(db))
+    if last is not None and not force and now() - last[0] < timedelta(days=wait):
         return TownSearch(city, state, list_listings(db, city, state), last[0], True, last[1])
     api_key = secrets.get(RENTCAST_KEY)
     if not api_key:

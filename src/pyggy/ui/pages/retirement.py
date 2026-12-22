@@ -250,6 +250,7 @@ class RetirementPage(HoldingsTabs):
             f"“Enough” is 25 times that: {fmt.money(o.enough, hidden=hide)}.\n"
             f"You would reach it in {year(reach)}.\n"
             f"In today’s dollars, with {r.inflation:.1%} inflation."
+            + "".join(f"\n{n}" for n in (r.household_note, r.enough_note) if n)
         )
         self._peers(r, hide)
         self._milestones(r, o, hide)

@@ -82,9 +82,9 @@ def build_planner(
         Goal(
             str(g.get("id", g.get("name"))),
             str(g.get("name", "Goal")),
-            Decimal(str(g.get("saved", 0))),
-            Decimal(str(g.get("target", 0))),
-            Decimal(str(g.get("monthly", 0))),
+            Decimal(str(g.get("saved") or 0)),
+            Decimal(str(g["target"])) if str(g.get("target", "")).strip() else None,
+            Decimal(str(g.get("monthly") or 0)),
             date.fromisoformat(g["date"]) if g.get("date") else None,
         )
         for g in goals_raw
