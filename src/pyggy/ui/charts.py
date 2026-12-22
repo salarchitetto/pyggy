@@ -45,9 +45,10 @@ def nice_step(top: float, steps: int = 4) -> float:
 def axis_label(value: float) -> str:
     if value == 0:
         return "$0"
-    if value >= 1000:
-        k = value / 1000
-        return f"${k:g}k"
+    if abs(value) >= 1_000_000:
+        return f"${value / 1_000_000:g}M"
+    if abs(value) >= 1000:
+        return f"${value / 1000:g}k"
     return f"${value:g}"
 
 
@@ -390,3 +391,230 @@ class Meter(QWidget):
 def connect_hover_tip(widget: QWidget, html: Callable[[], str]) -> None:
     """Show a design tooltip on hover and keyboard focus (QToolTip is styled by QSS)."""
     widget.setToolTip(html())
+
+
+@dataclass(frozen=True)
+class Series:
+    values: Sequence[float | None]  # one per x index; None = no point
+    color: str  # theme role
+    style: str = "solid"  # solid (real), dashed (plan / last year), dotted (estimate)
+    width: float = 2.0
+    label: str = ""
+
+
+@dataclass(frozen=True)
+class Band:
+    low: Sequence[float | None]
+    high: Sequence[float | None]
+    color: str  # theme role, drawn pale
+
+
+class TimeChart(QWidget):
+    """Lines and ranges over time (Retirement, Home). Hover shows rows for that point."""
+
+    def __init__(self, height: int = 220) -> None:
+        super().__init__()
+        self.n = 0
+        self.series: list[Series] = []
+        self.bands: list[Band] = []
+        self.now_index: int | None = None
+        self.target: tuple[float, str] | None = None
+        self.x_labels: dict[int, str] = {}
+        self.tips: list[tuple[str, list[tuple[str, str]]]] = []
+        self.hidden = False
+        self.hover = -1
+        self.y_format: Callable[[float], str] = axis_label
+        self.margins = (64, 14, 18, 22)  # left, top, right, bottom
+        self.setFixedHeight(height)
+        self.setMouseTracking(True)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        theme.manager().changed.connect(self.update)
+
+    def set_data(
+        self,
+        n: int,
+        series: Sequence[Series],
+        bands: Sequence[Band] = (),
+        *,
+        now_index: int | None = None,
+        target: tuple[float, str] | None = None,
+        x_labels: dict[int, str] | None = None,
+        tips: Sequence[tuple[str, list[tuple[str, str]]]] = (),
+        hidden: bool = False,
+    ) -> None:
+        self.n, self.series, self.bands = n, list(series), list(bands)
+        self.now_index, self.target = now_index, target
+        self.x_labels, self.tips, self.hidden = dict(x_labels or {}), list(tips), hidden
+        self.update()
+
+    def _range(self) -> tuple[float, float]:
+        values = [v for s in self.series for v in s.values if v is not None]
+        values += [v for b in self.bands for v in b.high if v is not None]
+        if self.target:
+            values.append(self.target[0])
+        top = max(values, default=1.0)
+        bottom = min(0.0, min(values, default=0.0))
+        step = nice_step(top - bottom)
+        return bottom, step * max(1, -(-top // step))
+
+    def _plot(self) -> QRectF:
+        left, top, right, bottom = self.margins
+        return QRectF(left, top, self.width() - left - right, self.height() - top - bottom)
+
+    def _x(self, i: int) -> float:
+        plot = self._plot()
+        return plot.left() + (i + 0.5) / max(1, self.n) * plot.width()
+
+    def _y(self, v: float, lo: float, hi: float) -> float:
+        plot = self._plot()
+        return plot.bottom() - (v - lo) / ((hi - lo) or 1) * plot.height()
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt API
+        mgr = theme.manager()
+        c = mgr.colors
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setFont(theme.make_font("label", mgr.small, mgr.family))
+        plot = self._plot()
+        lo, hi = self._range()
+        step = nice_step(hi - lo)
+        v = lo
+        while v <= hi + 0.001:
+            y = self._y(v, lo, hi)
+            painter.setPen(QPen(QColor(c["rule"]), 1))
+            painter.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y))
+            if not self.hidden:
+                painter.setPen(QColor(c["muted"]))
+                painter.drawText(
+                    QRectF(0, y - 10, plot.left() - 8, 20),
+                    Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                    self.y_format(v),
+                )
+            v += step
+        painter.setPen(QColor(c["muted"]))
+        for i, text in self.x_labels.items():
+            painter.drawText(
+                QRectF(self._x(i) - 40, plot.bottom() + 4, 80, 16),
+                Qt.AlignmentFlag.AlignCenter,
+                text,
+            )
+        if self.now_index is not None:
+            x = self._x(self.now_index)
+            painter.setPen(QPen(QColor(c["mark"]), 1, Qt.PenStyle.DashLine))
+            painter.drawLine(QPointF(x, plot.top()), QPointF(x, plot.bottom()))
+        if not self.hidden:
+            for band in self.bands:
+                path = QPainterPath()
+                top_pts = [(i, h) for i, h in enumerate(band.high) if h is not None]
+                low_pts = [(i, lv) for i, lv in enumerate(band.low) if lv is not None]
+                if len(top_pts) < 2:
+                    continue
+                path.moveTo(self._x(top_pts[0][0]), self._y(top_pts[0][1], lo, hi))
+                for i, h in top_pts[1:]:
+                    path.lineTo(self._x(i), self._y(h, lo, hi))
+                for i, lv in reversed(low_pts):
+                    path.lineTo(self._x(i), self._y(lv, lo, hi))
+                path.closeSubpath()
+                painter.fillPath(path, QColor(c[band.color]))
+            for s in self.series:
+                pen = QPen(QColor(c[s.color]), s.width)
+                pen.setStyle(
+                    {"dashed": Qt.PenStyle.DashLine, "dotted": Qt.PenStyle.DotLine}.get(
+                        s.style, Qt.PenStyle.SolidLine
+                    )
+                )
+                painter.setPen(pen)
+                path = QPainterPath()
+                started = False
+                for i, val in enumerate(s.values):
+                    if val is None:
+                        started = False
+                        continue
+                    point = QPointF(self._x(i), self._y(val, lo, hi))
+                    if started:
+                        path.lineTo(point)
+                    else:
+                        path.moveTo(point)
+                        started = True
+                painter.drawPath(path)
+            if self.target is not None:
+                y = self._y(self.target[0], lo, hi)
+                painter.setPen(QPen(QColor(c["ink"]), 1, Qt.PenStyle.DashLine))
+                painter.drawLine(QPointF(plot.left(), y), QPointF(plot.right(), y))
+                painter.setPen(QColor(c["ink"]))
+                painter.drawText(
+                    QRectF(plot.left() + 4, y - 18, 300, 16),
+                    Qt.AlignmentFlag.AlignLeft,
+                    self.target[1],
+                )
+        if 0 <= self.hover < self.n and not self.hidden:
+            x = self._x(self.hover)
+            painter.setPen(QPen(QColor(c["ink"]), 1))
+            painter.drawLine(QPointF(x, plot.top()), QPointF(x, plot.bottom()))
+        painter.end()
+
+    def _index(self, x: float) -> int:
+        plot = self._plot()
+        if not self.n or not plot.left() <= x <= plot.right():
+            return -1
+        return min(self.n - 1, int((x - plot.left()) / plot.width() * self.n))
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:  # noqa: N802 - Qt API
+        index = self._index(event.position().x())
+        if index != self.hover:
+            self.hover = index
+            self.update()
+            if index < 0 or self.hidden or index >= len(self.tips):
+                QToolTip.hideText()
+                return
+            title, rows = self.tips[index]
+            x = self._x(index) + (8 if index < self.n * 0.66 else -180)
+            QToolTip.showText(
+                self.mapToGlobal(QPoint(int(x), int(self._plot().top()))),
+                tooltip_html(title, rows),
+                self,
+            )
+
+    def leaveEvent(self, event: object) -> None:  # noqa: N802 - Qt API
+        self.hover = -1
+        QToolTip.hideText()
+        self.update()
+
+
+class BarStrip(QWidget):
+    """Monthly money in under a time chart: solid = actual, outlined = planned."""
+
+    def __init__(self, height: int = 70) -> None:
+        super().__init__()
+        self.values: list[tuple[float, bool]] = []
+        self.hidden = False
+        self.margins = (64, 4, 18, 4)
+        self.setFixedHeight(height)
+        theme.manager().changed.connect(self.update)
+
+    def set_values(self, values: Sequence[tuple[float, bool]], hidden: bool) -> None:
+        self.values, self.hidden = list(values), hidden
+        self.update()
+
+    def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802 - Qt API
+        if not self.values or self.hidden:
+            return
+        c = theme.manager().colors
+        left, top, right, bottom = self.margins
+        width = self.width() - left - right
+        height = self.height() - top - bottom
+        peak = max((v for v, _f in self.values), default=1.0) or 1.0
+        col = width / len(self.values)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        for i, (v, planned) in enumerate(self.values):
+            h = v / peak * height
+            rect = QRectF(left + i * col + col * 0.18, top + height - h, col * 0.64, h)
+            if planned:
+                painter.setPen(QPen(QColor(c["inv"]), 1))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+            else:
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QColor(c["inv"]))
+            painter.drawPath(rounded_top_bar(rect, 2))
+        painter.end()

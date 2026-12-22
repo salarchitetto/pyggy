@@ -166,3 +166,24 @@ def price_history(db: Database, security_id: str) -> list[tuple[date, Decimal, s
         (security_id,),
     ).fetchall()
     return [(to_day(r[0]) or date.min, to_dec0(r[1]), r[2]) for r in rows]
+
+
+def list_holdings_all(db: Database) -> list[Holding]:
+    """Every holdings snapshot ever recorded (for history), oldest first."""
+    rows = db.execute(
+        "SELECT account_id, security_id, quantity, price, price_as_of, cost_basis, as_of "
+        "FROM holding_snapshots ORDER BY as_of, id"
+    ).fetchall()
+    return [
+        Holding(r[0], r[1], to_dec0(r[2]), to_dec0(r[3]), to_ts(r[4]), to_dec(r[5]), to_ts(r[6]))
+        for r in rows
+    ]
+
+
+def latest_closes(db: Database) -> dict[str, tuple[date, Decimal]]:
+    rows = db.execute(
+        "SELECT p.security_id, p.date, p.close FROM prices p JOIN ("
+        "  SELECT security_id, max(date) AS d FROM prices GROUP BY security_id) last "
+        "ON p.security_id = last.security_id AND p.date = last.d"
+    ).fetchall()
+    return {r[0]: (date.fromisoformat(r[1]), Decimal(r[2])) for r in rows}

@@ -1,0 +1,399 @@
+"""Retirement tab: Outlook plus the shared Holdings, What if, Income and history views."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+from typing import TYPE_CHECKING
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QCheckBox, QGridLayout, QHBoxLayout, QSlider, QVBoxLayout, QWidget
+
+from finance_core.dates import Month
+from finance_core.retirement import Outlook, month_to_date
+from pyggy.ui.charts import Band, BarStrip, Series, TimeChart
+from pyggy.ui.pages.common import make_table
+from pyggy.ui.pages.investing import _fit, _item
+from pyggy.ui.pages.investments import HoldingsTabs
+from pyggy.ui.tab_host import UiState
+from pyggy.ui.widgets import Card, SegmentedSwitch, Tile, button, label
+from pyggy.viewmodels import format as fmt
+from pyggy.viewmodels.investing import HoldingsData, RetirementData
+from pyggy.viewmodels.snapshot import AppSnapshot
+
+if TYPE_CHECKING:
+    from pyggy.ui.main_window import MainWindow
+
+HORIZON_YEARS = 60
+
+
+def retirement_summary(r: RetirementData, o: Outlook, hidden: bool) -> str:
+    """Retirement summary template (canvas note "sr").
+
+    1. You have {progress} of "enough" and could reach it in {year}, est.
+       Not reached in 60 years: …and would not reach it before {year} at these settings.
+    2. You're investing {savings rate} of your pay and are {amount} {ahead of | behind} plan.
+    """
+    progress = f"{o.progress:.0%}"
+    if o.reach_mid is None:
+        first = (
+            f"You have {progress} of “enough” and would not reach it before "
+            f"{r.today.year + HORIZON_YEARS} at these settings."
+        )
+    else:
+        year = month_to_date(r.today, o.reach_mid).year
+        first = f"You have {progress} of “enough” and could reach it in {year}, est."
+    second = ""
+    if r.rate is not None:
+        second = f"You’re investing {r.rate:.0%} of your pay"
+        if r.plan_now is not None:
+            diff = r.actual_now - r.plan_now
+            second += (
+                f" and are {fmt.money(abs(diff), hidden=hidden)} "
+                f"{'ahead of' if diff >= 0 else 'behind'} plan."
+            )
+        else:
+            second += "."
+    return f"{first} {second}".strip()
+
+
+class RetirementPage(HoldingsTabs):
+    VIEWS = ("Outlook", "Holdings", "What if", "Income and history")
+
+    def __init__(self, window: MainWindow) -> None:
+        self.growth = self.monthly = self.spending = None
+        super().__init__(window)
+        self.stack.setCurrentIndex(0)
+
+    def data(self, snapshot: AppSnapshot) -> HoldingsData | None:
+        return snapshot.retirement_holdings
+
+    def extra_views(self) -> None:
+        self.outlook_view = QWidget()
+        lay = QVBoxLayout(self.outlook_view)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(8)
+        tiles = QHBoxLayout()
+        tiles.setSpacing(8)
+        self.t_reach = Tile("hero", "Reach “enough”", lead=True)
+        self.t_prog = Tile("butter", "Progress")
+        self.t_rate = Tile("sky", "Savings rate")
+        self.t_plan = Tile("mist", "Against plan")
+        for t, s in ((self.t_reach, 13), (self.t_prog, 10), (self.t_rate, 10), (self.t_plan, 10)):
+            tiles.addWidget(t, s)
+        lay.addLayout(tiles)
+
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        self.chart_card = Card("Plan and actual")
+        self.horizon = SegmentedSwitch(["To 2028", "To 2056"])
+        self.horizon.changed.connect(lambda _i: self._render())
+        self.chart_card.add_header_widget(self.horizon)
+        self.chart = TimeChart(230)
+        self.bars = BarStrip(60)
+        self.chart_card.body.addWidget(self.chart)
+        self.chart_card.body.addWidget(label("Money in", "label"))
+        self.chart_card.body.addWidget(self.bars)
+        self.chart_note = label("", muted=True, wrap=True)
+        self.chart_card.body.addWidget(self.chart_note)
+
+        self.controls = Card("Outlook")
+        self.controls.add_header_widget(button("Reset", self._reset))
+        self.s_growth = self._slider("Growth a year", 50, 90, 70)
+        self.s_monthly = self._slider("Investing a month", 0, 200, 30)
+        self.s_spend = self._slider("Yearly spending when retired", 20, 300, 80)
+        self.home = QCheckBox("Include buying a home (from the Home tab)")
+        self.home.setEnabled(False)
+        self.home.setToolTip("Set up a home on the Home tab first.")
+        self.controls.body.addWidget(self.home)
+        self.out_text = label("", wrap=True)
+        self.controls.body.addWidget(self.out_text)
+        row.addWidget(self.chart_card, 2)
+        row.addWidget(self.controls, 1)
+        lay.addLayout(row)
+
+        bottom = QHBoxLayout()
+        bottom.setSpacing(8)
+        self.peers = Card("Compared with peers")
+        self.peer_grid = QGridLayout()
+        self.peers.body.addLayout(self.peer_grid)
+        self.peer_note = label("", muted=True, wrap=True)
+        self.peers.body.addWidget(self.peer_note)
+        self.miles = Card("Milestones")
+        self.miles_table = make_table(["Invested", "At 5%", "Your rate", "At 9%"])
+        self.miles.body.addWidget(self.miles_table)
+        self.miles.body.addWidget(
+            label("Year you’d pass each amount, in today’s dollars.", muted=True, wrap=True)
+        )
+        self.years = Card("Year by year")
+        self.years_table = make_table(["Year", "Invested", "Growth", "Year end"])
+        self.years.body.addWidget(self.years_table)
+        for w in (self.peers, self.miles, self.years):
+            bottom.addWidget(w, 1)
+        lay.addLayout(bottom)
+        lay.addStretch()
+        self.stack.addWidget(self.outlook_view)
+
+    def _slider(self, title: str, lo: int, hi: int, value: int) -> QSlider:
+        row = QVBoxLayout()
+        head = QHBoxLayout()
+        head.addWidget(label(title, muted=True))
+        figure = label("", "cardFigure")
+        head.addStretch()
+        head.addWidget(figure)
+        slider = QSlider(Qt.Orientation.Horizontal)
+        slider.setRange(lo, hi)
+        slider.setValue(value)
+        slider.setAccessibleName(title)
+        slider.valueChanged.connect(lambda _v: self._render())
+        slider.setProperty("figure", figure)
+        row.addLayout(head)
+        row.addWidget(slider)
+        self.controls.body.addLayout(row)
+        return slider
+
+    def _values(self, r: RetirementData) -> tuple[Decimal, Decimal, Decimal]:
+        growth = Decimal(self.s_growth.value()) / 1000
+        monthly = Decimal(self.s_monthly.value() * 100)
+        spending = Decimal(self.s_spend.value() * 1000)
+        self.s_growth.property("figure").setText(f"{growth:.1%}")
+        self.s_monthly.property("figure").setText(fmt.money(monthly, hidden=self.ui.hide_amounts))
+        self.s_spend.property("figure").setText(fmt.money(spending, hidden=self.ui.hide_amounts))
+        return growth, monthly, spending
+
+    def _reset(self) -> None:
+        r = self.snapshot.retirement if self.snapshot else None
+        if r is None:
+            return
+        for slider, value in (
+            (self.s_growth, int(r.growth_default * 1000)),
+            (self.s_monthly, int(r.monthly_default / 100)),
+            (self.s_spend, int(r.spending_default / 1000)),
+        ):
+            slider.blockSignals(True)
+            slider.setMaximum(max(slider.maximum(), value))
+            slider.setValue(value)
+            slider.blockSignals(False)
+        self._render()
+
+    def show_snapshot(self, snapshot: AppSnapshot, ui: UiState) -> None:
+        first = self.snapshot is None
+        self.snapshot, self.ui = snapshot, ui
+        if first:
+            self._reset()
+        if self.stack.currentIndex() == 0:
+            self._render()
+        else:
+            super().show_snapshot(snapshot, ui)
+
+    def _render(self) -> None:
+        snap = self.snapshot
+        r = snap.retirement if snap else None
+        if snap is None or r is None:
+            return
+        hide = self.ui.hide_amounts
+        growth, monthly, spending = self._values(r)
+        o = r.outlook(growth, monthly, spending)
+        self.summary.setText(retirement_summary(r, o, hide))
+        when = fmt.when_short(r.invested_as_of, snap.generated_at, comma=True)
+
+        def year(m: int | None) -> str:
+            return (
+                "after " + str(r.today.year + HORIZON_YEARS)
+                if m is None
+                else str(month_to_date(r.today, m).year)
+            )
+
+        self.t_reach.set(
+            year(o.reach_mid),
+            f"{year(o.reach_high)} to {year(o.reach_low)} at 9% to 5% growth",
+            when,
+            estimate=True,
+        )
+        self.t_prog.set(
+            f"{o.progress:.0%}",
+            f"{fmt.money(r.invested, hidden=hide)} of {fmt.money(o.enough, hidden=hide)}",
+            when,
+            hidden=False,
+            tooltip=""
+            if hide
+            else f"Invested {fmt.money(r.invested, cents=True)}<br>Enough, 25 times "
+            f"spending {fmt.money(o.enough)}",
+        )
+        rate = "–" if r.rate is None else f"{r.rate:.0%}"
+        self.t_rate.set(
+            rate,
+            "of your pay so far this year",
+            fmt.when_short(snap.generated_at, snap.generated_at, comma=True),
+            tooltip=""
+            if hide
+            else f"Invested and 401(k), {r.today.year}: "
+            f"{fmt.money(r.invested_this_year, cents=True)}"
+            f"<br>Take-home plus 401(k): {fmt.money(r.pay_this_year, cents=True)}",
+        )
+        if r.plan_now is not None:
+            diff = r.actual_now - r.plan_now
+            self.t_plan.set(
+                fmt.signed_money(diff, hidden=hide),
+                f"{'ahead of' if diff >= 0 else 'behind'} {r.plan_label}",
+                when,
+                hidden=hide,
+                tooltip=""
+                if hide
+                else f"Actual (net worth) {fmt.money(r.actual_now, cents=True)}<br>"
+                f"Plan {fmt.money(r.plan_now, cents=True)}",
+            )
+        else:
+            self.t_plan.set_empty(True, "Import your plan spreadsheet on Accounts")
+        self._chart(r, o, hide)
+        reach = o.reach_mid
+        self.out_text.setText(
+            f"“Enough” is 25 times that: {fmt.money(o.enough, hidden=hide)}.\n"
+            f"You would reach it in {year(reach)}.\n"
+            f"In today’s dollars, with {r.inflation:.1%} inflation."
+        )
+        self._peers(r, hide)
+        self._milestones(r, o, hide)
+        self._years(r, hide)
+
+    def _chart(self, r: RetirementData, o: Outlook, hide: bool) -> None:
+        far = self.horizon.current() == 1
+        history = list(r.actual_history)
+        if far:
+            past_years = sorted({d.year for d, _v in history})
+            past = [next(v for d, v in reversed(history) if d.year == y) for y in past_years]
+            n_future = 2056 - r.today.year
+            n = len(past) + n_future
+            actual = [float(v) for v in past] + [None] * n_future
+            mid = [None] * (len(past) - 1) + [
+                float(o.mid.real[min(y * 12, 720)]) for y in range(n_future + 1)
+            ]
+            low = [None] * (len(past) - 1) + [
+                float(o.low.real[min(y * 12, 720)]) for y in range(n_future + 1)
+            ]
+            high = [None] * (len(past) - 1) + [
+                float(o.high.real[min(y * 12, 720)]) for y in range(n_future + 1)
+            ]
+            labels = {i: str(past_years[0] + i) for i in range(0, n, 5)} if past_years else {}
+            now = len(past) - 1
+            bars = [(float(v), False) for _m, v in r.monthly_history[-len(past) :]][: len(past)]
+            bars += [(float(o.mid.monthly[min(y * 12, 720)]), True) for y in range(1, n_future + 1)]
+            tips: list[tuple[str, list[tuple[str, str]]]] = [
+                (str(past_years[0] + i) if past_years else "", []) for i in range(n)
+            ]
+        else:
+            n_future = 24
+            n = len(history) + n_future
+            actual = [float(v) for _d, v in history] + [None] * n_future
+            pad = [None] * (len(history) - 1)
+            mid = pad + [float(o.mid.nominal[m]) for m in range(n_future + 1)]
+            low = pad + [float(o.low.nominal[m]) for m in range(n_future + 1)]
+            high = pad + [float(o.high.nominal[m]) for m in range(n_future + 1)]
+            start = Month.of(history[0][0]) if history else Month.of(r.today)
+            labels = {i: f"{start.shift(i).first_day:%b %Y}" for i in range(0, n, 6)}
+            now = len(history) - 1
+            bars = [(float(v), False) for _m, v in r.monthly_history] + [
+                (float(o.mid.monthly[m]), True) for m in range(1, n_future + 1)
+            ]
+            tips = []
+            for i in range(n):
+                rows = []
+                if i < len(history):
+                    rows.append(("Actual", fmt.money(history[i][1], cents=True)))
+                if mid[i] is not None:
+                    rows += [
+                        ("At 5%", fmt.money(Decimal(str(low[i])))),
+                        (f"At {o.mid.rate:.1%}", fmt.money(Decimal(str(mid[i])))),
+                        ("At 9%", fmt.money(Decimal(str(high[i])))),
+                    ]
+                tips.append((f"{start.shift(i).first_day:%b %Y}", rows))
+        plan = self._plan_series(r, far, n)
+        series = [Series(actual, "inv", label="Actual"), Series(mid, "inv", "dotted")]
+        if plan:
+            series.insert(0, Series(plan, "takeline", "dashed", label="Plan"))
+        self.chart.set_data(
+            n,
+            series,
+            [Band(low, high, "k401")],
+            now_index=now,
+            target=(float(o.enough), f"Enough, {fmt.money(o.enough)}") if far else None,
+            x_labels=labels,
+            tips=tips,
+            hidden=hide,
+        )
+        self.bars.set_values(bars[:n], hide)
+        self.chart_note.setText(
+            "Solid is real, dashed is your plan, dotted is an estimate; the pale band is 5% to "
+            f"9% growth. {'In today’s dollars.' if far else 'In dollars of each month.'} "
+            "Outlined bars are planned."
+        )
+
+    def _plan_series(self, r: RetirementData, far: bool, n: int) -> list[float | None]:
+        points = [(d, p) for d, _a, p in r.plan_points if p is not None]
+        if not points or far:
+            return []
+        start = Month.of(r.actual_history[0][0]) if r.actual_history else Month.of(r.today)
+        values: list[float | None] = []
+        for i in range(n):
+            day = start.shift(i).last_day
+            before = [(d, p) for d, p in points if d <= day]
+            after = [(d, p) for d, p in points if d >= day]
+            if before and after:
+                (d0, p0), (d1, p1) = before[-1], after[0]
+                share = (day - d0).days / ((d1 - d0).days or 1)
+                values.append(float(p0 + (p1 - p0) * Decimal(str(share))))
+            else:
+                values.append(None)
+        return values
+
+    def _peers(self, r: RetirementData, hide: bool) -> None:
+        while self.peer_grid.count():
+            item = self.peer_grid.takeAt(0)
+            widget = item.widget() if item is not None else None
+            if widget is not None:
+                widget.setParent(None)
+        for i, p in enumerate(r.peers):
+            self.peer_grid.addWidget(label(p.label, name="cardTitle"), i * 2, 0)
+            self.peer_grid.addWidget(label(fmt.money(p.value, hidden=hide), "cardFigure"), i * 2, 1)
+            self.peer_grid.addWidget(label(p.rank_text), i * 2, 2)
+            self.peer_grid.addWidget(
+                label(
+                    f"Middle half {fmt.money(p.p25)} to {fmt.money(p.p75)} · median "
+                    f"{fmt.money(p.median)}",
+                    muted=True,
+                ),
+                i * 2 + 1,
+                0,
+                1,
+                3,
+            )
+        self.peer_note.setText(
+            r.peer_note or "Add your birth year in Profile to compare with people your age."
+        )
+
+    def _milestones(self, r: RetirementData, o: Outlook, hide: bool) -> None:
+        amounts, rows = r.milestones(o)
+        self.miles_table.setHorizontalHeaderLabels(
+            ["Invested", "At 5%", f"At {o.mid.rate:.1%}", "At 9%"]
+        )
+        self.miles_table.setRowCount(len(amounts))
+        for i, (amount, years) in enumerate(zip(amounts, rows, strict=True)):
+            name = fmt.money(amount, hidden=hide) + (", enough" if i == len(amounts) - 1 else "")
+            cells = [name] + [str(y) if y else "–" for y in years]
+            for c, text in enumerate(cells):
+                self.miles_table.setItem(i, c, _item(text, c > 0))
+        _fit(self.miles_table, len(amounts))
+
+    def _years(self, r: RetirementData, hide: bool) -> None:
+        rows = r.years
+        self.years_table.setRowCount(len(rows))
+        for i, y in enumerate(rows):
+            for c, text in enumerate(
+                [
+                    str(y.year),
+                    fmt.thousands(y.invested, hidden=hide),
+                    fmt.signed_thousands(y.growth, hidden=hide, cents=False),
+                    fmt.thousands(y.year_end, hidden=hide),
+                ]
+            ):
+                self.years_table.setItem(i, c, _item(text, c > 0))
+        _fit(self.years_table, len(rows))

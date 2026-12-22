@@ -5,8 +5,10 @@ from __future__ import annotations
 from pyggy.ui.pages.accounts import AccountsPage
 from pyggy.ui.pages.connections import ConnectionsPage
 from pyggy.ui.pages.finances import FinancesPage
+from pyggy.ui.pages.investments import InvestmentsPage
 from pyggy.ui.pages.placeholder import PlaceholderPage
 from pyggy.ui.pages.profile import ProfilePage
+from pyggy.ui.pages.retirement import RetirementPage
 from pyggy.ui.pages.settings import SettingsPage
 from pyggy.ui.pages.transactions import ReviewPage, TransactionsPage
 from pyggy.ui.tab_host import TabSpec
@@ -33,8 +35,8 @@ TAB_SPECS: tuple[TabSpec, ...] = (
     TabSpec(
         "transactions", "Transactions", TransactionsPage, toggleable=False, icon="where-it-went"
     ),
-    _placeholder("Retirement", "the next milestones", "retirement"),
-    _placeholder("Investments", "the next milestones", "investments"),
+    TabSpec("retirement", "Retirement", RetirementPage, icon="retirement"),
+    TabSpec("investments", "Investments", InvestmentsPage, icon="investments"),
     _placeholder("Home", "the next milestones", "home"),
     TabSpec("accounts", "Accounts", AccountsPage, toggleable=False, icon="accounts"),
     TabSpec("connections", "Connections", ConnectionsPage, toggleable=False, icon="connections"),

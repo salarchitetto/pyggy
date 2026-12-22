@@ -16,6 +16,7 @@ from finance_core.ledger.classify import classify
 from finance_core.ledger.real_spending import monthly_spending
 from finance_core.models import Account, KindSource, Provenance, Transaction, TxnKind
 from finance_core.networth import NetWorth, accounts_by_id, latest_snapshots, net_worth
+from pyggy import reference
 from pyggy.services.housing import RentCastUsage, rentcast_usage
 from pyggy.services.market_data import Rate, latest_mortgage_rate
 from pyggy.storage.codec import to_ts
@@ -24,6 +25,12 @@ from pyggy.storage.repos import accounts as account_repo
 from pyggy.storage.repos import ledger, planning, snapshots
 from pyggy.storage.repos.accounts import Connection
 from pyggy.viewmodels.finances import FinancesView, build_finances
+from pyggy.viewmodels.investing import (
+    HoldingsData,
+    RetirementData,
+    build_holdings,
+    build_retirement,
+)
 from pyggy.viewmodels.labels import ACCOUNT_TYPE_LABELS, KIND_LABELS, SOURCE_LABELS
 
 CASH_FLOW_MONTHS = 12
@@ -81,6 +88,9 @@ class AppSnapshot:
     plaid_items_used: int = 0
     market: MarketStatus | None = None
     finances: FinancesView | None = None
+    holdings: HoldingsData | None = None  # every investment account
+    retirement_holdings: HoldingsData | None = None  # tax-advantaged accounts only
+    retirement: RetirementData | None = None
 
     @property
     def data_as_of(self) -> Provenance:
@@ -122,6 +132,45 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
         runway=runway,
         user_budgets={k: Decimal(str(v)) for k, v in raw_budgets.items()},
         reauth_banks=[c.institution for c in connections_all if c.status == "needs_reauth"],
+    )
+    holdings_now = snapshots.latest_holdings(db, now)
+    holdings_all = snapshots.list_holdings_all(db)
+    securities = snapshots.list_securities(db)
+    inv_txns = snapshots.list_investment_transactions(db)
+    closes = snapshots.latest_closes(db)
+    entered = {
+        k: Decimal(str(v)) for k, v in (planning.get_setting(db, "entered_costs", {}) or {}).items()
+    }
+    rsu_settings = planning.get_setting(db, "rsu", {}) or {}
+    common: dict[str, Any] = {
+        "holdings": holdings_now,
+        "all_holdings": holdings_all,
+        "securities": securities,
+        "accounts": by_id,
+        "inv_txns": inv_txns,
+        "closes": closes,
+        "entered_costs": entered,
+        "today": now.astimezone().date(),
+        "rsu_settings": rsu_settings,
+    }
+    holdings_view = build_holdings(**common)
+    retirement_ids = {
+        a.id
+        for a in accounts
+        if a.is_investment and a.tax_treatment.value in ("tax_deferred", "roth", "hsa")
+    }
+    retirement_holdings = build_holdings(**common, account_filter=retirement_ids)
+    trailing = [f.real_spending for f in flows if f.month < Month.of(now.astimezone().date())]
+    retirement_view = build_retirement(
+        now=now,
+        accounts=accounts,
+        balances=balances,
+        flows=flows,
+        year_flows=year_flows,
+        profile=planning.get_setting(db, "profile", {}) or {},
+        plan_points=planning.current_networth_history(db),
+        peers=reference.scf_peers(),
+        trailing_spending=sum(trailing, Decimal(0)) if trailing else Decimal(0),
     )
 
     reviews = {r.transaction_id: r for r in classification.review}
@@ -177,6 +226,9 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
         plaid_items_used=_items_used(db),
         market=_market_status(db, now),
         finances=finances,
+        holdings=holdings_view,
+        retirement_holdings=retirement_holdings,
+        retirement=retirement_view,
     )
 
 

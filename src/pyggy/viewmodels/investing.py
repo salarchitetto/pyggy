@@ -1,0 +1,319 @@
+"""Plain data for Investments and Retirement (Holdings, What if, Income and history, Outlook)."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Any
+
+from finance_core.cashflow import MonthlyCashFlow
+from finance_core.dates import Month
+from finance_core.investments.positions import (
+    Buy,
+    DividendRow,
+    HistoryPoint,
+    Position,
+    PositionTotals,
+    build_positions,
+    dividends,
+    holdings_history,
+    recent_buys,
+    totals,
+)
+from finance_core.models import Account, BalanceSnapshot, Holding, InvestmentTransaction, Security
+from finance_core.networth import latest_snapshots, net_worth
+from finance_core.reference import ScfPeers, age_band, percentile_rank
+from finance_core.retirement import (
+    Outlook,
+    default_milestones,
+    investing_rate,
+    milestone_years,
+    outlook,
+)
+from finance_core.rsu import RsuGrant, VestYear
+
+ZERO = Decimal(0)
+DEFAULT_GROWTH = Decimal("0.07")
+DEFAULT_INFLATION = Decimal("0.025")  # decision 14
+
+
+@dataclass(frozen=True)
+class HoldingsData:
+    positions: tuple[Position, ...]
+    totals: PositionTotals
+    buys: tuple[Buy, ...]
+    dividends: tuple[DividendRow, ...]
+    history: tuple[HistoryPoint, ...]
+    as_of: datetime | None
+    rsu: RsuGrant | None
+    rsu_price: Decimal | None
+    rsu_settings: Mapping[str, Any] = field(default_factory=dict)
+    raw: Mapping[str, Any] = field(default_factory=dict)  # inputs, to re-price for tests
+
+    def with_test_prices(
+        self, tests: Mapping[str, Decimal]
+    ) -> tuple[list[Position], PositionTotals]:
+        """Positions and totals at typed test prices (never saved)."""
+        if not tests:
+            return list(self.positions), self.totals
+        r = self.raw
+        positions = build_positions(
+            r["holdings"],
+            r["securities"],
+            r["accounts"],
+            latest_closes=r["closes"],
+            entered_costs=r["entered"],
+            test_prices=tests,
+        )
+        return positions, totals(positions)
+
+
+def build_holdings(
+    *,
+    holdings: Sequence[Holding],
+    all_holdings: Sequence[Holding],
+    securities: Mapping[str, Security],
+    accounts: Mapping[str, Account],
+    inv_txns: Sequence[InvestmentTransaction],
+    closes: Mapping[str, tuple[date, Decimal]],
+    entered_costs: Mapping[str, Decimal],
+    today: date,
+    rsu_settings: Mapping[str, Any],
+    account_filter: set[str] | None = None,
+    test_prices: Mapping[str, Decimal] | None = None,
+) -> HoldingsData:
+    chosen = [h for h in holdings if account_filter is None or h.account_id in account_filter]
+    positions = build_positions(
+        chosen,
+        securities,
+        accounts,
+        latest_closes=closes,
+        entered_costs=entered_costs,
+        test_prices=test_prices,
+    )
+    txns = [t for t in inv_txns if account_filter is None or t.account_id in account_filter]
+    history = holdings_history(
+        [h for h in all_holdings if account_filter is None or h.account_id in account_filter]
+    )
+    as_of = max((p.price_as_of for p in positions if p.price_as_of), default=None)
+    grant, price = _rsu(rsu_settings, today)
+    raw = {
+        "holdings": chosen,
+        "securities": securities,
+        "accounts": accounts,
+        "closes": closes,
+        "entered": entered_costs,
+    }
+    return HoldingsData(
+        tuple(positions),
+        totals(positions),
+        tuple(recent_buys(txns, positions, accounts)),
+        tuple(dividends(txns, positions, today)),
+        tuple(history[:15]),
+        as_of,
+        grant,
+        price,
+        dict(rsu_settings),
+        raw,
+    )
+
+
+def _rsu(settings: Mapping[str, Any], today: date) -> tuple[RsuGrant | None, Decimal | None]:
+    if not settings or not settings.get("total_shares"):
+        return None, None
+    total = Decimal(str(settings["total_shares"]))
+    years = int(settings.get("years", 4))
+    first = int(settings.get("first_year", today.year - 1))
+    vested = int(settings.get("vested_years", max(0, min(years, today.year - first))))
+    each = total / years
+    schedule = tuple(VestYear(first + i, each, i < vested) for i in range(years))
+    outstanding = settings.get("shares_outstanding")
+    grant = RsuGrant(total, schedule, Decimal(str(outstanding)) if outstanding else None)
+    return grant, Decimal(str(settings.get("price", "0")))
+
+
+# -- Retirement outlook ------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PeerRow:
+    label: str
+    value: Decimal
+    rank_text: str
+    p25: Decimal
+    p75: Decimal
+    median: Decimal
+    source: str
+
+
+@dataclass(frozen=True)
+class YearRow:
+    year: int
+    invested: Decimal
+    growth: Decimal
+    year_end: Decimal
+
+
+@dataclass(frozen=True)
+class RetirementData:
+    today: date
+    age: int | None
+    invested: Decimal
+    invested_as_of: datetime | None
+    monthly_default: Decimal
+    spending_default: Decimal
+    growth_default: Decimal
+    inflation: Decimal
+    rate: Decimal | None  # investing share of pay, this year
+    invested_this_year: Decimal
+    pay_this_year: Decimal
+    plan_now: Decimal | None
+    actual_now: Decimal
+    plan_label: str
+    plan_points: tuple[tuple[date, Decimal | None, Decimal | None], ...]
+    actual_history: tuple[tuple[date, Decimal], ...]  # month-end invested
+    monthly_history: tuple[tuple[Month, Decimal], ...]  # money in per month
+    peers: tuple[PeerRow, ...]
+    years: tuple[YearRow, ...]
+    peer_note: str = ""
+
+    def outlook(
+        self, growth: Decimal, monthly: Decimal, spending: Decimal, lumps: Sequence[Any] = ()
+    ) -> Outlook:
+        return outlook(self.invested, monthly, spending, growth, self.inflation, 720, lumps)
+
+    def milestones(self, view: Outlook) -> tuple[list[Decimal], list[list[int | None]]]:
+        amounts = default_milestones(self.invested, view.enough)
+        return amounts, milestone_years([view.low, view.mid, view.high], amounts, self.today)
+
+
+def _interpolate(
+    points: Sequence[tuple[date, Decimal | None, Decimal | None]], day: date, column: int
+) -> Decimal | None:
+    known = [(d, v[column - 1]) for d, *v in points if v[column - 1] is not None]
+    if not known:
+        return None
+    before = [(d, v) for d, v in known if d <= day]
+    after = [(d, v) for d, v in known if d >= day]
+    if not before:
+        return None
+    if not after:
+        return before[-1][1]
+    (d0, v0), (d1, v1) = before[-1], after[0]
+    if d1 == d0:
+        return v0
+    share = Decimal((day - d0).days) / Decimal((d1 - d0).days)
+    return v0 + (v1 - v0) * share  # type: ignore[operator]
+
+
+def build_retirement(
+    *,
+    now: datetime,
+    accounts: Sequence[Account],
+    balances: Sequence[BalanceSnapshot],
+    flows: Sequence[MonthlyCashFlow],
+    year_flows: Sequence[MonthlyCashFlow],
+    profile: Mapping[str, Any],
+    plan_points: Sequence[Any],
+    peers: ScfPeers | None,
+    trailing_spending: Decimal,
+) -> RetirementData:
+    today = now.astimezone().date()
+    month = Month.of(today)
+    invest_accounts = [a for a in accounts if a.is_investment and a.include_in_net_worth]
+    latest = latest_snapshots(balances, now)
+    invested = sum((latest[a.id].current for a in invest_accounts if a.id in latest), ZERO)
+    as_of = min((latest[a.id].as_of for a in invest_accounts if a.id in latest), default=None)
+
+    complete = [f for f in flows if f.month < month][-6:]
+    monthly = (
+        sum((f.invested_from_checking + f.k401 for f in complete), ZERO) / len(complete)
+        if complete
+        else ZERO
+    ).quantize(Decimal(1))
+    goal = profile.get("retirement_spending_goal")
+    spending = Decimal(str(goal)) if goal else trailing_spending.quantize(Decimal(1))
+
+    done = [f for f in year_flows if f.month <= month]
+    invested_year = sum((f.invested_from_checking + f.k401 for f in done), ZERO)
+    take_home = sum((f.take_home for f in done), ZERO)
+    k401 = sum((f.k401 for f in done), ZERO)
+    rate = investing_rate(sum((f.invested_from_checking for f in done), ZERO), k401, take_home)
+
+    points = tuple((p.date, p.actual, p.projected) for p in plan_points)
+    nw_now = net_worth(accounts, balances, now).total
+    plan_now = _interpolate(points, today, 2)
+    first_plan = min((d for d, _a, p in points if p is not None), default=None)
+    label = f"your {first_plan.year} plan" if first_plan else "your plan"
+
+    history = []
+    for back in range(36, -1, -1):
+        m = month.shift(-back)
+        at = now if back == 0 else datetime.combine(m.last_day, datetime.max.time(), now.tzinfo)
+        snap = latest_snapshots(balances, at)
+        value = sum((snap[a.id].current for a in invest_accounts if a.id in snap), ZERO)
+        if value:
+            history.append((m.last_day if back else today, value))
+    money_in = tuple((f.month, f.invested_from_checking + f.k401) for f in flows)
+
+    birth = profile.get("birth_year")
+    age = today.year - int(birth) if birth else None
+    peer_rows: list[PeerRow] = []
+    note = ""
+    if peers is not None and age is not None:
+        group = peers.groups[age_band(age)]
+        _pct, text = percentile_rank(nw_now, group)
+        peer_rows.append(
+            PeerRow(
+                "Net worth",
+                nw_now,
+                text.capitalize(),
+                group.percentiles[25],
+                group.percentiles[75],
+                group.median,
+                f"Fed SCF {peers.survey_year}, ages {group.label}",
+            )
+        )
+        note = (
+            f"Ages {group.label}, Federal Reserve Survey of Consumer Finances "
+            f"{peers.survey_year}. Invested and savings-rate peers need Vanguard data, "
+            "not included yet."
+        )
+
+    years = []
+    by_year: dict[int, Decimal] = {}
+    for f in flows:
+        by_year[f.month.year] = by_year.get(f.month.year, ZERO) + f.invested_from_checking + f.k401
+    ends = {}
+    for d, v in history:
+        ends[d.year] = v
+    prev = None
+    for y in sorted(ends):
+        if prev is not None and y in by_year:
+            contributed = by_year[y]
+            years.append(YearRow(y, contributed, ends[y] - prev - contributed, ends[y]))
+        prev = ends[y]
+    return RetirementData(
+        today,
+        age,
+        invested,
+        as_of,
+        monthly,
+        spending,
+        DEFAULT_GROWTH,
+        DEFAULT_INFLATION,
+        rate,
+        invested_year,
+        take_home + k401,
+        plan_now,
+        nw_now,
+        label,
+        points,
+        tuple(history),
+        money_in,
+        tuple(peer_rows),
+        tuple(years),
+        note,
+    )

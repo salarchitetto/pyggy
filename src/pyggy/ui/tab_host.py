@@ -43,6 +43,10 @@ class TabPage(QWidget):
     def show_snapshot(self, snapshot: AppSnapshot, ui: UiState) -> None:  # pragma: no cover
         raise NotImplementedError
 
+    def header_widget(self) -> QWidget | None:
+        """An optional widget shown next to the tab title (e.g. a view switch)."""
+        return None
+
 
 @dataclass(frozen=True)
 class TabSpec:

@@ -72,7 +72,8 @@ class Card(QFrame):
             self.outer.addLayout(self.header)
         self.body = QVBoxLayout()
         self.body.setSpacing(tokens.space(2))
-        self.outer.addLayout(self.body, 1)
+        self.outer.addLayout(self.body)
+        self.outer.addStretch(1)  # content sits at the top when the card is taller
         theme.manager().changed.connect(self._pad)
 
     def _pad(self) -> None:
@@ -93,6 +94,7 @@ class Tile(QFrame):
         self.role = role
         self.lead = lead
         self.setProperty("tile", role)
+        self.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
         lay = QVBoxLayout(self)
         lay.setContentsMargins(14, 9, 14, 10)
         lay.setSpacing(2)

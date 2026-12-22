@@ -108,6 +108,9 @@ class MainWindow(QMainWindow):
         self.hide_button = QPushButton("Hide amounts")
         self.sync_button = QPushButton("Sync now")
         bar.addWidget(self.tab_title)
+        self.header_slot = QHBoxLayout()  # a tab's own switch (e.g. Holdings / What if)
+        self.header_slot.setContentsMargins(14, 0, 0, 0)
+        bar.addLayout(self.header_slot)
         bar.addStretch(1)
         bar.addWidget(self.status)
         bar.addWidget(self.hide_button)
@@ -261,11 +264,20 @@ class MainWindow(QMainWindow):
             self.hosts[tab_id] = host
             self.stack.addWidget(host)
         self.tab_title.setText(host.spec.title.replace(" (temporary)", ""))
+        while self.header_slot.count():
+            slot_item = self.header_slot.takeAt(0)
+            slot_widget = slot_item.widget() if slot_item is not None else None
+            if slot_widget is not None:
+                slot_widget.setParent(None)
         if self.snapshot is not None:
             host.show_snapshot(self.snapshot, self.ui_state)
             self.stack.setCurrentWidget(host)
         else:
             self.stack.setCurrentWidget(self.loading)
+        extra = host.page.header_widget() if host.page is not None else None
+        if extra is not None:
+            self.header_slot.addWidget(extra)
+            extra.show()
 
     def _render_all(self) -> None:
         if self.snapshot is None:

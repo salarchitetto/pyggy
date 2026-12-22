@@ -547,17 +547,21 @@ def build_demo(end: date | None = None) -> DemoHousehold:
         # monthly buy and quarterly dividend in the brokerage
         buy_day = date(m.year, m.month, min(18, m.last_day.day))
         if buy_day <= end:
-            qty = (Decimal(1000) / PRICES["demo-sec-vti"]).quantize(Decimal("0.0001"))
+            # Fictional past price: lower further back, with some wobble.
+            months_back = len(months) - 1 - idx
+            wobble = Decimal(str(round(b.rng.uniform(-0.03, 0.03), 4)))
+            past_price = _q(PRICES["demo-sec-vti"] * (1 - Decimal("0.011") * months_back + wobble))
+            qty = (Decimal(1000) / past_price).quantize(Decimal("0.0001"))
             b.inv_txns.append(
                 InvestmentTransaction(
                     f"demo-inv-buy-{idx}",
                     BRK.id,
                     buy_day,
                     "buy",
-                    -_q(qty * PRICES["demo-sec-vti"]),
+                    -_q(qty * past_price),
                     "demo-sec-vti",
                     qty,
-                    PRICES["demo-sec-vti"],
+                    past_price,
                     "BUY VTI",
                 )
             )
@@ -582,7 +586,11 @@ def build_demo(end: date | None = None) -> DemoHousehold:
         for sec_id, share in alloc.items():
             price = PRICES[sec_id]
             qty = (total * Decimal(share) / price).quantize(Decimal("0.0001"))
-            basis = _q(qty * price * Decimal("0.82")) if acct_id == BRK.id else None
+            # Fictional cost basis; the 401(k) fund has none, to show "$ paid" entry.
+            share_paid = {BRK.id: "0.82", ROTH.id: "0.78", HSA.id: "0.88"}.get(acct_id)
+            if sec_id in ("demo-sec-mm", "demo-sec-cash"):
+                share_paid = None  # cash is worth what was put in
+            basis = _q(qty * price * Decimal(share_paid)) if share_paid else None
             holdings.append(Holding(acct_id, sec_id, qty, price, fetched_at, basis, fetched_at))
 
     result = ConnectorResult(

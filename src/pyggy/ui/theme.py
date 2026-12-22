@@ -287,6 +287,8 @@ QLineEdit[testValue="true"] {{ border-color: {c["a2"]}; background: {c["sel"]};
 QComboBox QAbstractItemView {{ background: {c["card"]}; color: {c["ink"]};
     selection-background-color: {c["sel"]}; selection-color: {c["ink"]}; }}
 
+QSlider {{ background: transparent; border: none; min-height: 24px; }}
+QSlider:focus {{ border: none; }}
 QSlider::groove:horizontal {{ height: 4px; border-radius: 2px; background: {c["mask"]}; }}
 QSlider::sub-page:horizontal {{ height: 4px; border-radius: 2px; background: {c["on"]}; }}
 QSlider::handle:horizontal {{ width: 12px; height: 12px; margin: -7px 0; border-radius: 9px;

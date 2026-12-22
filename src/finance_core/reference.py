@@ -235,6 +235,11 @@ def age_band(age: int) -> str:
     return next(label for lo, hi, label in AGE_BANDS if lo <= age <= hi)
 
 
+def ordinal(n: int) -> str:
+    suffix = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
+    return f"{n}{suffix}"
+
+
 def percentile_rank(net_worth: Decimal, group: PeerGroup) -> tuple[int, str]:
     """Approximate percentile within the age group, by straight-line interpolation.
 
@@ -243,12 +248,12 @@ def percentile_rank(net_worth: Decimal, group: PeerGroup) -> tuple[int, str]:
     """
     points = sorted(group.percentiles.items())
     if net_worth < points[0][1]:
-        return points[0][0], f"below the {points[0][0]}th percentile"
+        return points[0][0], f"below the {ordinal(points[0][0])} percentile"
     if net_worth >= points[-1][1]:
-        return points[-1][0], f"above the {points[-1][0]}th percentile"
+        return points[-1][0], f"above the {ordinal(points[-1][0])} percentile"
     for (p_lo, v_lo), (p_hi, v_hi) in itertools.pairwise(points):
         if v_lo <= net_worth < v_hi:
             share = (net_worth - v_lo) / (v_hi - v_lo) if v_hi != v_lo else Decimal(0)
             pct = int(p_lo + share * (p_hi - p_lo))
-            return pct, f"about the {pct}th percentile"
+            return pct, f"about the {ordinal(pct)} percentile"
     return 50, "about the median"  # pragma: no cover
