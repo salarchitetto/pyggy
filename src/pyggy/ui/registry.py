@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pyggy.ui.pages.accounts import AccountsPage
 from pyggy.ui.pages.connections import ConnectionsPage
-from pyggy.ui.pages.overview import OverviewPage
+from pyggy.ui.pages.finances import FinancesPage
 from pyggy.ui.pages.placeholder import PlaceholderPage
 from pyggy.ui.pages.profile import ProfilePage
 from pyggy.ui.pages.settings import SettingsPage
@@ -28,7 +28,7 @@ def _placeholder(title: str, milestone: str, icon: str) -> TabSpec:
 # Order follows the design's sidebar. Review, Transactions and Profile are interim tabs:
 # Review/Transactions move into "Where it went", Profile into first run (decisions, round 5).
 TAB_SPECS: tuple[TabSpec, ...] = (
-    TabSpec("overview", "Finances", OverviewPage, icon="finances"),  # interim content
+    TabSpec("finances", "Finances", FinancesPage, icon="finances"),
     TabSpec("review", "Review", ReviewPage, toggleable=False, icon="review"),
     TabSpec(
         "transactions", "Transactions", TransactionsPage, toggleable=False, icon="where-it-went"

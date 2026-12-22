@@ -35,6 +35,12 @@ class MonthlyCashFlow:
     invested_from_checking: Decimal  # net: contributions minus withdrawals
     payroll_employee: Decimal  # pre-tax + Roth + HSA from paychecks
     payroll_match: Decimal
+    payroll_hsa: Decimal = ZERO  # the HSA part of payroll_employee
+
+    @property
+    def k401(self) -> Decimal:
+        """401(k) money from pay: employee pre-tax + Roth + employer match (no HSA)."""
+        return self.payroll_employee - self.payroll_hsa + self.payroll_match
 
     @property
     def real_spending(self) -> Decimal:
@@ -99,6 +105,7 @@ def monthly_cash_flow(
                     (c.employee_pretax + c.employee_roth + c.hsa for c in checks), ZERO
                 ),
                 payroll_match=sum((c.employer_match for c in checks), ZERO),
+                payroll_hsa=sum((c.hsa for c in checks), ZERO),
             )
         )
     return result

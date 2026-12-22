@@ -239,6 +239,12 @@ class MainWindow(QMainWindow):
         self.sidebar.setCurrentRow(ids.index(current) if current in ids else 0)
         self._update_review_badge()
 
+    def go_to(self, tab_id: str) -> None:
+        for row in range(self.sidebar.count()):
+            if self.sidebar.item(row).data(Qt.ItemDataRole.UserRole) == tab_id:
+                self.sidebar.setCurrentRow(row)
+                return
+
     def current_tab_id(self) -> str | None:
         item = self.sidebar.currentItem()
         return str(item.data(Qt.ItemDataRole.UserRole)) if item else None

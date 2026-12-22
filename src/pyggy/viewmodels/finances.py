@@ -1,0 +1,277 @@
+"""Everything the Finances tab shows, as plain data (built on a worker thread)."""
+
+from __future__ import annotations
+
+import calendar
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+from decimal import Decimal
+
+from finance_core.budget import CategoryBudget, Pace, category_budgets, group_small, month_pace
+from finance_core.cashflow import CashRunway, MonthlyCashFlow
+from finance_core.dates import Month
+from finance_core.ledger.real_spending import MonthlySpending
+from finance_core.models import Account, BalanceSnapshot, Transaction, TxnKind
+from finance_core.networth import NetWorth, latest_snapshots, net_worth
+from finance_core.recurring import Bill, due_within, find_bills
+from pyggy.viewmodels import format as fmt
+
+ZERO = Decimal(0)
+NUMBER_WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five"}
+
+
+@dataclass(frozen=True)
+class AccountLine:
+    account: Account
+    balance: Decimal  # signed: debts negative
+    change: Decimal | None  # since last month end
+    as_of: datetime | None
+
+
+@dataclass(frozen=True)
+class RunwaySegment:
+    label: str
+    filled: float  # 0..1
+    align_right: bool  # the current month fills from the right (what's left of it)
+
+
+@dataclass(frozen=True)
+class FinancesView:
+    today: date
+    has_data: bool
+    net_worth: NetWorth
+    net_worth_change: Decimal | None
+    last_month_end: date
+    runway: CashRunway
+    runway_until: date | None
+    runway_segments: tuple[RunwaySegment, ...]
+    runway_months_label: str  # "Jun to Nov"
+    pace: Pace
+    categories: tuple[CategoryBudget, ...]
+    bills_due: tuple[Bill, ...]
+    bills: tuple[Bill, ...]
+    year: int
+    year_flows: tuple[MonthlyCashFlow, ...]
+    paychecks_this_month: int
+    accounts: tuple[AccountLine, ...]
+    reauth_banks: tuple[str, ...] = ()
+    net_worth_series: tuple[Decimal, ...] = ()  # month ends, oldest first, then today
+    notes: tuple[str, ...] = field(default_factory=tuple)
+
+    @property
+    def budget(self) -> Decimal:
+        return self.pace.budget
+
+    @property
+    def spent(self) -> Decimal:
+        return self.pace.spent
+
+    @property
+    def over_categories(self) -> list[CategoryBudget]:
+        return sorted(
+            (c for c in self.categories if c.over), key=lambda c: c.spent - c.budget, reverse=True
+        )
+
+
+def _month_name(m: Month) -> str:
+    return calendar.month_name[m.month]
+
+
+def _short_date(d: date) -> str:
+    return f"{calendar.month_abbr[d.month]} {d.day}"
+
+
+def summary_text(view: FinancesView, hidden: bool = False) -> str:
+    """The Finances summary, following the canvas template word for word.
+
+    1. Net worth is {up | down} {change} since {last month end}, and {month} is on pace to
+       finish {amount} {under | over} budget, est.  (pace clause dropped before day 5)
+    2. Every category is within budget. / {category} is the only category over, by {amount}.
+       / {count} categories are over, led by {category} at {amount}.
+    """
+    if not view.has_data:
+        return (
+            "Nothing here yet. Link an account or import a file, and this screen fills in "
+            "on its own."
+        )
+
+    def money(value: Decimal) -> str:
+        return fmt.money(abs(value), hidden=hidden)
+
+    parts = []
+    change = view.net_worth_change
+    if change is None:
+        first = "Net worth is " + fmt.money(view.net_worth.total, hidden=hidden)
+    else:
+        first = (
+            f"Net worth is {'up' if change >= 0 else 'down'} {money(change)} since "
+            f"{_short_date(view.last_month_end)}"
+        )
+    if view.pace.reliable and view.budget > 0:
+        diff = view.pace.difference
+        month = _month_name(Month.of(view.today))
+        first += (
+            f", and {month} is on pace to finish {money(diff)} "
+            f"{'under' if diff >= 0 else 'over'} budget, est."
+        )
+    else:
+        first += "."
+    parts.append(first)
+    over = view.over_categories
+    if not view.categories:
+        pass
+    elif not over:
+        parts.append("Every category is within budget.")
+    elif len(over) == 1:
+        c = over[0]
+        parts.append(f"{c.category} is the only category over, by {money(c.spent - c.budget)}.")
+    else:
+        c = over[0]
+        parts.append(
+            f"{len(over)} categories are over, led by {c.category} at {money(c.spent - c.budget)}."
+        )
+    return " ".join(parts)
+
+
+def cash_flow_note(view: FinancesView) -> str:
+    """'401(k) comes out before take-home. December has one paycheck so far.'"""
+    text = "401(k) comes out before take-home."
+    month = Month.of(view.today)
+    if view.year == month.year and view.today < month.last_day:
+        n = view.paychecks_this_month
+        word = NUMBER_WORDS.get(n, str(n))
+        text += (
+            f" {_month_name(month)} has {word} paycheck{'s' if n != 1 else ''} so far."
+            if n
+            else f" {_month_name(month)} has no paychecks yet."
+        )
+    return text
+
+
+def runway_detail(view: FinancesView) -> str:
+    until = view.runway_until
+    if until is None:
+        return "Needs a few months of spending first"
+    part = "early" if until.day <= 10 else "mid" if until.day <= 20 else "late"
+    year = f" {until.year}" if (until - view.today).days > 330 else ""
+    return f"Cash lasts into {part} {calendar.month_name[until.month]}{year}"
+
+
+def _segments(today: date, until: date | None, cap: int = 8) -> tuple[RunwaySegment, ...]:
+    if until is None:
+        return ()
+    start = Month.of(today)
+    segments: list[RunwaySegment] = []
+    m = start
+    while len(segments) < cap:
+        first, last = m.first_day, m.last_day
+        days = (last - first).days + 1
+        begin = today if m == start else first
+        end = min(last, until)
+        filled = max(0.0, ((end - begin).days + 1) / days) if end >= begin else 0.0
+        segments.append(RunwaySegment(calendar.month_abbr[m.month], min(1.0, filled), m == start))
+        if until <= last:
+            break
+        m = m.shift(1)
+    return tuple(segments)
+
+
+def build_finances(
+    *,
+    now: datetime,
+    accounts: Sequence[Account],
+    balances: Sequence[BalanceSnapshot],
+    posted: Sequence[Transaction],
+    spending: Mapping[Month, MonthlySpending],
+    year_flows: Sequence[MonthlyCashFlow],
+    runway: CashRunway,
+    user_budgets: Mapping[str, Decimal] | None = None,
+    reauth_banks: Iterable[str] = (),
+) -> FinancesView:
+    today = now.astimezone().date()
+    month = Month.of(today)
+    last_month_end = month.shift(-1).last_day
+    month_end_time = datetime.combine(last_month_end, datetime.max.time(), now.tzinfo)
+
+    nw = net_worth(accounts, balances, now)
+    nw_before = net_worth(accounts, balances, month_end_time)
+    change = nw.total - nw_before.total if nw_before.lines else None
+
+    latest = latest_snapshots(balances, now)
+    earlier = latest_snapshots(balances, month_end_time)
+    lines = []
+    for line in nw.lines:
+        a = line.account
+        sign = -1 if a.is_liability else 1
+        before = earlier.get(a.id)
+        lines.append(
+            AccountLine(
+                a,
+                sign * line.snapshot.current,
+                sign * (line.snapshot.current - before.current) if before else None,
+                latest[a.id].as_of if a.id in latest else None,
+            )
+        )
+    lines.sort(key=lambda ln: (ln.account.is_liability, -abs(ln.balance)))
+
+    history = [spending[m] for m in sorted(spending) if m < month][-12:]
+    this_month = spending.get(month, MonthlySpending(month))
+    rows = group_small(category_budgets(this_month, history, user_budgets))
+    budget_total = sum((r.budget for r in rows), ZERO)
+    pace = month_pace(today, this_month.gross, budget_total, posted)
+
+    by_id = {a.id: a for a in accounts}
+    bills = find_bills(posted, by_id, today)
+    due = due_within(bills, today)
+
+    until = None
+    if runway.months is not None:
+        until = today + timedelta(days=float(runway.months) * 30.44)
+    recent = [f.month for f in year_flows if f.month < month]
+    complete = sorted({m for m in spending if m < month})[-6:]
+    label = (
+        (f"{calendar.month_abbr[complete[0].month]} to {calendar.month_abbr[complete[-1].month]}")
+        if complete
+        else ""
+    )
+    del recent
+
+    series = []
+    for back in range(6, 0, -1):
+        end = month.shift(-back).last_day
+        at = datetime.combine(end, datetime.max.time(), now.tzinfo)
+        point = net_worth(accounts, balances, at)
+        if point.lines:
+            series.append(point.total)
+    series.append(nw.total)
+
+    paychecks = sum(
+        1
+        for t in posted
+        if t.kind is TxnKind.INCOME
+        and t.posted in month
+        and by_id.get(t.account_id) is not None
+        and by_id[t.account_id].is_cash
+    )
+    return FinancesView(
+        today=today,
+        has_data=bool(nw.lines),
+        net_worth=nw,
+        net_worth_change=change,
+        last_month_end=last_month_end,
+        runway=runway,
+        runway_until=until,
+        runway_segments=_segments(today, until),
+        runway_months_label=label,
+        pace=pace,
+        categories=tuple(rows),
+        bills_due=tuple(due),
+        bills=tuple(bills),
+        year=today.year,
+        year_flows=tuple(year_flows),
+        paychecks_this_month=paychecks,
+        accounts=tuple(lines),
+        reauth_banks=tuple(reauth_banks),
+        net_worth_series=tuple(series),
+    )

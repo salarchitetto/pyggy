@@ -4,6 +4,13 @@ Read this before asking a question, so nothing is asked twice. Newest first with
 
 ## 2026-12-21 (round 5: the design arrives)
 
+- **Scope widened by the user:** "wire everything else up as well", meaning every designed tab is built, not just the MVP four. This supersedes the post-MVP list in decision 30 for the tabs the canvas designs (This month, Where it went, Goals, Suggestions; the Assistant only when local AI is on).
+- **Finances decisions** (made by Claude, routine):
+  - *Charts* are drawn with QPainter (not pyqtgraph) to match the design exactly: 3 px rounded bar tops, horizontal rules only, the hover line, a tooltip beside the point, and month columns lined up with the table.
+  - *Budgets:* per category, defaulting to the median of the last 12 complete months ("typical month, est.") until the user sets one (stored in settings `budgets`). The tile and category table are "before repayments", as spec item 3 requires. Uncategorized spending is never folded into "Everything else".
+  - *Pace:* spent so far + the average spent in the rest of the month over the last 6 complete months (est.). A straight-line projection would mark every month over budget the day rent is paid. The pace clause is dropped before day 5, as the template says.
+  - *Bills:* repeating payees, at least 3 payments, monthly (same day of month) or yearly. Rent paid by ACH or check is one series. Card payments are matched to their card and use the latest statement amount. Utilities use the median of the last 3. A bill missing two cycles is "stopped"; one missed cycle rolls forward.
+  - *Cash flow "Left over"* = take-home − real spending − invested from checking (the 401(k) is shown, but it comes out before take-home).
 - **Design source:** the Claude Design canvas "Pyggy interface" (pages Hearth, First run and states, Design system, Themes; "Directions A and B" rejected) plus `pyggy-tokens.json`, now at `src/pyggy/ui/design/pyggy-tokens.json`. The summary-sentence templates in the canvas notes are followed word for word. The canvas is read-only for us.
 - **Tokens win over the screen CSS** for sizes and corners: 12 px cards, tiles and summary; 9 px buttons, switches, sidebar and tooltips; 6 px labels; 3 px bar tops; tab title 22, card title 15, lead figure 38, tile figure 29. *Why:* the user's choice; the tokens file and the Design-system page agree with each other, and `hearth.css` was an earlier pass. Colours already match exactly across all 6 themes × light/dark.
 - **Selected sidebar item:** the `hero` colour with white text, as the tokens describe. *Why:* the user's choice.

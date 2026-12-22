@@ -4,10 +4,19 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QAbstractItemView, QHeaderView, QTableWidget, QTableWidgetItem
+from PySide6.QtCore import QModelIndex, QPersistentModelIndex, QRectF, Qt
+from PySide6.QtGui import QColor, QPainter
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QHeaderView,
+    QStyledItemDelegate,
+    QStyleOptionViewItem,
+    QTableWidget,
+    QTableWidgetItem,
+)
 
 RIGHT = Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter
+LEFT = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
 
 
 def make_table(headers: Sequence[str]) -> QTableWidget:
@@ -19,6 +28,7 @@ def make_table(headers: Sequence[str]) -> QTableWidget:
     table.verticalHeader().setVisible(False)
     table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
     table.horizontalHeader().setStretchLastSection(True)
+    table.horizontalHeader().setDefaultAlignment(LEFT)
     table.setAlternatingRowColors(False)
     table.setShowGrid(False)  # horizontal rules only, drawn by the stylesheet
     table.verticalHeader().setDefaultSectionSize(24)
@@ -51,3 +61,39 @@ def selected_key(table: QTableWidget) -> str | None:
     item = table.item(row, 0) if row >= 0 else None
     value = item.data(Qt.ItemDataRole.UserRole) if item else None
     return str(value) if value is not None else None
+
+
+PILL_ROLE = int(Qt.ItemDataRole.UserRole) + 1  # "warn": draw the cell text as a warning pill
+
+
+class PillDelegate(QStyledItemDelegate):
+    """Draws "over by 41"-style cells as a rounded warning label (design: Needs attention)."""
+
+    def paint(
+        self,
+        painter: QPainter,
+        option: QStyleOptionViewItem,
+        index: QModelIndex | QPersistentModelIndex,
+    ) -> None:
+        if index.data(PILL_ROLE) != "warn":
+            super().paint(painter, option, index)
+            return
+        from pyggy.ui import theme
+
+        colors = theme.manager().colors
+        text = str(index.data(Qt.ItemDataRole.DisplayRole) or "")
+        font = option.font
+        font.setWeight(font.Weight.DemiBold)
+        metrics = option.fontMetrics
+        width = metrics.horizontalAdvance(text) + 16
+        rect = option.rect
+        pill = QRectF(rect.right() - width - 4, rect.center().y() - 9, width, 18)
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(colors["warnbg"]))
+        painter.drawRoundedRect(pill, 6, 6)
+        painter.setPen(QColor(colors["warn"]))
+        painter.setFont(font)
+        painter.drawText(pill, Qt.AlignmentFlag.AlignCenter, text)
+        painter.restore()

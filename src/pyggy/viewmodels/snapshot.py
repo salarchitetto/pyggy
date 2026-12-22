@@ -13,6 +13,7 @@ from typing import Any
 from finance_core.cashflow import CashRunway, MonthlyCashFlow, cash_runway, monthly_cash_flow
 from finance_core.dates import Month
 from finance_core.ledger.classify import classify
+from finance_core.ledger.real_spending import monthly_spending
 from finance_core.models import Account, KindSource, Provenance, Transaction, TxnKind
 from finance_core.networth import NetWorth, accounts_by_id, latest_snapshots, net_worth
 from pyggy.services.housing import RentCastUsage, rentcast_usage
@@ -22,6 +23,7 @@ from pyggy.storage.db import Database
 from pyggy.storage.repos import accounts as account_repo
 from pyggy.storage.repos import ledger, planning, snapshots
 from pyggy.storage.repos.accounts import Connection
+from pyggy.viewmodels.finances import FinancesView, build_finances
 from pyggy.viewmodels.labels import ACCOUNT_TYPE_LABELS, KIND_LABELS, SOURCE_LABELS
 
 CASH_FLOW_MONTHS = 12
@@ -78,6 +80,7 @@ class AppSnapshot:
     plaid_environment: str = "sandbox"
     plaid_items_used: int = 0
     market: MarketStatus | None = None
+    finances: FinancesView | None = None
 
     @property
     def data_as_of(self) -> Provenance:
@@ -101,6 +104,25 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
         planning.list_payroll(db).values(),
     )
     runway = cash_runway(accounts, balances, flows, now)
+    year = now.astimezone().year
+    payroll = list(planning.list_payroll(db).values())
+    year_flows = monthly_cash_flow(
+        classification.posted, by_id, Month(year, 1), Month(year, 12), payroll
+    )
+    spending = monthly_spending(classification.posted, by_id)
+    raw_budgets = planning.get_setting(db, "budgets", {}) or {}
+    connections_all = account_repo.list_connections(db)
+    finances = build_finances(
+        now=now,
+        accounts=accounts,
+        balances=balances,
+        posted=classification.posted,
+        spending=spending,
+        year_flows=year_flows,
+        runway=runway,
+        user_budgets={k: Decimal(str(v)) for k, v in raw_budgets.items()},
+        reauth_banks=[c.institution for c in connections_all if c.status == "needs_reauth"],
+    )
 
     reviews = {r.transaction_id: r for r in classification.review}
 
@@ -154,6 +176,7 @@ def build_app_snapshot(db: Database, now: datetime, mode: str) -> AppSnapshot:
         plaid_environment=str(planning.get_setting(db, "plaid_environment", "sandbox")),
         plaid_items_used=_items_used(db),
         market=_market_status(db, now),
+        finances=finances,
     )
 
 

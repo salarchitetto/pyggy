@@ -7,7 +7,6 @@ from pyggy.context import open_demo_context
 from pyggy.ui.main_window import MainWindow
 from pyggy.ui.registry import TAB_SPECS
 from pyggy.ui.tab_host import TabPage, TabSpec
-from pyggy.viewmodels.format import HIDDEN
 
 
 class Boom(TabPage):
@@ -53,7 +52,7 @@ def test_every_tab_renders_and_errors_are_contained(window):
         else:
             assert host.currentWidget() is host.page, spec.id
     # the app still works after the broken tab
-    assert _select(window, "overview").currentWidget() is window.hosts["overview"].page
+    assert _select(window, "finances").currentWidget() is window.hosts["finances"].page
 
 
 def test_demo_title_and_review_badge(window):
@@ -63,17 +62,19 @@ def test_demo_title_and_review_badge(window):
 
 
 def test_hide_amounts(window):
-    host = _select(window, "overview")
+    host = _select(window, "finances")
     window.hide_action.setChecked(True)
-    assert host.page.net_worth.text() == HIDDEN
+    assert (
+        host.page.t_nw.figure.text() and host.page.t_nw.figure.accessibleName() == "hidden amount"
+    )
     window.hide_action.setChecked(False)
-    assert host.page.net_worth.text().startswith("$")
+    assert host.page.t_nw.figure.text().startswith("$")
 
 
 def test_tabs_can_be_turned_off(window):
-    window.set_enabled_tabs(["overview"])
+    window.set_enabled_tabs(["finances"])
     ids = [s.id for s in window.visible_specs()]
-    assert "retirement" not in ids and "review" in ids and "overview" in ids
+    assert "retirement" not in ids and "review" in ids and "finances" in ids
 
 
 def test_real_mode_window_with_no_banks(qtbot, tmp_path):
