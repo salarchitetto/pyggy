@@ -309,9 +309,11 @@ class RecurringOwed(QWidget):
             "charges are spread across months; stopped ones are left out."
         )
         self.rec_table.setRowCount(len(v.recurring))
+        accounts = {a.account.id: a.account for a in snapshot.accounts}
         for i, r in enumerate(v.recurring):
+            paid_from = accounts.get(r.account_id)
             cells = [
-                r.name,
+                (snapshot.mark(paid_from) if paid_from else "") + r.name,
                 r.how_often,
                 fmt.thousands_cents(r.amount, hidden=hide),
                 f"{r.last:%b} {r.last.day}",

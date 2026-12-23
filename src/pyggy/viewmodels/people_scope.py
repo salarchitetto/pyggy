@@ -10,7 +10,7 @@ own version of the split.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from typing import Any
 
@@ -31,6 +31,7 @@ class Scope:
     person: int | None  # None: Together
     share: Decimal  # this person's share of joint accounts (1 when Together)
     left_out: Mapping[str, str]  # account -> "waiting" / "joint": the uncounted copies
+    moved: Mapping[str, int] = field(default_factory=dict)  # joint purchase -> 1 or 2
 
     @property
     def together(self) -> bool:
@@ -48,6 +49,14 @@ class Scope:
         if account.owner is Owner.JOINT:
             return self.share
         return Decimal(0)
+
+    def txn_factor(self, txn: Transaction, account_factor: Decimal) -> Decimal:
+        """A joint purchase moved to one person counts wholly for them and not at all for
+        the other; anything else follows its account."""
+        whose = self.moved.get(txn.id)
+        if self.person is None or whose is None or account_factor in (0, ONE):
+            return account_factor
+        return ONE if whose == self.person else Decimal(0)
 
     @property
     def property_share(self) -> Decimal:
@@ -75,16 +84,28 @@ def apply(
             available=b.available * f if b.available is not None else None,
         )
 
-    def txn(t: Transaction) -> Transaction:
-        f = ids[t.account_id]
-        return t if f == ONE else replace(t, amount=(t.amount * f).quantize(Decimal("0.01")))
-
     return (
         kept,
         [bal(b) for b in balances if b.account_id in ids],
-        [txn(t) for t in transactions if t.account_id in ids],
+        scale_txns(scope, transactions, ids),
         ids,
     )
+
+
+def scale_txns(
+    scope: Scope, transactions: Sequence[Transaction], factors: Mapping[str, Decimal]
+) -> list[Transaction]:
+    """This view's part of each transaction; ones it doesn't count are left out."""
+    out = []
+    for t in transactions:
+        if t.account_id not in factors:
+            continue
+        f = scope.txn_factor(t, factors[t.account_id])
+        if f == ONE:
+            out.append(t)
+        elif f > 0:
+            out.append(replace(t, amount=(t.amount * f).quantize(Decimal("0.01"))))
+    return out
 
 
 def holdings(items: Sequence[Holding], factors: Mapping[str, Decimal]) -> list[Holding]:
@@ -117,16 +138,14 @@ def investment_txns(
     return out
 
 
-def classification(full: Any, posted: Sequence[Transaction], factors: Mapping[str, Decimal]) -> Any:
+def classification(
+    full: Any, posted: Sequence[Transaction], factors: Mapping[str, Decimal], scope: Scope
+) -> Any:
     """The Together classification, cut down to this view: posted (already split), pending
     and review items for the accounts this view counts."""
     from finance_core.ledger.classify import Classification
 
-    def scale(t: Transaction) -> Transaction:
-        f = factors[t.account_id]
-        return t if f == ONE else replace(t, amount=(t.amount * f).quantize(Decimal("0.01")))
-
-    pending = tuple(scale(t) for t in full.pending if t.account_id in factors)
+    pending = tuple(scale_txns(scope, full.pending, factors))
     mine = {t.id for t in posted} | {t.id for t in pending}
     review = tuple(r for r in full.review if r.transaction_id in mine)
     return Classification(tuple(posted), pending, review)

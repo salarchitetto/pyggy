@@ -20,6 +20,7 @@ class Goal:
     target: Decimal | None  # None: no amount chosen yet (e.g. a college goal from setup)
     monthly: Decimal
     target_date: date | None = None
+    whose: int | None = None  # person 1 or 2; None: both
 
     @property
     def done(self) -> bool:

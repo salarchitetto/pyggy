@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from datetime import date
 from decimal import Decimal, InvalidOperation
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPen
 from PySide6.QtWidgets import QHBoxLayout, QTableWidget, QTableWidgetItem, QWidget
 
-from finance_core.goals import summary
+from finance_core.goals import Goal, summary
 from pyggy.storage.repos import planning
 from pyggy.ui import theme
 from pyggy.ui.dialogs import ask_text
@@ -108,6 +109,8 @@ class GoalsPage(TabPage):
         row.setSpacing(8)
         self.list_card = Card("Your goals")
         self.list_card.add_header_widget(button("Add a goal…", self._add))
+        self.whose_button = button("Whose is it…", self._whose)
+        self.list_card.add_header_widget(self.whose_button)
         self.list_card.add_header_widget(button("Remove", self._remove))
         self.table = make_table(["Goal", "Progress", "Saved", "Target", "Each month", "Status"])
         self.table.setItemDelegateForColumn(1, MeterDelegate(self.table))
@@ -184,6 +187,9 @@ class GoalsPage(TabPage):
         )
         self._loading = True
         self.goals = list(p.goals)
+        two = snapshot.two_people
+        self.whose_button.setVisible(two)
+        names = fmt.first_names(snapshot.profile)
         self.table.setRowCount(len(p.goals))
         for r, g in enumerate(p.goals):
             meter = QTableWidgetItem()
@@ -197,7 +203,7 @@ class GoalsPage(TabPage):
                 else f"Needs {fmt.money((g.needed_monthly(today) or 0) - g.monthly)} more a month"
             )
             cells = [
-                _item(g.name, False),
+                _item(self._named(g, names) if two else g.name, False),
                 meter,
                 self._edit_item(g.saved, hide),
                 self._edit_item(g.target, hide),
@@ -249,26 +255,20 @@ class GoalsPage(TabPage):
         item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
         return item
 
-    def _save(self, goals: list[dict[str, str]], message: str) -> None:
+    @staticmethod
+    def _named(goal: Goal, names: dict[int, str]) -> str:
+        return f"{fmt.person_mark(goal.whose, names)}  {goal.name}"
+
+    def _change(self, change: Callable[[list[dict[str, Any]]], None], message: str) -> None:
+        """Change the stored goals, not the ones shown: those have the 529 spread in, and
+        a person's view shows only some of them."""
+
         def work(db: Database) -> None:
+            goals = [dict(g) for g in planning.get_setting(db, "goals", []) or []]
+            change(goals)
             planning.set_setting(db, "goals", goals)
 
         self.window_ref.write(work, message)
-
-    def _raw(self) -> list[dict[str, str]]:
-        out = []
-        for g in self.goals:
-            entry = {
-                "id": g.id,
-                "name": g.name,
-                "saved": str(g.saved),
-                "target": "" if g.target is None else str(g.target),
-                "monthly": str(g.monthly),
-            }
-            if g.target_date:
-                entry["date"] = g.target_date.isoformat()
-            out.append(entry)
-        return out
 
     def _edited(self, item: QTableWidgetItem) -> None:
         if self._loading or item.column() not in (2, 3, 4):
@@ -277,9 +277,49 @@ class GoalsPage(TabPage):
             value = Decimal(item.text().replace("$", "").replace(",", ""))
         except InvalidOperation:
             return
-        raw = self._raw()
-        raw[item.row()][{2: "saved", 3: "target", 4: "monthly"}[item.column()]] = str(value)
-        self._save(raw, "Goal updated.")
+        shown = self.goals[item.row()]
+        key = {2: "saved", 3: "target", 4: "monthly"}[item.column()]
+        before = {"saved": shown.saved, "target": shown.target, "monthly": shown.monthly}[key]
+
+        def change(goals: list[dict[str, Any]]) -> None:
+            for g in goals:
+                if str(g.get("id", g.get("name"))) != shown.id:
+                    continue
+                if key == "target" or before is None:
+                    g[key] = str(value)
+                else:  # saved and monthly may include the 529: move the stored part by as much
+                    g[key] = str(Decimal(str(g.get(key) or 0)) + value - before)
+
+        self._change(change, "Goal updated.")
+
+    def _whose(self) -> None:
+        from pyggy.ui.people_dialog import pick_whose
+
+        row = self.table.currentRow()
+        if self.snapshot is None or not 0 <= row < len(getattr(self, "goals", [])):
+            self.window_ref.notify("Pick a goal first.")
+            return
+        goal = self.goals[row]
+        picked = pick_whose(
+            self,
+            fmt.first_names(self.snapshot.profile),
+            "Whose goal is it?",
+            f"{goal.name} belongs to:",
+            "Both",
+            goal.whose or 0,
+        )
+        if picked is None:
+            return
+
+        def change(goals: list[dict[str, Any]]) -> None:
+            for g in goals:
+                if str(g.get("id", g.get("name"))) == goal.id:
+                    if picked:
+                        g["whose"] = str(picked)
+                    else:
+                        g.pop("whose", None)
+
+        self._change(change, "Saved.")
 
     def _add(self) -> None:
         text = ask_text(
@@ -304,14 +344,31 @@ class GoalsPage(TabPage):
         except (IndexError, InvalidOperation, ValueError):
             self.window_ref.notify("Couldn't read that: name, target, monthly, date.")
             return
-        self._save([*self._raw(), entry], f"Added {parts[0]}.")
+        if self.snapshot is not None and self.snapshot.two_people:
+            from pyggy.ui.people_dialog import pick_whose
+
+            picked = pick_whose(
+                self,
+                fmt.first_names(self.snapshot.profile),
+                "Whose goal is it?",
+                f"{parts[0]} belongs to:",
+                "Both",
+                self.snapshot.person or 0,
+            )
+            if picked is None:
+                return
+            if picked:
+                entry["whose"] = str(picked)
+        self._change(lambda goals: goals.append(entry), f"Added {parts[0]}.")
 
     def _remove(self) -> None:
         row = self.table.currentRow()
         if not 0 <= row < len(getattr(self, "goals", [])):
             self.window_ref.notify("Pick a goal first.")
             return
-        raw = self._raw()
-        name = raw[row]["name"]
-        del raw[row]
-        self._save(raw, f"Removed {name}.")
+        goal = self.goals[row]
+
+        def change(goals: list[dict[str, Any]]) -> None:
+            goals[:] = [g for g in goals if str(g.get("id", g.get("name"))) != goal.id]
+
+        self._change(change, f"Removed {goal.name}.")

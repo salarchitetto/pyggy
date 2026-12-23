@@ -24,7 +24,15 @@ from pyggy.ui.pages.common import METER_ROLE, MeterDelegate, make_table, selecte
 from pyggy.ui.pages.investing import _fit, _item
 from pyggy.ui.pages.investments import scroll_body
 from pyggy.ui.tab_host import TabPage, UiState
-from pyggy.ui.widgets import Card, SegmentedSwitch, Summary, Tile, ToggleSwitch, label
+from pyggy.ui.widgets import (
+    Card,
+    SegmentedSwitch,
+    Summary,
+    Tile,
+    ToggleSwitch,
+    button,
+    label,
+)
 from pyggy.viewmodels import format as fmt
 from pyggy.viewmodels.snapshot import AppSnapshot
 from pyggy.viewmodels.where_it_went import (
@@ -104,6 +112,10 @@ class WhereItWentPage(TabPage):
         self.show_all.toggled.connect(lambda _c: self._render())
         self.tx_card.add_header_widget(label("Show transfers and income", muted=True))
         self.tx_card.add_header_widget(self.show_all)
+        self.whose_button = button("Whose is it…", self._whose)
+        self.whose_button.setToolTip("Move a purchase from a joint account to one person")
+        self.whose_button.setVisible(False)
+        self.tx_card.add_header_widget(self.whose_button)
         self.search_box = QLineEdit()
         self.search_box.setPlaceholderText("Find a merchant, category or account")
         self.search_box.setClearButtonEnabled(True)
@@ -171,6 +183,7 @@ class WhereItWentPage(TabPage):
 
     def show_snapshot(self, snapshot: AppSnapshot, ui: UiState) -> None:
         self.snapshot, self.ui = snapshot, ui
+        self.whose_button.setVisible(snapshot.two_people)
         self._render()
 
     def _view(self) -> WhereView | None:
@@ -334,7 +347,8 @@ class WhereItWentPage(TabPage):
                 cells[4].setForeground(self.window_ref.palette().brightText())
             for col, item in enumerate(cells):
                 self.tx.setItem(i, col, item)
-        _fit(self.tx, min(len(rows), 18), stretch=1, fixed={2: 120, 3: 110, 4: 70})
+        wide = 150 if snap.two_people else 110  # room for the owner marks
+        _fit(self.tx, min(len(rows), 18), stretch=1, fixed={2: 120, 3: wide, 4: 70})
         self.tx.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
 
     def _tag(self) -> None:
@@ -406,4 +420,37 @@ class WhereItWentPage(TabPage):
         if snap is None:
             return str(row.account_name)
         acct = next((a.account for a in snap.accounts if a.account.id == row.txn.account_id), None)
+        whose = snap.moved.get(row.txn.id)
+        if acct is not None and whose and acct.owner.value == "joint":
+            names = fmt.first_names(snap.profile)
+            return f"{fmt.person_mark(whose, names)} moved  {row.account_name}"
         return (snap.mark(acct) if acct else "") + str(row.account_name)
+
+    def _whose(self) -> None:
+        """Move a joint purchase to one person, or back to the shared split. Together never
+        changes; only who it counts for in each person's view."""
+        from pyggy.services import people
+        from pyggy.ui.people_dialog import pick_whose
+
+        snap = self.snapshot
+        key = selected_key(self.tx)
+        row = self.rows.get(key or "") if hasattr(self, "rows") else None
+        if snap is None or row is None:
+            self.window_ref.notify("Pick a purchase first.")
+            return
+        acct = next((a.account for a in snap.accounts if a.account.id == row.txn.account_id), None)
+        if acct is None or acct.owner.value != "joint":
+            self.window_ref.notify("Only purchases from a joint account can be moved.")
+            return
+        picked = pick_whose(
+            self,
+            fmt.first_names(snap.profile),
+            "Whose purchase is it?",
+            f"{row.txn.merchant or row.txn.description.title()} counts for:",
+            "Both, split by the joint share",
+            snap.moved.get(row.txn.id, 0),
+        )
+        if picked is None:
+            return
+        txn_id = row.txn.id
+        self.window_ref.write(lambda db: people.move_purchase(db, txn_id, picked or None), "Saved.")

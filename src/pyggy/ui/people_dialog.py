@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QVBoxLayout,
+    QWidget,
 )
 
 from pyggy.connectors.plaid.client import Credentials, Environment
@@ -115,3 +116,16 @@ def pick_person(window: MainWindow, names: dict[int, str]) -> int | None:
     if not ok:
         return None
     return 1 if chosen == labels[0] else 2
+
+
+def pick_whose(
+    parent: QWidget, names: dict[int, str], title: str, prompt: str, shared: str, current: int = 0
+) -> int | None:
+    """Pick whose something is: 1 or 2, or 0 for ``shared`` (both people). None: cancelled."""
+    from PySide6.QtWidgets import QInputDialog
+
+    labels = [shared, names[1], names[2]]
+    chosen, ok = QInputDialog.getItem(parent, title, prompt, labels, current, False)
+    if not ok:
+        return None
+    return labels.index(chosen)

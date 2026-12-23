@@ -470,3 +470,31 @@ The user accepted recommendations 1–20 with the changes below, and added 21–
   joint accounts and the partner page.
 - **Removing person 2** deletes their keys and sign-ins, and keeps or deletes their history,
   as asked. Deleting lifts the append-only guard for that one request only.
+
+## Two people, finished (0.4.0)
+
+- **Moving a purchase:** a purchase from a joint account can be moved to one person (Where it
+  went, "Whose is it…"). It then counts wholly for them and not at all for the other; Together
+  never changes. It's stored as transaction id -> person in the `moved_purchases` setting, and
+  the person views still add up to Together (tested).
+- **Goals:** a goal belongs to one person or both (stored as `whose`: "1", "2" or absent). One
+  person's view shows their goals and the shared ones. Retirement and When to quit stay
+  Together.
+- **Goals edits change the stored goal by id.** Before this, editing any goal rewrote every
+  goal from what was shown: the 529's share went into storage (counted twice next time) and
+  college goals lost their marker. Saved and Each month now move the stored figure by the
+  amount typed minus the amount shown.
+- **Marks on bills:** the Recurring table and Finances' account list show whose each bill or
+  account is.
+- **Summary sentences** follow the canvas template word for word: "Together you're worth…
+  Joint accounts are counted once." / "{Name} is worth…, counting {share} of the joint
+  accounts…". "After rent, {category} is the largest category" is left out when no other
+  category has spending.
+- **RSU state tax:** none in a state with no tax on pay (`tax/state_wage_tax.json`, each row
+  checked against the state's own site; Washington's row ends on 2027-12-31 because its new
+  tax starts in 2028). Anywhere else the person enters their rate in Settings, RSU grant.
+  Pyggy never estimates a state rate.
+- **State 529 rows:** checked on 2026-12-22 against each state's own site. The nine states
+  with no tax on pay and North Carolina (deduction ended in 2014) are marked verified.
+  California, Hawaii and Kentucky have 2025–2026 bills that would add a deduction, and
+  whether they passed wasn't confirmed, so they stay unverified and Pyggy says "may".

@@ -96,8 +96,12 @@ def this_month_summary(view: ThisMonthView, hidden: bool) -> str:
     end = view.today + timedelta(days=30)
     total = sum((b.amount for b in bills), ZERO)
     second = (
-        f"{len(bills)} bills, {fmt.money(total, hidden=hidden)} in all, are due by "
-        f"{calendar.month_abbr[end.month]} {end.day}."
+        (
+            f"{len(bills)} bills, {fmt.money(total, hidden=hidden)} in all, are due by "
+            if len(bills) != 1
+            else f"One bill, {fmt.money(total, hidden=hidden)}, is due by "
+        )
+        + f"{calendar.month_abbr[end.month]} {end.day}."
         if bills
         else "No repeating bills are due in the next 30 days."
     )

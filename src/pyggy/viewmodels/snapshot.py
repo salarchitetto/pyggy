@@ -121,6 +121,8 @@ class AppSnapshot:
     links_by_person: dict[int, int] = field(default_factory=dict)  # free links used, each
     joint_pairs: tuple[Any, ...] = ()  # (a, b, answer) for accounts both people linked
     left_out: dict[str, str] = field(default_factory=dict)  # joint copies not counted
+    moved: dict[str, int] = field(default_factory=dict)  # joint purchases moved to 1 or 2
+    joint_share: Decimal = Decimal("0.5")  # this view's share of joint accounts
 
     @property
     def category_names(self) -> list[str]:
@@ -161,6 +163,7 @@ def build_app_snapshot(
         person,
         people_service.joint_share(db, person) if person else Decimal(1),
         joint.not_counted(db),
+        people_service.moved_purchases(db),
     )
     # Classify with every account (Together), so a card payment or a transfer between the
     # two people is recognised as one; then keep and split this view's share.
@@ -176,7 +179,7 @@ def build_app_snapshot(
     by_id = accounts_by_id(accounts)
     latest = latest_snapshots(balances, now)
     nw = net_worth(accounts, balances, now)
-    classification = people_scope.classification(full, scoped_posted, factors)
+    classification = people_scope.classification(full, scoped_posted, factors, scope)
     end = Month.of(now.date())
     matches = payback_matches(
         classification.posted, planning.get_setting(db, "payback_matches", {}) or {}
@@ -425,6 +428,8 @@ def build_app_snapshot(
         imports=tuple(history_service.list_imports(db)),
         person=person,
         left_out=dict(scope.left_out),
+        moved=dict(scope.moved),
+        joint_share=scope.share if person else people_service.joint_share(db, 1),
         links_by_person=_links_by_person(db),
         joint_pairs=tuple(joint.pairs(db)),
         recurring_owed=_recurring_owed(db, now, classification.posted, by_id, spending),
@@ -444,7 +449,7 @@ def build_app_snapshot(
             tax_years=reference.tax_years(),
             positions=holdings_view.positions,
             to_review=len(classification.review),
-            goals_raw=_goals_with_529(db),
+            goals_raw=_goals_with_529(db, person),
             states=planning.get_setting(db, "suggestions_state", {}) or {},
             monthly_spending=runway.monthly_spending,
             savings_apy=Decimal(str(planning.get_setting(db, "savings_apy", "0.04"))),
@@ -476,12 +481,15 @@ def _linked_529(db: Database) -> Decimal | None:
     return sum((latest[a.id].current for a in accts if a.id in latest), Decimal(0))
 
 
-def _goals_with_529(db: Database) -> list[dict[str, Any]]:
-    """Goals for the Goals tab, with the 529 spread over the college goals."""
+def _goals_with_529(db: Database, person: int | None = None) -> list[dict[str, Any]]:
+    """Goals for the Goals tab, with the 529 spread over the college goals. One person's
+    view shows their own goals and the shared ones."""
     from finance_core.household import plan_529, with_529
 
     profile = planning.get_setting(db, "profile", {}) or {}
     goals = planning.get_setting(db, "goals", []) or []
+    if person is not None:
+        goals = [g for g in goals if str(g.get("whose", "")) in ("", str(person))]
     if profile.get("has_kids") != "Yes":
         return [g for g in goals if g.get("kind") != "college"]  # nothing about children
     return with_529(goals, plan_529(profile, _linked_529(db)))
@@ -735,7 +743,9 @@ FILING = {
 
 def _with_rsu_rate(h: Any, db: Database, now: datetime) -> Any:
     """The RSU what-if's starting tax rate: the federal bracket for the person's filing status
-    and pay before tax (the dated IRS table), plus Medicare. The slider can override it."""
+    and pay before tax (the dated IRS table), plus Medicare, plus state tax: none in a state
+    with no tax on wages (checked against each state's site), otherwise the rate the person
+    entered in Settings. Pyggy never guesses a state rate. The slider can override it."""
     import dataclasses
 
     from finance_core.rsu import rsu_tax_rate
@@ -757,6 +767,23 @@ def _with_rsu_rate(h: Any, db: Database, now: datetime) -> Any:
     rate = rsu_tax_rate(taxable, status, ty)
     basis = (
         f"Federal {ty.year} brackets for your filing status and pay (IRS, retrieved "
-        f"{ty.retrieved}), plus Medicare. State tax isn’t included: move the slider to add it."
+        f"{ty.retrieved}), plus Medicare."
     )
+    state = str(profile.get("state") or "").upper()
+    entered = str((planning.get_setting(db, "rsu", {}) or {}).get("state_rate") or "").strip()
+    if state and state in reference.no_wage_tax_states(now.astimezone().date()):
+        basis += f" {state} has no state tax on pay."
+    elif entered:
+        try:
+            state_rate = Decimal(entered.rstrip("%")) / 100
+        except ArithmeticError:
+            state_rate = Decimal(0)
+        if 0 < state_rate < 1:
+            rate = min(Decimal(1), rate + state_rate)
+            basis += f" Plus {state_rate:.2%} state tax, as entered in Settings."
+    else:
+        basis += (
+            " State tax isn’t included: enter your state’s rate in Settings, RSU grant, or "
+            "move the slider."
+        )
     return dataclasses.replace(h, rsu_tax_default=rate, rsu_tax_basis=basis)

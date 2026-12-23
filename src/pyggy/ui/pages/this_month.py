@@ -144,11 +144,12 @@ class ThisMonthPage(TabPage):
         )
         bills = f.bills_due
         to_pay = sum(1 for b in bills if "card" in b.name.lower())
+        n_bills = f"{len(bills)} bill{'' if len(bills) == 1 else 's'}"
         self.t_bills.set(
             fmt.money(sum((b.amount for b in bills), Decimal(0)), hidden=hide),
-            f"{len(bills)} bills, {to_pay} need{'s' if to_pay == 1 else ''} you to pay it"
+            f"{n_bills}, {to_pay} need{'s' if to_pay == 1 else ''} you to pay it"
             if to_pay
-            else f"{len(bills)} bills, all on autopay",
+            else (f"{n_bills}, all on autopay" if len(bills) != 1 else "1 bill, on autopay"),
             when,
             estimate=True,
             hidden=hide,

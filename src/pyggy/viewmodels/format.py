@@ -146,6 +146,13 @@ def first_names(profile: Mapping[str, Any] | None) -> dict[int, str]:
     }
 
 
+def person_mark(number: int | None, names: Mapping[int, str]) -> str:
+    """One person's circled initial, or both for something the two share."""
+    if number in (1, 2):
+        return _circled(names[number])
+    return f"{_circled(names[1])}{_circled(names[2])}"
+
+
 def owner_mark(owner: Any, profile: Mapping[str, Any] | None) -> str:
     """Whose it is, never by colour alone: an initial in a circle for one person, both
     circles plus the word "joint" for a joint account (canvas "Two people")."""

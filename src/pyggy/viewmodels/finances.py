@@ -196,6 +196,43 @@ def summary_text(view: FinancesView, hidden: bool = False) -> str:
     return " ".join(parts)
 
 
+def people_summary(
+    view: FinancesView,
+    person: int | None,
+    names: Mapping[int, str],
+    share: Decimal,
+    hidden: bool = False,
+) -> str:
+    """The Finances summary with two people (canvas "Two people"), word for word:
+
+    Together: Together you're worth {amount} and have spent {amount} in {month}. Joint
+    accounts are counted once.
+    One person: {Name} is worth {amount}, counting {share} of the joint accounts, and has
+    spent {amount} in {month}. After rent, {category} is the largest category.
+    """
+    if not view.has_data:
+        return summary_text(view, hidden)
+    worth = fmt.money(view.net_worth.total, hidden=hidden)
+    spent = fmt.money(view.spent, hidden=hidden)
+    month = _month_name(Month.of(view.today))
+    if person is None:
+        return (
+            f"Together you\u2019re worth {worth} and have spent {spent} in {month}. "
+            "Joint accounts are counted once."
+        )
+    text = (
+        f"{names[person]} is worth {worth}, counting {share:.0%} of the joint accounts, and "
+        f"has spent {spent} in {month}."
+    )
+    rest = [
+        c for c in view.categories if c.category not in ("Rent", "Uncategorized") and c.spent > 0
+    ]
+    if rest:
+        top = max(rest, key=lambda c: c.spent)
+        text += f" After rent, {top.category} is the largest category."
+    return text
+
+
 def cash_flow_note(view: FinancesView) -> str:
     """'401(k) comes out before take-home. December has one paycheck so far.'"""
     text = "401(k) comes out before take-home."

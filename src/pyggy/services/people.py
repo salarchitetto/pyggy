@@ -77,6 +77,28 @@ def joint_share(db: Database, number: int) -> Decimal:
     return first if number == 1 else 1 - first
 
 
+MOVED_SETTING = "moved_purchases"
+
+
+def moved_purchases(db: Database) -> dict[str, int]:
+    """Joint-account purchases moved to one person: transaction id -> 1 or 2."""
+    raw = planning.get_setting(db, MOVED_SETTING, {}) or {}
+    return {str(k): int(v) for k, v in raw.items() if int(v) in (1, 2)}
+
+
+def move_purchase(db: Database, txn_id: str, number: int | None) -> None:
+    """Move a joint purchase to one person (1 or 2), or back to the shared split (None).
+    Together is never changed: only who it counts for in each person's view."""
+    moved = moved_purchases(db)
+    if number is None:
+        moved.pop(txn_id, None)
+    elif number in (1, 2):
+        moved[txn_id] = number
+    else:
+        raise ValueError("a purchase belongs to person 1 or person 2")
+    planning.set_setting(db, MOVED_SETTING, moved)
+
+
 def two_people_view(db: Database) -> bool:
     """The Together / person switch shows only when a second person has linked accounts or
     owns one."""

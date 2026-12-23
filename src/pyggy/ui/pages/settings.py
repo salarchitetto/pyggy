@@ -261,6 +261,7 @@ class SettingsPage(TabPage):
             ("vested_years", "Years already vested"),
             ("price", "Share price today"),
             ("shares_outstanding", "Company shares outstanding (optional)"),
+            ("state_rate", "State income tax rate on pay, % (optional)"),
         ):
             edit = QLineEdit()
             self.rsu_fields[key] = edit

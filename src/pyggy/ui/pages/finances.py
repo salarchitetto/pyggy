@@ -33,7 +33,12 @@ from pyggy.ui.pages.investments import scroll_body
 from pyggy.ui.tab_host import TabPage, UiState
 from pyggy.ui.widgets import Card, MoneyLabel, SegmentedSwitch, Summary, Tile, button, label, tag
 from pyggy.viewmodels import format as fmt
-from pyggy.viewmodels.finances import FinancesView, FlowBreakdown, summary_text
+from pyggy.viewmodels.finances import (
+    FinancesView,
+    FlowBreakdown,
+    people_summary,
+    summary_text,
+)
 from pyggy.viewmodels.snapshot import AppSnapshot, TxnRow
 
 if TYPE_CHECKING:
@@ -293,7 +298,18 @@ class FinancesPage(TabPage):
             return
         self.view = view
         hide = ui.hide_amounts
-        self.summary.setText(summary_text(view, hidden=hide))
+        if snapshot.two_people:
+            self.summary.setText(
+                people_summary(
+                    view,
+                    snapshot.person,
+                    fmt.first_names(snapshot.profile),
+                    snapshot.joint_share,
+                    hidden=hide,
+                )
+            )
+        else:
+            self.summary.setText(summary_text(view, hidden=hide))
         self._render_net_worth()
         self._render_left(snapshot, hide)
         self._render_pay()
@@ -632,7 +648,7 @@ class FinancesPage(TabPage):
         for line in view.accounts:
             self.account_rows.addWidget(
                 _row(
-                    line.account.name,
+                    snap.mark(line.account) + line.account.name,
                     fmt.thousands(line.balance, hidden=hide),
                     muted_mid=fmt.when_short(line.as_of, snap.generated_at) if line.as_of else "",
                 )

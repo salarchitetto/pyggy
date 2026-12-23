@@ -27,6 +27,7 @@ class RecurringRow:
     last: date
     next: date | None
     status: str  # active, yearly, stopped
+    account_id: str = ""  # the account it's paid from, for whose-it-is marks
 
 
 @dataclass(frozen=True)
@@ -92,6 +93,7 @@ def build_recurring_owed(
             b.last_paid,
             None if b.stopped else b.next_due,
             "stopped" if b.stopped else ("yearly" if b.cadence == "yearly" else "active"),
+            b.account_id,
         )
         for b in sorted(bills, key=lambda b: (b.stopped, -b.amount))
     )

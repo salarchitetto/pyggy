@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 from functools import cache
 from importlib import resources
 from typing import Any
@@ -38,6 +39,18 @@ def _load(entry: Any) -> dict[str, Any]:
 @cache
 def tax_years() -> dict[int, TaxYear]:
     return {ty.year: ty for ty in (parse_tax_year(_load(f)) for f in _files("tax", "irs_"))}
+
+
+def no_wage_tax_states(today: date) -> dict[str, str]:
+    """States with no state income tax on wages on ``today``: state -> source URL."""
+    path = resources.files("pyggy.reference_data") / "tax" / "state_wage_tax.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    until = data.get("until", {})
+    return {
+        st: row["source"]
+        for st, row in data["states"].items()
+        if st not in until or today <= date.fromisoformat(until[st])
+    }
 
 
 @cache

@@ -86,6 +86,7 @@ def build_planner(
             Decimal(str(g["target"])) if str(g.get("target", "")).strip() else None,
             Decimal(str(g.get("monthly") or 0)),
             date.fromisoformat(g["date"]) if g.get("date") else None,
+            int(g["whose"]) if str(g.get("whose", "")) in ("1", "2") else None,
         )
         for g in goals_raw
     )

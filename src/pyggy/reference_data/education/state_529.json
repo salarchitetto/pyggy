@@ -1,19 +1,97 @@
 {
   "about": "State income-tax treatment of 529 contributions, used only to say whether a state may give a tax break. A state is called 'no break' only after its row is checked against the state's own tax site; until then Pyggy says 'may'. Never name a plan.",
-  "last_checked": null,
+  "last_checked": "2026-12-22",
   "states": {
-    "AK": {"break": "none", "verified": false, "source": "", "checked": null},
-    "CA": {"break": "none", "verified": false, "source": "", "checked": null},
-    "FL": {"break": "none", "verified": false, "source": "", "checked": null},
-    "HI": {"break": "none", "verified": false, "source": "", "checked": null},
-    "KY": {"break": "none", "verified": false, "source": "", "checked": null},
-    "NV": {"break": "none", "verified": false, "source": "", "checked": null},
-    "NH": {"break": "none", "verified": false, "source": "", "checked": null},
-    "NC": {"break": "none", "verified": false, "source": "", "checked": null},
-    "SD": {"break": "none", "verified": false, "source": "", "checked": null},
-    "TN": {"break": "none", "verified": false, "source": "", "checked": null},
-    "TX": {"break": "none", "verified": false, "source": "", "checked": null},
-    "WA": {"break": "none", "verified": false, "source": "", "checked": null},
-    "WY": {"break": "none", "verified": false, "source": "", "checked": null}
+    "AK": {
+      "break": "none",
+      "verified": true,
+      "source": "https://tax.alaska.gov/programs/programs/reports/AnnualReport.aspx?Year=2024",
+      "checked": "2026-12-22",
+      "note": "No individual income tax (repealed 1980). No state income tax deduction for 529 savings."
+    },
+    "CA": {
+      "break": "none",
+      "verified": false,
+      "source": "https://www.ftb.ca.gov/tax-pros/law/legislation/2025-2026/SB529-050725.pdf",
+      "checked": "2026-12-22",
+      "note": "No deduction under the law as of the last check, but a 2025-2026 bill would add one and its outcome wasn't confirmed, so Pyggy still says 'may'."
+    },
+    "FL": {
+      "break": "none",
+      "verified": true,
+      "source": "https://floridarevenue.com/faq/Pages/FAQDetails.aspx?FAQID=1307",
+      "checked": "2026-12-22",
+      "note": "No personal income tax. No state income tax deduction for 529 savings."
+    },
+    "HI": {
+      "break": "none",
+      "verified": false,
+      "source": "https://data.capitol.hawaii.gov/sessions/session2026/bills/HB707_.HTM",
+      "checked": "2026-12-22",
+      "note": "No deduction under the law as of the last check, but a 2025-2026 bill would add one and its outcome wasn't confirmed, so Pyggy still says 'may'."
+    },
+    "KY": {
+      "break": "none",
+      "verified": false,
+      "source": "https://apps.legislature.ky.gov/recorddocuments/bill/26RS/hb27/orig_bill.pdf",
+      "checked": "2026-12-22",
+      "note": "No deduction under the law as of the last check, but a 2025-2026 bill would add one and its outcome wasn't confirmed, so Pyggy still says 'may'."
+    },
+    "NC": {
+      "break": "none",
+      "verified": true,
+      "source": "https://www.ncdor.gov/documents/policies/2014-individual-income-tax-changes/open",
+      "checked": "2026-12-22",
+      "note": "The deduction ended for tax years from 2014; no later law restoring it was found."
+    },
+    "NH": {
+      "break": "none",
+      "verified": true,
+      "source": "https://www.revenue.nh.gov/taxes-glance/interest-dividends-tax",
+      "checked": "2026-12-22",
+      "note": "No tax on wages; the interest and dividends tax was repealed from 2025. No state income tax deduction for 529 savings."
+    },
+    "NV": {
+      "break": "none",
+      "verified": true,
+      "source": "https://tax.nv.gov/about-nevada-department-of-taxation/income-tax-in-nevada/",
+      "checked": "2026-12-22",
+      "note": "No personal income tax. No state income tax deduction for 529 savings."
+    },
+    "SD": {
+      "break": "none",
+      "verified": true,
+      "source": "https://dor.sd.gov/individuals/taxes/",
+      "checked": "2026-12-22",
+      "note": "No personal income tax. No state income tax deduction for 529 savings."
+    },
+    "TN": {
+      "break": "none",
+      "verified": true,
+      "source": "https://www.tn.gov/revenue/taxes/hall-income-tax.html",
+      "checked": "2026-12-22",
+      "note": "No tax on earned income; the Hall tax was repealed from 2021. No state income tax deduction for 529 savings."
+    },
+    "TX": {
+      "break": "none",
+      "verified": true,
+      "source": "https://comptroller.texas.gov/transparency/revenue/docs/96-1774.pdf",
+      "checked": "2026-12-22",
+      "note": "No personal income tax. No state income tax deduction for 529 savings."
+    },
+    "WA": {
+      "break": "none",
+      "verified": true,
+      "source": "https://dor.wa.gov/taxes-rates/income-tax",
+      "checked": "2026-12-22",
+      "note": "No individual income tax yet; a 9.9% tax on income over $1 million starts in 2028. No state income tax deduction for 529 savings."
+    },
+    "WY": {
+      "break": "none",
+      "verified": true,
+      "source": "https://www.wyo.gov/about-wyoming",
+      "checked": "2026-12-22",
+      "note": "No individual income tax. No state income tax deduction for 529 savings."
+    }
   }
 }

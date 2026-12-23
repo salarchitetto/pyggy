@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/monty.png" width="180" alt="Monty, pyggy's mascot: a pig-headed python coiled up like a stack of coins">
+  <img src="docs/monty.png" width="180" alt="Monty, pyggy's mascot: a piggy-bank pig coiled in a python's body, with a coin dropping into the slot">
 </p>
 
 <h1 align="center">pyggy</h1>
@@ -14,16 +14,18 @@ answers:
 - Am I on track to retire, and when could I quit?
 - What home can I afford without derailing retirement?
 
-> **Status:** early development, not yet released. Every designed tab works: Finances, This
-> month, Where it went, Retirement, Investments, When to quit, Goals, Home, Suggestions,
-> Accounts, Connections and Settings. First run and CSV/OFX import work, and so do CSV and PDF
-> export.
+> **Status:** early, pre-release versions. Every designed tab works: Finances, This month,
+> Where it went, Retirement, Investments, When to quit, Goals, Home, Suggestions, Accounts,
+> Connections and Settings. Two people can each link their own banks with their own Plaid keys,
+> and see Together or each person's view, with joint accounts counted once.
 
 **[Download pyggy](https://github.com/salarchitetto/pyggy/releases)**: double-click to
 install, no terminal needed. When it opens, pick **Explore the sample household** to look around
 safely (nothing is sent anywhere).
 
-That's **Monty** up top, pyggy's mascot: a pig-headed python coiled up like a stack of coins.
+That's **Monty** up top, pyggy's mascot: a piggy-bank pig with a python's coiled body. Monty shows
+up around the app too: asleep until you unlock pyggy, catching a coin for each finished setup
+page, and celebrating when you've sorted the last purchase waiting for review.
 
 ## Download and install
 
@@ -92,6 +94,21 @@ files, and type in balances, prices and homes yourself.
 The Trial plan allows **10 bank logins for the lifetime of your Plaid account**, and removing a
 bank doesn't give one back. pyggy counts them for you and uses **Reconnect** (free) to fix a
 broken login instead of using up a new one.
+
+### Two people
+
+A household can have two people, each with their own Plaid developer account and keys, so each
+gets their own 10 logins. Add the second person in setup (**Add another person**) or later in
+**Connections → Add another person**. Each bank sign-in is saved with the keys of the person who
+linked it.
+
+- A **Together / name** switch beside each tab's title shows everything, or one person's
+  accounts plus their share of joint ones (half unless you change it in Settings). The two
+  views always add up to Together.
+- When both people link the same joint account, pyggy asks whether it's the same account and
+  counts it once until you answer.
+- A purchase from a joint account can be moved to one person, and a goal can belong to one
+  person or both.
 
 ### No keys at all
 
