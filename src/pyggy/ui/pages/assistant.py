@@ -229,7 +229,7 @@ class ChatView(QWidget):
         lay = QVBoxLayout(box)
         monty = Monty(96 if self.compact else 140)
         lay.addWidget(monty, 0, Qt.AlignmentFlag.AlignHCenter)
-        title = label("What would you like to know?", "pageTitle")
+        title = label("What would you like to know?", name="setupTitle")
         title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lay.addWidget(title)
         sub = label("Answers come from the figures on your tabs.", muted=True)
@@ -290,7 +290,7 @@ class ChatView(QWidget):
         for pid, models in found.items():
             p = provider(pid)
             self.found.addWidget(
-                label(f"{p.label} is running: {len(models)} models found.", "cardTitle")
+                label(f"{p.label} is running: {len(models)} models found.", name="cardTitle")
             )
             for m in models[:8]:
                 row = QHBoxLayout()
@@ -694,7 +694,7 @@ class UsingPanel(Card):
         super().__init__("What it’s using")
         self.looking = label("", muted=True, wrap=True)
         self.body.addWidget(self.looking)
-        self.body.addWidget(label("Figures", "cardTitle"))
+        self.body.addWidget(label("Figures", name="cardTitle"))
         self.figures = QVBoxLayout()
         self.body.addLayout(self.figures)
         self.figures.addWidget(
@@ -702,7 +702,7 @@ class UsingPanel(Card):
                 "Nothing yet. The figures behind each answer show up here.", muted=True, wrap=True
             )
         )
-        self.body.addWidget(label("What-if running", "cardTitle"))
+        self.body.addWidget(label("What-if running", name="cardTitle"))
         self.whatif = label("None", muted=True, wrap=True)
         self.body.addWidget(self.whatif)
         self.body.addWidget(label("Nothing in Pyggy changes.", muted=True))

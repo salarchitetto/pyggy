@@ -143,7 +143,7 @@ class BuiltinChoice(QWidget):
         self.monty = Monty(40)  # asleep while downloading
         self.monty.hide()
         head.addWidget(self.monty)
-        head.addWidget(label(f"Built in: {m.label}, {_size(m.size)}", "cardTitle"), 1)
+        head.addWidget(label(f"Built in: {m.label}, {_size(m.size)}", name="cardTitle"), 1)
         lay.addLayout(head)
         mem = dl.memory_gb()
         try:

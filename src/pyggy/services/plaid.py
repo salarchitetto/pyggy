@@ -130,6 +130,72 @@ def test_keys(make_client: ClientFactory, creds: Credentials) -> None:
         client.create_link_token("pyggy-key-check")
 
 
+KEYS_SANDBOX_ONLY = (
+    "That looks like the Sandbox secret: it only works with test data. Copy the Production "
+    "secret from the Keys page on Plaid’s site."
+)
+KEYS_REFUSED = (
+    "Plaid didn’t accept these keys. Check for missing characters. The secret may be the Sandbox "
+    "one: Pyggy needs the Production secret."
+)
+
+
+def check_production_keys(make_client: ClientFactory, client_id: str, secret: str) -> str:
+    """ "Test and save" on the first-run card: the keys must work with Production. Returns ""
+    when they do, otherwise what to say. A secret that only Sandbox accepts is named as such."""
+    client_id, secret = client_id.strip(), secret.strip()
+    if not client_id or not secret:
+        return "Paste both the client ID and the Production secret."
+    try:
+        test_keys(make_client, Credentials(client_id, secret, Environment.PRODUCTION))
+    except (PlaidError, httpx.HTTPError):
+        try:
+            test_keys(make_client, Credentials(client_id, secret, Environment.SANDBOX))
+        except (PlaidError, httpx.HTTPError):
+            return KEYS_REFUSED
+        return KEYS_SANDBOX_ONLY
+    return ""
+
+
+def save_production_keys(
+    db: Database, secrets: SecretStore, client_id: str, secret: str, person: int = 1
+) -> None:
+    """Keys go only in the OS password store; Pyggy then links real banks (Production)."""
+    save_keys(secrets, client_id, secret, Environment.PRODUCTION, person)
+    set_environment(db, Environment.PRODUCTION)
+
+
+def linked_so_far(connections: list[Connection], person: int, env: Environment) -> list[Connection]:
+    """ "Linked so far" for one person, from Pyggy's own records. Plaid can't list a person's
+    banks from keys alone, so this is the only list there is."""
+    return [
+        c
+        for c in connections
+        if c.connector == "plaid"
+        and c.person == person
+        and (c.environment or "sandbox") == env.value
+    ]
+
+
+def relink_warning(connections: list[Connection], person: int, env: Environment) -> str:
+    """Shown before linking: a bank this person already has would use another of their free
+    links, and removing a bank doesn't give one back. A broken sign-in is fixed with
+    Reconnect (Link's update mode, free)."""
+    have = linked_so_far(connections, person, env)
+    if not have:
+        return ""
+    names = ", ".join(sorted({c.institution for c in have}))
+    used = len(have) if env is Environment.PRODUCTION else 0
+    text = (
+        f"Already linked: {names}. Linking one of these again uses another of the "
+        f"{TRIAL_ITEM_LIMIT} free links, and removing a bank doesn’t give one back. "
+        "If a sign-in stopped working, use Reconnect instead: it’s free."
+    )
+    if used:
+        text += f" {used} of {TRIAL_ITEM_LIMIT} links used."
+    return text
+
+
 # -- login-slot accounting ----------------------------------------------------------
 
 

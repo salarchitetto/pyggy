@@ -576,3 +576,32 @@ The user accepted recommendations 1–20 with the changes below, and added 21–
     to spend or the first category over budget, and only when the panel opens.
   - It follows the tab you move to ("Looking at {tab}, {time}"). "Open full tab" carries the
     saved chat and its context to the Assistant tab.
+
+## Plaid keys and bank links (canvas "Paste your Plaid keys", "Link accounts")
+
+- **No keys saved:** the first-run link step shows three steps:
+  1. "Open Plaid's site" opens dashboard.plaid.com/signup in the default browser.
+  2. Client ID and Production secret, both masked. "Test and save" checks them with Production
+     first. If only Sandbox accepts the secret, it says it's the Sandbox secret; if neither
+     does, it says the secret may be the Sandbox one. Saved keys switch Pyggy to Production.
+  3. Banks are linked here, one at a time.
+
+  The bank list stays hidden until keys are saved.
+- **One pair of keys per person, two at most.** Each bank sign-in keeps the person whose keys
+  made it (`connections.person`). Starting, checking and finishing a link all use that
+  person's keys.
+- **Linking:**
+  - Hosted Link opens in the default browser, never an embedded view.
+  - The step shows "Waiting for you to finish in your browser" and polls /link/token/get
+    every 3 seconds. "I've signed in" checks at once; Cancel stops waiting; the link expires
+    after 30 minutes.
+  - The Connections dialog has the same wording and button.
+- **"Linked so far"** comes from Pyggy's own records, for each person, with banks needing a
+  sign-in and joint accounts still waiting. "Link another" comes after it.
+- **Before linking**, a person who already has banks is warned: linking one again uses another
+  of their 10 links, and removing a bank doesn't give one back. A broken sign-in should use
+  Reconnect (update mode) instead. This shows in first run and in Connections.
+- **Add another person:** both names, their client ID and Production secret, the privacy line;
+  their keys are checked with Production before saving.
+- Keys and access tokens stay only in the OS password store; tests check nothing reaches the
+  database. Tests use a fake Plaid server and made-up keys ("prod-…", "sbx-…").

@@ -83,7 +83,7 @@ class AskPanel(QFrame):
         lay = QVBoxLayout(self)
         lay.setContentsMargins(12, 8, 12, 8)
         head = QHBoxLayout()
-        head.addWidget(label("Ask about this", "cardTitle"), 1)
+        head.addWidget(label("Ask about this", name="cardTitle"), 1)
         head.addWidget(button("Open full tab", self.open_full, kind="link"))
         head.addWidget(button("Close", self.close_panel))
         lay.addLayout(head)

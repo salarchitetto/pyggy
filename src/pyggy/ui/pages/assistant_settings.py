@@ -164,7 +164,7 @@ class AssistantSettingsPage(TabPage):
                 self.found.addWidget(label(f"{p.label} isn’t open.", muted=True))
                 continue
             self.found.addWidget(
-                label(f"{p.label} is running: {len(models)} models found.", "cardTitle")
+                label(f"{p.label} is running: {len(models)} models found.", name="cardTitle")
             )
             for m in models[:10]:
                 row = QHBoxLayout()

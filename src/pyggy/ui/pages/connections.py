@@ -70,10 +70,10 @@ class LinkDialog(QDialog):
         self._checking = False
         self.setWindowTitle("Reconnect bank" if reconnect else "Link a bank")
         layout = QVBoxLayout(self)
+        layout.addWidget(QLabel("Waiting for you to finish in your browser"))
         layout.addWidget(
-            QLabel(
-                "Sign in to your bank in the browser window that just opened.\n"
-                "This window updates by itself when you're done."
+            theme.caption(
+                QLabel("Sign in on your bank’s page there. Pyggy updates when you’re done.")
             )
         )
         layout.addWidget(
@@ -86,6 +86,10 @@ class LinkDialog(QDialog):
         self.status = QLabel("Waiting for you to finish…")
         layout.addWidget(self.status)
         row = QHBoxLayout()
+        signed_in = QPushButton("I’ve signed in")
+        signed_in.setProperty("kind", "primary")
+        signed_in.clicked.connect(self.poll)  # check right away
+        row.addWidget(signed_in)
         reopen = QPushButton("&Open the browser again")
         reopen.clicked.connect(self.open_browser)
         cancel = QPushButton("&Cancel")
@@ -864,6 +868,13 @@ class ConnectionsPage(TabPage):
             if picked is None:
                 return
             person = picked
+            conns = [r.connection for r in (self.snapshot.connections if self.snapshot else ())]
+            warning = plaid.relink_warning(conns, person, env)
+            if warning and (
+                QMessageBox.question(self, "Link another bank?", warning + "\n\nLink a new bank?")
+                != QMessageBox.StandardButton.Yes
+            ):
+                return
 
         def work(db: Database) -> plaid.LinkStart:
             return plaid.start_link(db, ctx.secrets, make, reconnect, person)

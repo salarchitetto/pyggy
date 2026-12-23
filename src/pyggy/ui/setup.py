@@ -20,7 +20,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QInputDialog,
     QLabel,
-    QLineEdit,
     QScrollArea,
     QSizePolicy,
     QStackedWidget,
@@ -187,28 +186,19 @@ class SetupView(ShadowSurface):
                 wrap=True,
             )
         )
-        self.keys_card = Card("First, add your Plaid keys")
-        self.keys_card.body.addWidget(
+        from pyggy.ui.plaid_link import LinkPanel
+
+        self.link_panel = LinkPanel(self.window_ref)
+        lay.addWidget(self.link_panel)
+        actions = Card("No key needed")
+        actions.body.addWidget(
             label(
-                "Plaid is the service that talks to your bank. Its free plan covers 10 banks. You "
-                "get the keys yourself at dashboard.plaid.com; Pyggy runs no server.",
+                "Can’t find your bank? Most let you download a file, and Pyggy can read it.",
+                muted=True,
                 wrap=True,
             )
         )
-        row = QHBoxLayout()
-        self.k1, self.k2 = QLineEdit(), QLineEdit()
-        self.k1.setPlaceholderText("Client ID")
-        self.k2.setPlaceholderText("Secret")
-        self.k2.setEchoMode(QLineEdit.EchoMode.Password)
-        row.addWidget(self.k1)
-        row.addWidget(self.k2)
-        row.addWidget(button("Test and save", self._save_keys, kind="primary"))
-        self.keys_card.body.addLayout(row)
-        lay.addWidget(self.keys_card)
-        actions = Card("Add accounts")
         arow = QHBoxLayout()
-        self.link_btn = button("Link a bank", lambda: self._page_action("connections", "link_bank"))
-        arow.addWidget(self.link_btn)
         arow.addWidget(
             button("Import a file", lambda: self._page_action("accounts", "import_transactions"))
         )
@@ -217,18 +207,7 @@ class SetupView(ShadowSurface):
         )
         arow.addStretch()
         actions.body.addLayout(arow)
-        self.person_row = QHBoxLayout()
-        self.add_person_btn = button("Add another person", self._add_person)
-        self.person_row.addWidget(self.add_person_btn)
-        self.person_note = label(
-            "Two people at most, each with their own Plaid keys and 10 free links. Optional: "
-            "it’s also offered later in Connections and on the partner page.",
-            muted=True,
-            wrap=True,
-        )
-        self.person_row.addWidget(self.person_note, 1)
-        actions.body.addLayout(self.person_row)
-        self.linked_text = label("", wrap=True)
+        self.linked_text = label("", wrap=True)  # the sample household: nothing to link
         actions.body.addWidget(self.linked_text)
         lay.addWidget(actions)
         lay.addStretch()
@@ -320,6 +299,23 @@ class SetupView(ShadowSurface):
                 button("Add their accounts too (their own Plaid keys)", self._add_person),
             )
 
+    def _add_person(self) -> None:
+        """From the partner page: their own Plaid keys, checked before saving."""
+        from pyggy.ui.people_dialog import AddPersonDialog
+
+        env = self.window_ref.page_for("connections").current_env()  # type: ignore[attr-defined]
+
+        def added(name: str) -> None:
+            self.answers["who"] = "Me and a partner"  # two sets of keys means two people
+            names = list(self.answers.get("names") or [])
+            while len(names) < 2:
+                names.append("")
+            names[1] = names[1] or name  # never ask for a name twice
+            self.answers["names"] = names
+            self._show()
+
+        AddPersonDialog(self.window_ref, env, added).exec()
+
     def _render_page_body(self, pid: str, title: str, sub: str) -> None:
         if pid == "partner":
             names = list(self.answers.get("names") or [])
@@ -404,12 +400,11 @@ class SetupView(ShadowSurface):
 
     def _show_link(self) -> None:
         demo = self.window_ref.ctx.is_demo
-        has = demo or self._has_keys()
-        self.keys_card.setVisible(not has)
-        self.link_btn.setEnabled(has and not demo)
-        two = self._people_with_keys() >= 2
-        self.add_person_btn.setVisible(has and not demo and not two)
-        self.person_note.setVisible(has and not demo and not two)
+        self.link_panel.setVisible(not demo)
+        self.linked_text.setVisible(demo)
+        if not demo:
+            self.link_panel.refresh_view()
+            return
         snap = self.window_ref.snapshot
         accts = list(snap.accounts) if snap else []
         self.linked_text.setText(
@@ -604,33 +599,6 @@ class SetupView(ShadowSurface):
         except Exception:
             return False
 
-    def _save_keys(self) -> None:
-        from pyggy.connectors.plaid.client import Credentials
-        from pyggy.services import plaid
-
-        cid, secret = self.k1.text().strip(), self.k2.text().strip()
-        if not cid or not secret:
-            self.window_ref.notify("Enter both the client ID and the secret.")
-            return
-        env = self.window_ref.page_for("connections").current_env()  # type: ignore[attr-defined]
-        secrets = self.window_ref.ctx.secrets
-
-        def work(_db: Database) -> str:
-            try:
-                plaid.test_keys(plaid.default_client_factory(), Credentials(cid, secret, env))
-            except Exception:
-                return "Plaid didn’t accept these keys. Check for missing characters."
-            plaid.save_keys(secrets, cid, secret, env)
-            return "Plaid keys saved on this computer."
-
-        def done(msg: str) -> None:
-            self.k1.clear()
-            self.k2.clear()
-            self.window_ref.notify(msg)
-            self._show()
-
-        self.window_ref.read(work, done)
-
     def _people_with_keys(self) -> int:
         from pyggy.services import plaid
 
@@ -639,22 +607,6 @@ class SetupView(ShadowSurface):
             return len(plaid.people_with_keys(self.window_ref.ctx.secrets, env))
         except Exception:
             return 0
-
-    def _add_person(self) -> None:
-        from pyggy.ui.people_dialog import AddPersonDialog
-
-        env = self.window_ref.page_for("connections").current_env()  # type: ignore[attr-defined]
-
-        def added(name: str) -> None:
-            self.answers["who"] = "Me and a partner"  # two sets of keys means two people
-            names = list(self.answers.get("names") or [])
-            while len(names) < 2:
-                names.append("")
-            names[1] = names[1] or name  # never ask for a name twice
-            self.answers["names"] = names
-            self._show()
-
-        AddPersonDialog(self.window_ref, env, added).exec()
 
     def _joint(self, a: str, b: str, yes: bool) -> Any:
         from pyggy.services import joint
