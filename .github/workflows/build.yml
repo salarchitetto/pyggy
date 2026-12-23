@@ -50,6 +50,8 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
       - run: uv sync --locked --extra builtin  # compiles llama.cpp for the built-in model
       - run: uv run pyinstaller --noconfirm --clean --distpath build/dist --workpath build/work packaging/pyggy.spec
+        env:
+          PYGGY_INSTALL_KIND: windows  # read by app updates (per-user installer)
       - run: uv run python scripts/collect_licenses.py build/dist/Pyggy/licenses
       - name: Self-test the frozen app
         shell: pwsh
@@ -80,13 +82,17 @@ jobs:
       - name: Tests (macOS is tested here, not on every push)
         run: uv run pytest
       - run: uv run pyinstaller --noconfirm --clean --distpath build/dist --workpath build/work packaging/pyggy.spec
+        env:
+          PYGGY_INSTALL_KIND: macos  # read by app updates
       - name: Self-test the frozen app
         run: build/dist/Pyggy.app/Contents/MacOS/Pyggy --self-test
       - run: packaging/macos/build_dmg.sh
       - uses: actions/upload-artifact@v7
         with:
           name: macos
-          path: dist/*.dmg
+          path: |
+            dist/*.dmg
+            dist/*-macos.zip
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
@@ -95,12 +101,25 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with:
           path: out
           merge-multiple: true
+      - name: The tag matches the app's version (src/pyggy/__init__.py, the one place)
+        run: |
+          version="$(python3 -c 'import sys; sys.path.insert(0, "src"); import pyggy; print(pyggy.__version__)')"
+          test "${GITHUB_REF_NAME#v}" = "$version" || { echo "tag $GITHUB_REF_NAME, app $version"; exit 1; }
       - name: Checksums
         run: cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+      - name: Unsigned update manifest (the maintainer signs it offline; CI never signs)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json body -q .body \
+            > notes.md 2>/dev/null || : > notes.md
+          python3 scripts/sign_release.py manifest --dir out --notes notes.md
+          cat out/latest.unsigned.json
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}

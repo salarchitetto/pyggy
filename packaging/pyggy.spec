@@ -20,6 +20,18 @@ datas = [
 ]
 datas += copy_metadata("keyring")  # keyring discovers backends via entry points
 
+# How this build is installed (pyggy.updates.install_kind): "windows" or "macos" here. Linux
+# builds one folder for both the AppImage and the .deb, so their scripts write it instead.
+import json
+import os
+
+_kind = os.environ.get("PYGGY_INSTALL_KIND")
+if _kind:
+    _marker = ROOT / "build" / "install-marker" / "pyggy-install.json"
+    _marker.parent.mkdir(parents=True, exist_ok=True)
+    _marker.write_text(json.dumps({"kind": _kind}))
+    datas.append((str(_marker), "."))
+
 # The built-in assistant model (the optional "builtin" extra): llama.cpp loads its shared
 # libraries from llama_cpp/lib by path, so they go there; jinja2 renders the chat template.
 binaries = []

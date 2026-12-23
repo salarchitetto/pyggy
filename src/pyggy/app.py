@@ -57,6 +57,7 @@ def run(argv: Sequence[str]) -> int:
     app = create_app(argv)
 
     from pyggy.context import REAL as REAL_MODE
+    from pyggy.ui import updates as app_updates
     from pyggy.ui.main_window import MainWindow
     from pyggy.ui.startup import (
         StartWindow,
@@ -66,6 +67,15 @@ def run(argv: Sequence[str]) -> int:
         restore_at_start,
     )
 
+    update_note, update_notes = app_updates.launch_note()
+    if update_note is not None and update_note.kind == "busy":
+        from PySide6.QtWidgets import QMessageBox
+
+        QMessageBox.information(
+            None, "Pyggy", "Pyggy is updating. It opens again by itself in a moment."
+        )
+        return 0
+
     prefs = QSettings(APP_NAME, APP_NAME)
     forced = DEMO if args.demo else REAL if args.real else None
     start = StartWindow(prefs)
@@ -73,8 +83,13 @@ def run(argv: Sequence[str]) -> int:
 
     def launch(ctx: object, *, greet: bool = False) -> None:
         log.info("started in %s mode", ctx.mode)  # type: ignore[attr-defined]
+        real = not ctx.is_demo  # type: ignore[attr-defined]
+        if real and not app_updates.check_after_open(start, ctx.secrets):  # type: ignore[attr-defined]
+            return  # the new version can't read the keys: going back to the old one
         window = MainWindow(ctx, settings=prefs)  # type: ignore[arg-type]
         state["window"] = window
+        if update_note is not None and real:
+            window.updates.show_note(update_note, update_notes)
         if window.pref_bool("hide_on_open", False):
             window.hide_action.setChecked(True)
         if start.isVisible():
@@ -110,7 +125,12 @@ def run(argv: Sequence[str]) -> int:
             if not restore_at_start(start):
                 return
             mode = REAL_MODE
-        ctx = open_context(mode, start)
+        try:
+            ctx = open_context(mode, start)
+        except Exception as exc:  # e.g. the database changes of a new version failed
+            if app_updates.go_back(start, f"{type(exc).__name__}: {exc}"):
+                return
+            raise
         if ctx is not None:
             launch(ctx)
 

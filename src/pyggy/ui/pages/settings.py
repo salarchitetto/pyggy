@@ -121,6 +121,10 @@ class SettingsPage(TabPage):
             )
         )
         layout.addWidget(look)
+        from pyggy.ui.update_settings import UpdateSection
+
+        self.updates_section = UpdateSection(window)  # App updates
+        layout.addWidget(self.updates_section)
 
         data = QGroupBox("Your data")
         dform = QVBoxLayout(data)
