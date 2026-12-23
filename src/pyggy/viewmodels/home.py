@@ -9,6 +9,7 @@ from decimal import Decimal
 from typing import Any
 
 from finance_core.home import HomeAssumptions, HomeInputs, max_price, monthly_cost
+from finance_core.home_search import HomeSearch
 from finance_core.reference import CountyRate, TownRate, property_tax_rate
 from finance_core.tax import FilingStatus, TaxYear, choose_year, filing_status_for_year
 
@@ -73,6 +74,11 @@ class HomeData:
     listings: tuple[ListingRow, ...]
     assumptions: HomeAssumptions = field(default_factory=HomeAssumptions)
     zillow_month: str = ""
+    filtered_out: int = 0  # saved homes hidden by what you're looking for
+
+    @property
+    def search(self) -> HomeSearch:
+        return HomeSearch.from_setting(self.settings.get("search"))
 
     def inputs(
         self,
@@ -230,8 +236,13 @@ def build_home(
 
     by_town = {tr.name.lower(): tr for tr in towns}
     listings: list[ListingRow] = []
+    search = HomeSearch.from_setting(data.settings.get("search"))
+    filtered_out = 0
     for raw in listings_raw:
         rec = raw.record
+        if not search.matches(rec, search.price_max):
+            filtered_out += 1
+            continue
         town = by_town.get(rec.city.lower())
         over = town.over_asking if town else ZERO
         tax = town.tax_rate if town else DEFAULT_TAX
@@ -281,6 +292,7 @@ def build_home(
             "towns": tuple(counted),
             "listings": tuple(listings),
             "zillow_month": zillow_month,
+            "filtered_out": filtered_out,
         }
     )
 

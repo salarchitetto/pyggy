@@ -816,3 +816,19 @@ household's complete data. Fixes:
   "NJ" or "New Jersey" and keeps the code).
 - Saving a FRED or Tiingo key now syncs right away; RentCast's key says it's used only when you
   look for homes. "Last used" says "Not yet" instead of a dash when a key is saved but unused.
+
+## Home search filters (2026-12-23)
+
+- RentCast's listing search takes ranges (price, bedrooms, bathrooms, size, lot, year built, days
+  on market) and home types. One search returns up to 500 homes for one request, so filters
+  don't save requests; they keep a busy town's matches inside the 500.
+- Sent with a search: home types, price range and fewest bedrooms. Left empty, the highest price
+  is what you can afford in that town, taken back to an asking price with its % over asking,
+  plus 10% so near misses show (marked over your limit). Applied on screen, free, to the saved
+  homes: every filter, so changing bathrooms, size, lot, year or days listed costs nothing. A
+  home missing a figure isn't hidden for it.
+- The 7-day cache is per town and filters: a search with other filters is a new search.
+- Pool, air conditioning, garage and yard aren't in RentCast's listings (only in its per-home
+  property records, one request each), so there's no filter for them; the card says so and
+  points to lot size for a yard.
+- The card lives on Buy a home, next to the towns and results; Connections lists what's sent.

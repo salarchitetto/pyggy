@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import csv
 import io
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
@@ -101,12 +101,17 @@ class RentCastClient:
     def close(self) -> None:
         self._http.close()
 
-    def sale_listings(self, city: str, state: str, limit: int = 500) -> ListingPage:
+    def sale_listings(
+        self, city: str, state: str, limit: int = 500, filters: Mapping[str, str] | None = None
+    ) -> ListingPage:
+        """Active listings in a town. ``filters``: RentCast's range filters, e.g.
+        {"price": "300000:650000", "bedrooms": "3:*", "propertyType": "Single Family|Condo"}."""
         data, headers = get_json(
             self._http,
             "RentCast",
             f"{RENTCAST_BASE}/listings/sale",
             params={
+                **(filters or {}),
                 "city": city,
                 "state": state,
                 "status": "Active",

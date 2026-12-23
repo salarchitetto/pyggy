@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -161,11 +161,15 @@ def search_town(
     state: str,
     *,
     force: bool = False,
+    filters: Mapping[str, str] | None = None,
     transport: httpx.BaseTransport | None = None,
     now: Now = _now,
 ) -> TownSearch:
-    """Listings for a town: from the 7-day cache, or one RentCast request (quota-checked)."""
+    """Listings for a town: from the 7-day cache, or one RentCast request (quota-checked).
+    ``filters`` go with the request; a search with other filters isn't served from the cache."""
     key = _key(city, state)
+    if filters:
+        key += "|" + ";".join(f"{k}={v}" for k, v in sorted(filters.items()))
     last = _last_search(db, key)
     towns = planning.get_setting(db, "towns", []) or []
     wait = refresh_days(len(towns), quota.rentcast_cap(db))
@@ -177,7 +181,7 @@ def search_town(
     quota.reserve(db, quota.RENTCAST, key, now)  # raises before any request is sent
     client = conn.RentCastClient(api_key, transport)
     try:
-        page = client.sale_listings(city.strip(), state.strip().upper())
+        page = client.sale_listings(city.strip(), state.strip().upper(), filters=filters)
     finally:
         client.close()
     fetched = now()

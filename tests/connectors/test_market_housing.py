@@ -132,6 +132,31 @@ def test_town_search_caches_for_a_week_and_never_exceeds_cap(db, secrets):
     assert usage.used == 1 and usage.cap == 1 and usage.next_free_at is not None
 
 
+def test_search_sends_the_filters_and_other_filters_are_a_new_search(db, secrets):
+    from finance_core.home_search import HomeSearch
+
+    transport, calls = recorder(lambda r: httpx.Response(200, json=[LISTING]))
+    search = HomeSearch(types=("Single Family", "Condo"), beds_min=Decimal(3))
+    params = search.search_params(affordable=Decimal(700000), over_asking=Decimal("0.10"))
+    clock = Clock()
+    housing.search_town(
+        db, secrets, "Exampletown", "NJ", filters=params, transport=transport, now=clock
+    )
+    sent = calls[0].url.params
+    assert sent["propertyType"] == "Single Family|Condo" and sent["bedrooms"] == "3:*"
+    assert sent["price"] == "*:700000"  # 700k offer / 1.10 over asking * 1.10 headroom
+    assert sent["city"] == "Exampletown" and sent["status"] == "Active"
+    housing.search_town(
+        db, secrets, "Exampletown", "NJ", filters=params, transport=transport, now=clock
+    )
+    assert len(calls) == 1  # same filters: the saved results
+    wider = HomeSearch(types=("Single Family",)).search_params()
+    housing.search_town(
+        db, secrets, "Exampletown", "NJ", filters=wider, transport=transport, now=clock
+    )
+    assert len(calls) == 2 and "price" not in calls[1].url.params
+
+
 def test_failed_request_still_counts(db, secrets):
     transport, _ = recorder(lambda r: httpx.Response(500, text="oops"))
     with pytest.raises(ApiError):

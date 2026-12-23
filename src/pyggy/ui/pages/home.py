@@ -22,11 +22,13 @@ from finance_core.home import (
     monthly_cost,
     retirement_impact,
 )
+from finance_core.home_search import HomeSearch
 from finance_core.retirement import enough_target
 from pyggy.storage.repos import planning
 from pyggy.ui.charts import Series, TimeChart
 from pyggy.ui.completers import town_completer
 from pyggy.ui.dialogs import ask_text
+from pyggy.ui.home_search_card import SearchCard
 from pyggy.ui.pages.common import make_table
 from pyggy.ui.pages.investing import _fit, _item
 from pyggy.ui.pages.investments import scroll_body
@@ -250,6 +252,9 @@ class HomePage(TabPage):
         self.compare_note = label("", muted=True, wrap=True)
         self.compare.body.addWidget(self.compare_note)
         lay.addWidget(self.compare)
+        self.looking = SearchCard()
+        self.looking.changed.connect(self._save_search)
+        lay.addWidget(self.looking)
         self.homes = Card("Homes for sale")
         self.only_limit = ToggleSwitch(True, "Only within my limit")
         self.only_limit.toggled.connect(lambda _c: self._render())
@@ -335,6 +340,19 @@ class HomePage(TabPage):
             planning.set_setting(db, "home", settings)
 
         self.window_ref.read(work, lambda _r: None)  # saved quietly; sliders stay where they are
+
+    def _save_search(self, search: HomeSearch) -> None:
+        h = self.snapshot.home if self.snapshot else None
+        if h is None:
+            return
+        value = search.to_setting()
+
+        def work(db: Database) -> None:
+            current = planning.get_setting(db, "home", {}) or {}
+            current["search"] = value
+            planning.set_setting(db, "home", current)
+
+        self.window_ref.write(work, "Search saved.")
 
     def _reset(self) -> None:
         h = self.snapshot.home if self.snapshot else None
@@ -611,6 +629,13 @@ class HomePage(TabPage):
             "tax rate and typical % over asking. Tax rates: NJ Division of Taxation (town) or "
             "Census (county) unless you entered one."
         )
+        picked = next((t for t in h.towns if t.name == self.picked_town), None)
+        self.looking.set_value(
+            h.search,
+            f" (in {picked.name}, {fmt.money(picked.limit_price, hidden=hide)})"
+            if picked and picked.limit_price
+            else "",
+        )
         town = self.picked_town
         rows = [
             ln
@@ -638,12 +663,21 @@ class HomePage(TabPage):
                     item.setToolTip(_offer_tip(ln.likely, hide))
                 self.homes_table.setItem(r, c, item)
         _fit(self.homes_table, len(rows))
+        hidden_note = (
+            f" {h.filtered_out} saved home{'s' if h.filtered_out != 1 else ''} hidden by what "
+            "you’re looking for."
+            if h.filtered_out
+            else ""
+        )
         self.homes_note.setText(
-            "No homes here fit your limit. Raise the down payment in the calculator, or pick "
-            "another town."
-            if not rows
-            else "Double-click an address to load it into the calculator. Search uses your "
-            "RentCast key and counts against your monthly limit."
+            (
+                "No homes here fit your limit. Raise the down payment in the calculator, or "
+                "pick another town."
+                if not rows
+                else "Double-click an address to load it into the calculator. Search uses your "
+                "RentCast key and counts against your monthly limit."
+            )
+            + hidden_note
         )
 
     # -- actions -------------------------------------------------------------------
@@ -785,15 +819,20 @@ class HomePage(TabPage):
         if not town or h is None:
             self.window_ref.notify("Pick a town in the table first.")
             return
-        state = next((t.state for t in h.towns if t.name == town), "")
+        row = next((t for t in h.towns if t.name == town), None)
+        state = row.state if row else ""
+        filters = h.search.search_params(
+            row.limit_price if row else None, row.over_asking if row else Decimal(0)
+        )
         usage = self.snapshot.market.rentcast if self.snapshot and self.snapshot.market else None
         used = f"{usage.used} of {usage.cap}" if usage else "?"
         if (
             QMessageBox.question(
                 self,
                 "Search listings",
-                f"Search homes for sale in {town}, {state}? This uses 1 RentCast request "
-                f"({used} used in the last 31 days). Results are kept for 7 days.",
+                f"Search homes for sale in {town}, {state}: {sent_text(filters)}? This uses 1 "
+                f"RentCast request ({used} used in the last 31 days) and brings back up to 500 "
+                "homes. Results are kept for 7 days.",
             )
             != QMessageBox.StandardButton.Yes
         ):
@@ -802,7 +841,7 @@ class HomePage(TabPage):
         from pyggy.services import housing
 
         def work(db: Database) -> None:
-            housing.search_town(db, ctx.secrets, town, state)
+            housing.search_town(db, ctx.secrets, town, state, filters=filters)
 
         self.window_ref.write(work, f"Listings updated for {town}.")
 
@@ -907,3 +946,25 @@ def _offer_tip(likely: Decimal, hide: bool) -> str:
         f"Likely offer {fmt.money(likely, hidden=hide)}, with the town’s typical % over "
         "asking. Monthly cost and your limit use it."
     )
+
+
+def sent_text(filters: dict[str, str]) -> str:
+    """'every home', or 'Single Family or Condo, $300,000 to $650,000, 3+ bedrooms'."""
+    parts = []
+    if "propertyType" in filters:
+        parts.append(" or ".join(filters["propertyType"].split("|")))
+    if "price" in filters:
+        lo, hi = filters["price"].split(":")
+
+        def money(v: str) -> str:
+            return fmt.money(Decimal(v))
+
+        if lo != "*" and hi != "*":
+            parts.append(f"{money(lo)} to {money(hi)}")
+        elif hi != "*":
+            parts.append(f"up to {money(hi)}")
+        elif lo != "*":
+            parts.append(f"from {money(lo)}")
+    if "bedrooms" in filters:
+        parts.append(f"{filters['bedrooms'].split(':')[0]}+ bedrooms")
+    return ", ".join(parts) if parts else "every home"

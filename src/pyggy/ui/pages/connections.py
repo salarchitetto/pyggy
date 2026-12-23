@@ -211,7 +211,7 @@ SERVICES = (
         "Get a free RentCast key",
         "https://app.rentcast.io/app/api",
         ("Create a RentCast account.", "Copy the key from the API page.", "Paste it here."),
-        "The names of the towns you search.",
+        "The towns you search, and your home types, price range and fewest bedrooms.",
         "Addresses, prices and sizes of homes for sale.",
     ),
     Service(
