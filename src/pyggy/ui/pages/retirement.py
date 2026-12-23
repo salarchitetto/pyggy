@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace as dc_replace
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
@@ -62,6 +63,7 @@ class RetirementPage(HoldingsTabs):
     def __init__(self, window: MainWindow) -> None:
         self.growth = self.monthly = self.spending = None
         self._loading_sliders = False
+        self.assistant_whatif: tuple[str, Decimal, Decimal] | None = None
         super().__init__(window)
         self.stack.setCurrentIndex(0)
 
@@ -73,6 +75,14 @@ class RetirementPage(HoldingsTabs):
         lay = QVBoxLayout(self.outlook_view)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(8)
+        self.whatif_bar = QWidget()
+        wb = QHBoxLayout(self.whatif_bar)
+        wb.setContentsMargins(0, 0, 0, 0)
+        self.whatif_text = label("", wrap=True)
+        wb.addWidget(self.whatif_text, 1)
+        wb.addWidget(button("Back to your plan", self.clear_whatif))
+        self.whatif_bar.hide()
+        lay.addWidget(self.whatif_bar)
         tiles = QHBoxLayout()
         tiles.setSpacing(8)
         self.t_reach = Tile("hero", "Reach “enough”", lead=True)
@@ -207,6 +217,19 @@ class RetirementPage(HoldingsTabs):
         self.s_spend.property("figure").setText(fmt.money(spending, hidden=self.ui.hide_amounts))
         return growth, monthly, spending
 
+    def show_whatif(self, title: str, change: Decimal, more: Decimal) -> None:
+        """ "Open in Retirement" from the assistant: every input carried over. Saves nothing."""
+        self.assistant_whatif = (title, change, more)
+        self.whatif_text.setText(f"What-if from the assistant: {title}. Nothing is saved.")
+        self.whatif_bar.show()
+        self.stack.setCurrentIndex(0)
+        self._render()
+
+    def clear_whatif(self) -> None:
+        self.assistant_whatif = None
+        self.whatif_bar.hide()
+        self._render()
+
     def _reset(self) -> None:
         r = self.snapshot.retirement if self.snapshot else None
         if r is None:
@@ -246,6 +269,10 @@ class RetirementPage(HoldingsTabs):
         self.freed.setVisible(bool(r.freed_childcare))
         self.partner_row.setVisible(r.has_partner)
         growth, monthly, spending = self._values(r)
+        if self.assistant_whatif is not None:  # from the assistant: shown, never saved
+            _title, change, more = self.assistant_whatif
+            r = dc_replace(r, invested=r.invested + change)
+            monthly += more
         o = r.outlook(growth, monthly, spending, **plan_extras(self.window_ref))
         self.summary.setText(retirement_summary(r, o, hide))
         when = fmt.when_short(r.invested_as_of, snap.generated_at, comma=True)

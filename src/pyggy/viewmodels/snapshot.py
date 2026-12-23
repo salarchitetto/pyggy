@@ -123,6 +123,7 @@ class AppSnapshot:
     left_out: dict[str, str] = field(default_factory=dict)  # joint copies not counted
     moved: dict[str, int] = field(default_factory=dict)  # joint purchases moved to 1 or 2
     joint_share: Decimal = Decimal("0.5")  # this view's share of joint accounts
+    assistant: dict[str, Any] = field(default_factory=dict)  # assistant settings (on/off, model)
 
     @property
     def category_names(self) -> list[str]:
@@ -429,6 +430,7 @@ def build_app_snapshot(
         person=person,
         left_out=dict(scope.left_out),
         moved=dict(scope.moved),
+        assistant=planning.get_setting(db, "assistant", {}) or {},
         joint_share=scope.share if person else people_service.joint_share(db, 1),
         links_by_person=_links_by_person(db),
         joint_pairs=tuple(joint.pairs(db)),

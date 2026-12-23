@@ -39,7 +39,7 @@ from pyggy.ui.design import tokens
 from pyggy.ui.dialogs import ask_text
 from pyggy.ui.pages.investments import scroll_body
 from pyggy.ui.tab_host import TabPage, UiState
-from pyggy.ui.widgets import Summary, button
+from pyggy.ui.widgets import Summary, ToggleSwitch, button
 from pyggy.viewmodels import format as fmt
 from pyggy.viewmodels.snapshot import AppSnapshot
 
@@ -269,16 +269,22 @@ class SettingsPage(TabPage):
         rform.addRow(button("Save grant", self._save_rsu))
         layout.addWidget(self.rsu)
 
-        ai = QGroupBox("Assistant (optional)")
-        al = QVBoxLayout(ai)
+        ai = QGroupBox("Assistant")
+        al = QHBoxLayout(ai)
+        self.assistant_switch = ToggleSwitch(False, "Assistant")
+        self.assistant_switch.toggled.connect(self._assistant_toggled)
+        al.addWidget(self.assistant_switch)
         al.addWidget(
             theme.caption(
                 QLabel(
-                    "Local AI adds an Assistant tab that runs on this computer (Ollama or "
-                    "LM Studio). "
-                    "It isn't built yet; it stays off."
+                    "Adds the Assistant tab and an “Ask about this” button on your money tabs. "
+                    "It runs on this computer only."
                 )
-            )
+            ),
+            1,
+        )
+        al.addWidget(
+            button("Assistant settings \u203a", lambda: window.open_sub("assistant-settings"))
         )
         layout.addWidget(ai)
 
@@ -305,7 +311,28 @@ class SettingsPage(TabPage):
             if isinstance(w, QComboBox):
                 w.setMaximumWidth(320)
 
+    def _assistant_toggled(self, on: bool) -> None:
+        if getattr(self, "_syncing", False):
+            return
+        from pyggy.assistant import session
+
+        def work(db: Any) -> None:
+            s = session.load_settings(db)
+            session.save_settings(
+                db,
+                session.AssistantSettings(
+                    on, s.provider, s.model, s.single_purchases, s.keep_chats
+                ),
+            )
+
+        self.window_ref.write(
+            work, "Assistant on." if on else "Assistant off. Past chats are kept."
+        )
+
     def show_snapshot(self, snapshot: AppSnapshot, ui: UiState) -> None:
+        self.assistant_switch.blockSignals(True)
+        self.assistant_switch.setChecked(bool((snapshot.assistant or {}).get("enabled")))
+        self.assistant_switch.blockSignals(False)
         ctx = self.window_ref.ctx
         self._syncing = True
         enabled = self.window_ref.enabled_tab_ids()

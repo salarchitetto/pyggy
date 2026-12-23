@@ -396,6 +396,36 @@ CREATE TABLE joint_pairs (
     ),
 )
 
+MIGRATIONS += (
+    Migration(
+        6,
+        "assistant: past chats, kept on this computer",
+        """
+-- The assistant's chats, in this encrypted database only. Each answer keeps the figures and
+-- the date it had (answer_json), who it was about and which model wrote it. deleted_at makes
+-- Undo possible; deleted chats are purged on the next launch.
+CREATE TABLE chats (
+    id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    deleted_at TEXT
+);
+CREATE TABLE chat_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+    role TEXT NOT NULL,
+    text TEXT NOT NULL,
+    answer_json TEXT,
+    person INTEGER,
+    model TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX chat_messages_chat ON chat_messages(chat_id, id);
+""",
+    ),
+)
+
 LATEST_VERSION = MIGRATIONS[-1].version
 
 

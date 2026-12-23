@@ -528,3 +528,28 @@ The user accepted recommendations 1–20 with the changes below, and added 21–
     from a slider; the card shows how far ahead or behind the switch ends up, and the growth
     at which the two come out level.
 - **Model's view:** local models may predict and recommend, in a separate labelled block.
+- **Answers** (`assistant/answers.py`): every number in the model's sentences must be one Pyggy
+  supplied, or one the person typed. Rounding as written is allowed ("$355,600" or "$356k" for
+  355,646.12); any other number drops the sentence. The view after "My view:" is kept apart
+  and isn't checked, since a limit the model suggests, such as 5%, may appear only there. Each
+  kept sentence links to the tabs its figures came from.
+- **Chats** live in the encrypted database (migration 6: `chats`, `chat_messages`). Each answer
+  keeps the figures and date it had, who it was about and which model wrote it.
+  - Delete takes effect at once and can be undone; deleted chats are purged at the next launch.
+  - "For 30 days" purges older chats at launch; "Until I quit Pyggy" deletes them on quit.
+- **The tab:**
+  - It shows only when the assistant is on.
+  - Conversation column at most 800 wide. "What it's using" sits beside it and becomes a
+    button below 1250 wide.
+  - While it works: Monty thinking, steps as they really finish, time so far, and the usual
+    time measured on this computer (kept in the window's prefs). Stop and "Show just the
+    figures" both work.
+  - On a problem the question stays in the box, with "Nothing left this computer."
+  - The scenario card recomputes live from its six inputs. Old answers show the figures they
+    had, with "Ask again with today's figures".
+  - "Open in Retirement" overlays the what-if on Retirement ("Nothing is saved", "Back to your
+    plan").
+  - A proposed budget changes only after "Change it".
+- **Settings, Assistant:** on/off, where it runs (Ollama and LM Studio found, "Use this one"),
+  single purchases on or off, how long to keep chats, delete all chats, and what it can't do.
+  The main Settings has one switch and a link.

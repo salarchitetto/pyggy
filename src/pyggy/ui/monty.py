@@ -527,10 +527,13 @@ class Monty(QWidget):
 
     def _pose(self) -> str:
         """Which image: coin just after a page is finished, happy when celebrating, asleep
-        while locked, and now and then the tongue. Otherwise idle."""
+        while locked or downloading, thinking while the assistant works, and now and then the
+        tongue. Otherwise idle."""
         now = self.now()
         if self.mood == "nap":
             return "asleep"
+        if self.mood == "thinking":  # the assistant at work
+            return "thinking"
         if self.mood == "joy":
             return "happy"
         if self._drop_at is not None and now - self._drop_at < 1.4:

@@ -146,7 +146,7 @@ def build_card(
             rows.append(Row(buy_name, res.value_of(w.buy, False), res.value_of(w.buy)))
         if res.kept_as_cash:
             rows.append(Row("Cash from the sale", ZERO, res.kept_as_cash))
-        rows.append(Row("Tax on the sale", ZERO, res.tax))
+        rows.append(Row("Tax on the sale", None, res.tax))
     b0, b1 = res.biggest_company_before, res.biggest_company_after
     if b0 or b1:
         rows.append(

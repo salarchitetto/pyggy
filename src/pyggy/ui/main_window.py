@@ -293,10 +293,13 @@ class MainWindow(QMainWindow):
     def visible_specs(self) -> list[TabSpec]:
         enabled = self.enabled_tab_ids()
         homes = self.homes()
+        assistant_on = bool(self.snapshot and (self.snapshot.assistant or {}).get("enabled"))
         return [
             s
             for s in self.specs
-            if (s.id in enabled or not s.toggleable) and (not s.homes or homes.get(s.homes, False))
+            if (s.id in enabled or not s.toggleable)
+            and (not s.homes or homes.get(s.homes, False))
+            and (s.id != "assistant" or assistant_on)
         ]
 
     def homes(self) -> dict[str, bool]:
@@ -609,15 +612,18 @@ class MainWindow(QMainWindow):
         self._refreshing = False
         first = self.snapshot is None
         homes_before = self.homes()
+        assistant_before = bool(self.snapshot and (self.snapshot.assistant or {}).get("enabled"))
         self.snapshot = result.snapshot
         self.by_person, self.person_names = dict(result.by_person), dict(result.names)
         self._update_people_switch()
-        if self.homes() != homes_before:
+        assistant_now = bool((result.snapshot.assistant or {}).get("enabled"))
+        if self.homes() != homes_before or assistant_now != assistant_before:
             self._rebuild_sidebar()
         self.sync_banner.hide()
         self._show_signin(result.snapshot)
         if first:
             QTimer.singleShot(0, self._maybe_first_run)
+            QTimer.singleShot(3000, self._tidy_chats)
             QTimer.singleShot(2000, self._maybe_weekly_backup)
         for listener in list(self.snapshot_listeners):
             listener(result.snapshot)
@@ -772,6 +778,7 @@ class MainWindow(QMainWindow):
         self.sync_timer.stop()
         self.background.wait(10_000)
         self._remember_last_seen()
+        self._tidy_chats(quitting=True)
         self.ctx.close()
         super().closeEvent(event)
 
@@ -788,6 +795,25 @@ class MainWindow(QMainWindow):
         app = QApplication.instance()
         if app is not None:
             app.quit()
+
+    def _tidy_chats(self, quitting: bool = False) -> None:
+        """Past chats: "Until I quit Pyggy" deletes them on quit; deleted chats and ones past
+        "For 30 days" are purged at launch."""
+        keep = (
+            str((self.snapshot.assistant or {}).get("keep_chats", "forever"))
+            if self.snapshot
+            else "forever"
+        )
+        try:
+            from pyggy.storage.repos import chats
+
+            with self.ctx.open_db() as db:
+                if quitting and keep == "until quit":
+                    chats.delete_all(db)
+                elif not quitting:
+                    chats.purge(db, keep)
+        except Exception:  # tidying must never stop Pyggy closing or opening
+            log.exception("couldn't tidy the assistant's chats")
 
     def _remember_last_seen(self) -> None:
         """Today's "what changed" counts from here next time (stored in the encrypted DB)."""

@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from pyggy.ui.pages.accounts import AccountsPage
+from pyggy.ui.pages.assistant import AssistantPage
+from pyggy.ui.pages.assistant_settings import AssistantSettingsPage
 from pyggy.ui.pages.connections import ConnectionsPage
 from pyggy.ui.pages.finances import FinancesPage
 from pyggy.ui.pages.goals import GoalsPage
@@ -111,6 +113,8 @@ TAB_SPECS: tuple[TabSpec, ...] = (
     TabSpec("home", "Buy a home", HomePage, icon="home", homes="buy"),
     TabSpec("property", "Property", PropertyPage, icon="property", homes="property"),
     TabSpec("suggestions", "Suggestions", SuggestionsPage, icon="suggestions"),
+    # Shown only when the assistant is on (Settings): see MainWindow.visible_specs.
+    TabSpec("assistant", "Assistant", AssistantPage, toggleable=False, icon="assistant"),
     TabSpec("accounts", "Accounts", AccountsPage, toggleable=False, icon="accounts"),
     TabSpec("connections", "Connections", ConnectionsPage, toggleable=False, icon="connections"),
     TabSpec("profile", "Household", ProfilePage, toggleable=False, icon="review"),
@@ -121,6 +125,13 @@ TAB_SPECS: tuple[TabSpec, ...] = (
 # Sub-pages: opened from a tab (with a link back), never listed in the sidebar.
 SUB_SPECS: tuple[TabSpec, ...] = (
     TabSpec("your-profile", "Your profile", YourProfilePage, parent="settings", icon="profile"),
+    TabSpec(
+        "assistant-settings",
+        "Settings, Assistant",
+        AssistantSettingsPage,
+        parent="settings",
+        icon="assistant",
+    ),
     TabSpec("net-worth", "Net worth", NetWorthPage, parent="finances", icon="finances"),
     TabSpec("invested", "Money invested", InvestedPage, parent="investments", icon="investments"),
 )

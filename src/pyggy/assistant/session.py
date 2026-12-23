@@ -76,6 +76,7 @@ class Stopped(Exception):  # noqa: N818 - the person pressed Stop
 class Step:
     label: str  # "Looked at holdings"
     seconds: float
+    lookup: dict[str, Any] | None = None  # the lookup that just finished, for the figures
 
 
 @dataclass(frozen=True)
@@ -125,8 +126,8 @@ class Conversation:
         steps: list[Step] = []
         lookups: list[dict[str, Any]] = []
 
-        def done(label: str) -> None:
-            step = Step(label, time.monotonic() - start)
+        def done(label: str, lookup: dict[str, Any] | None = None) -> None:
+            step = Step(label, time.monotonic() - start, lookup)
             steps.append(step)
             if progress is not None:
                 progress(step)
@@ -151,8 +152,9 @@ class Conversation:
                         data = tool.run(ctx, call.args)
                     except Exception as exc:  # a lookup must never crash the conversation
                         data = {"error": f"That lookup failed: {type(exc).__name__}."}
-                    lookups.append({"tool": call.name, "args": call.args, "result": data})
-                    done(f"Looked at {tool.label}")
+                    entry = {"tool": call.name, "args": call.args, "result": data}
+                    lookups.append(entry)
+                    done(f"Looked at {tool.label}", entry)
                 text = json.dumps(guard.to_json_ready(data), ensure_ascii=False)
                 outputs.append(ToolResult(call.id, call.name, text))
             self.turns.append(Turn("tool", results=tuple(outputs)))
