@@ -251,7 +251,9 @@ class KeysCard(Card):
                 return
             self.client_id.clear()
             self.secret.clear()
+            self.window_ref.notify("Plaid keys saved on this computer.")
             self.saved()
+            self.window_ref.refresh(sync=False)  # Production is now in use
 
         self.window_ref.background.run(
             _with_db(ctx, work), done, lambda m, _d: done(f"Couldn’t check the keys: {m}")
@@ -463,10 +465,15 @@ class LinkPanel(QWidget):
         lay.addLayout(self.extra)
 
     def has_keys(self, person: int) -> bool:
+        """Keys for the environment in use, or Production keys just saved (saving switches
+        Pyggy to Production before the next refresh has run)."""
         snap = self.window_ref.snapshot
         env = Environment(snap.plaid_environment) if snap else Environment.SANDBOX
+        secrets = self.window_ref.ctx.secrets
         try:
-            return plaid.has_keys(self.window_ref.ctx.secrets, env, person)
+            return plaid.has_keys(secrets, env, person) or plaid.has_keys(
+                secrets, Environment.PRODUCTION, person
+            )
         except Exception:
             return False
 

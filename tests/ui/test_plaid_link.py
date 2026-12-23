@@ -59,6 +59,12 @@ def test_no_keys_three_steps_then_production_keys_saved_only_in_the_keychain(qtb
     card.secret.setText("prod-made-up")
     card.test_and_save()
     qtbot.waitUntil(lambda: plaid.has_keys(store, Environment.PRODUCTION, 1), timeout=10000)
+    # The screen says so straight away: the bank list replaces the keys card.
+    qtbot.waitUntil(lambda: "Plaid keys saved on this computer" in _text(panel), timeout=10000)
+    assert not panel.findChildren(KeysCard) or all(
+        c.isHidden() for c in panel.findChildren(KeysCard)
+    )
+    qtbot.waitUntil(lambda: win.snapshot.plaid_environment == "production", timeout=10000)
     with win.ctx.open_db() as db:
         dump = "\n".join(str(r) for r in db.execute("SELECT * FROM settings"))
     assert "prod-made-up" not in dump and "client-made-up" not in dump

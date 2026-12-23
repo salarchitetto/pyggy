@@ -61,6 +61,7 @@ class SetupView(ShadowSurface):
         self.setObjectName("page")
         self.window_ref = window
         self.on_done = on_done
+        window.snapshot_listeners.append(self._snapshot_arrived)
         self.answers: dict[str, Any] = {}
         self.full = False
         self.step = 0
@@ -397,6 +398,11 @@ class SetupView(ShadowSurface):
             self.picture_rows.addLayout(r)
         _clear(self.tabs_rows)
         self.tabs_rows.addWidget(label(", ".join(qs.tabs_you_will_see(self.answers)), wrap=True))
+
+    def _snapshot_arrived(self, _snapshot: Any) -> None:
+        """New figures (after saving keys or linking a bank): redraw the link step."""
+        if getattr(self, "step", None) == 0 and hasattr(self, "link_panel") and self.isVisible():
+            self._show_link()
 
     def _show_link(self) -> None:
         demo = self.window_ref.ctx.is_demo
