@@ -1,6 +1,6 @@
 [project]
 name = "pyggy"
-version = "0.5.0"
+version = "0.5.1"
 description = "Local-first, open-source personal finance desktop app"
 readme = "README.md"
 license = "MIT"
