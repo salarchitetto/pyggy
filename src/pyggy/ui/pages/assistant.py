@@ -183,6 +183,7 @@ class ChatView(QWidget):
             label(
                 "Pyggy works out the figures. The model writes the words, and can be wrong.",
                 muted=True,
+                wrap=True,
             )
         )
 
@@ -456,7 +457,7 @@ class ChatView(QWidget):
         self.window_ref.read(work, done)
 
     # -- past chats -------------------------------------------------------------------
-    def open_chat(self, chat_id: str) -> None:
+    def open_chat(self, chat_id: str, conv: session.Conversation | None = None) -> None:
         def work(db: Any) -> list[Any]:
             from pyggy.storage.repos import chats
 
@@ -465,7 +466,7 @@ class ChatView(QWidget):
         def done(msgs: list[Any]) -> None:
             _clear(self.messages)
             self.messages.addStretch()
-            self.conv, self.chat_id, self.answered = None, chat_id, 0
+            self.conv, self.chat_id, self.answered = conv, chat_id, 0
             question = ""
             for m in msgs:
                 if m.role == "user":

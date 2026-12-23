@@ -139,3 +139,22 @@ def test_open_in_retirement_carries_the_whatif_and_saves_nothing(qtbot, window):
     assert "Nothing is saved" in page.whatif_text.text()
     page.clear_whatif()
     assert page.assistant_whatif is None
+
+
+def test_ask_about_this_starts_with_what_stands_out_and_opens_full_tab(qtbot, window, monkeypatch):
+    monkeypatch.setattr(session, "make_client", lambda p: Scripted([[("overview", {})]], "Here."))
+    window.go_to("finances")
+    assert window.ask_button.isVisible()
+    window.toggle_ask()
+    panel = window.ask_panel
+    assert panel.isVisible() and "Looking at Finances" in panel.looking.text()
+    qtbot.waitUntil(lambda: panel.chat.pending is None and panel.chat.answered == 1, timeout=20000)
+    asked = " ".join(w.text() for w in panel.chat.column.findChildren(QLabel))
+    assert "?" in asked  # the starting question about what stands out
+    window.go_to("investments")
+    assert "Looking at Investments" in panel.looking.text()  # it follows the tab
+    qtbot.waitUntil(lambda: panel.chat.chat_id is not None, timeout=10000)
+    panel.open_full()
+    assert not panel.isVisible() and window.current_tab_id() == "assistant"
+    window.go_to("settings")
+    assert not window.ask_button.isVisible()  # no money on Settings

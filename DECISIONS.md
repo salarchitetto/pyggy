@@ -567,3 +567,12 @@ The user accepted recommendations 1–20 with the changes below, and added 21–
     right inputs and answered with Pyggy's figures, in about 43 seconds for two rounds.
   - The self-test checks llama.cpp loads in the frozen app; the PyInstaller spec copies its
     shared libraries to `llama_cpp/lib`.
+- **Ask about this:**
+  - The button sits beside Hide amounts on tabs with money on them, only when the assistant
+    is on.
+  - From 1250 wide the panel docks at 384 and the tab narrows beside it; below that it opens
+    over the tab as a solid card.
+  - It asks one starting question about what stands out on that tab, such as a negative Left
+    to spend or the first category over budget, and only when the panel opens.
+  - It follows the tab you move to ("Looking at {tab}, {time}"). "Open full tab" carries the
+    saved chat and its context to the Assistant tab.

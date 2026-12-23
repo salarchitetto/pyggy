@@ -147,6 +147,11 @@ class MainWindow(QMainWindow):
         bar.addLayout(self.header_slot)
         bar.addStretch(1)
         bar.addWidget(self.status)
+        self.ask_button = QPushButton("Ask about this")
+        self.ask_button.setToolTip("Ask the assistant about this tab. It runs on this computer.")
+        self.ask_button.clicked.connect(self.toggle_ask)
+        self.ask_button.hide()
+        bar.addWidget(self.ask_button)
         bar.addWidget(self.hide_button)
         bar.addWidget(self.sync_button)
 
@@ -190,7 +195,15 @@ class MainWindow(QMainWindow):
         self.sync_banner.setContentsMargins(16, 6, 16, 6)
         self.sync_banner.hide()
         main_lay.addWidget(self.sync_banner)
-        main_lay.addWidget(self.stack, 1)
+        from pyggy.ui.ask_panel import AskPanel
+
+        self.content_row = QHBoxLayout()
+        self.content_row.setSpacing(tokens.space(2))
+        self.content_row.addWidget(self.stack, 1)
+        self.ask_panel = AskPanel(self)
+        self.content_row.addWidget(self.ask_panel)
+        main_lay.addLayout(self.content_row, 1)
+        self.main_area = main
 
         central = QWidget()
         central.setObjectName("page")
@@ -277,6 +290,65 @@ class MainWindow(QMainWindow):
     def resizeEvent(self, event: QResizeEvent) -> None:  # noqa: N802 - Qt API
         super().resizeEvent(event)
         theme.manager().set_small(self.width() < tokens.size("small_below_width"))
+        if hasattr(self, "ask_panel"):
+            self.place_ask_panel()
+
+    # -- Ask about this ----------------------------------------------------------
+    def assistant_on(self) -> bool:
+        return bool(self.snapshot and (self.snapshot.assistant or {}).get("enabled"))
+
+    def update_ask(self) -> None:
+        """The button shows on tabs with money on it when the assistant is on; an open panel
+        follows the tab you move to."""
+        from pyggy.ui.ask_panel import MONEY_TABS
+
+        tab = self.current_tab_id() or ""
+        money = self.assistant_on() and tab in MONEY_TABS
+        self.ask_button.setVisible(money)
+        if self.ask_panel.isVisible():
+            if money and self.snapshot is not None:
+                self.ask_panel.look_at(tab)
+                self.ask_panel.chat.show_snapshot(
+                    self.snapshot_for(tab), self.ui_state.hide_amounts
+                )
+            else:
+                self.ask_panel.hide()
+        self.place_ask_panel()
+
+    def toggle_ask(self) -> None:
+        if self.ask_panel.isVisible():
+            self.ask_panel.close_panel()
+            return
+        self.ask_panel.open_for(self.current_tab_id() or "finances")
+        self.place_ask_panel()
+
+    def place_ask_panel(self) -> None:
+        """Beside the tab from 1250 wide (the tab reflows); over it below that."""
+        from pyggy.ui.ask_panel import OVERLAY_BELOW
+
+        panel = self.ask_panel
+        docked = self.content_row.indexOf(panel) >= 0
+        if self.width() >= OVERLAY_BELOW:
+            if not docked:
+                panel.setParent(None)
+                self.content_row.addWidget(panel)
+                panel.setVisible(self._ask_open)
+        else:
+            if docked:
+                self.content_row.removeWidget(panel)
+                panel.setParent(self.main_area)
+            area = self.main_area
+            top = self.stack.y()
+            panel.setGeometry(
+                area.width() - panel.width() - 16, top, panel.width(), self.stack.height()
+            )
+            panel.setVisible(self._ask_open)
+            if self._ask_open:
+                panel.raise_()
+
+    @property
+    def _ask_open(self) -> bool:
+        return not self.ask_panel.isHidden()
 
     # -- tabs -----------------------------------------------------------------
     def enabled_tab_ids(self) -> set[str]:
@@ -472,6 +544,7 @@ class MainWindow(QMainWindow):
             self.stack.setCurrentWidget(host)
         else:
             self.stack.setCurrentWidget(self.loading)
+        self.update_ask()
 
     def close_sub(self) -> None:
         from pyggy.ui.registry import SUB_SPECS
@@ -556,6 +629,7 @@ class MainWindow(QMainWindow):
         if extra is not None:
             self.header_slot.addWidget(extra)
             extra.show()
+        self.update_ask()
 
     def _replay_opening(self) -> None:
         """Settings > Replay opening: run the current tab's count-up and line draw again."""
@@ -630,6 +704,7 @@ class MainWindow(QMainWindow):
         self.refresh_action.setEnabled(True)
         self._update_status()
         self._render_all()
+        self.update_ask()
         if result.synced:
             self.last_sync_message = result.summary()
             self.notify(self.last_sync_message)
