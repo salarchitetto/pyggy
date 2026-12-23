@@ -650,10 +650,11 @@ def _today() -> Any:
 
 
 def _town_suggestions(snap: AppSnapshot | None) -> list[tuple[str, str]]:
-    """Town names for suggestions: the bundled New Jersey list plus any Zillow towns."""
+    """Town names for suggestions: every US town (Census), the bundled New Jersey list and any
+    Zillow towns."""
     from pyggy import reference
 
-    out = {(t.name, t.state or "NJ") for t in reference.nj_towns()}
+    out = {(t.name, t.state or "NJ") for t in reference.nj_towns()} | set(reference.us_places())
     if snap is not None and snap.home is not None:
         for key in getattr(snap.home, "town_values", {}) or {}:
             name, _sep, state = str(key).partition("|")

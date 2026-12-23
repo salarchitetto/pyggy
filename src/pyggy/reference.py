@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import gzip
 import json
 from datetime import date
 from functools import cache
@@ -51,6 +52,19 @@ def no_wage_tax_states(today: date) -> dict[str, str]:
         for st, row in data["states"].items()
         if st not in until or today <= date.fromisoformat(until[st])
     }
+
+
+@cache
+def us_places() -> tuple[tuple[str, str], ...]:
+    """Every US town's (name, state), from the Census Gazetteer: suggestions while typing."""
+    base = resources.files(PACKAGE) / "places"
+    if not base.is_dir():
+        return ()
+    files = sorted((f for f in base.iterdir() if f.name.endswith(".json.gz")), key=lambda f: f.name)
+    if not files:
+        return ()
+    states: dict[str, list[str]] = json.loads(gzip.decompress(files[-1].read_bytes()))["states"]
+    return tuple(sorted((n, st) for st, names in states.items() for n in names))
 
 
 @cache

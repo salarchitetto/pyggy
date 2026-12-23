@@ -33,6 +33,7 @@ from pyggy.importers.networth_sheet import parse_money
 from pyggy.storage.db import Database
 from pyggy.storage.repos import planning
 from pyggy.ui import theme
+from pyggy.ui.completers import add_state_completer, state_code
 from pyggy.ui.tab_host import TabPage, UiState
 from pyggy.viewmodels import format as fmt
 from pyggy.viewmodels.snapshot import AppSnapshot
@@ -159,8 +160,8 @@ class ProfilePage(TabPage):
         self.birth_year.setValue(1994)
         self.income = _money_edit("yearly, before taxes")
         self.state = QLineEdit()
-        self.state.setMaxLength(2)
-        self.state.setPlaceholderText("e.g. NJ")
+        self.state.setPlaceholderText("e.g. NJ or New Jersey")
+        add_state_completer(self.state)
         self.goal = _money_edit("yearly, in today's dollars")
         self.retire_age = QSpinBox()
         self.retire_age.setRange(30, 80)
@@ -272,7 +273,7 @@ class ProfilePage(TabPage):
                 "name": self.name.text().strip(),
                 "birth_year": self.birth_year.value(),
                 "gross_income": str(_money(self.income, "Income") or ""),
-                "state": self.state.text().strip().upper(),
+                "state": state_code(self.state.text()),
                 "retirement_spending_goal": str(_money(self.goal, "Spending goal") or ""),
                 "retire_at_age": self.retire_age.value(),
                 "partner": None,

@@ -25,6 +25,7 @@ from finance_core.home import (
 from finance_core.retirement import enough_target
 from pyggy.storage.repos import planning
 from pyggy.ui.charts import Series, TimeChart
+from pyggy.ui.completers import town_completer
 from pyggy.ui.dialogs import ask_text
 from pyggy.ui.pages.common import make_table
 from pyggy.ui.pages.investing import _fit, _item
@@ -707,7 +708,9 @@ class HomePage(TabPage):
         text = ask_text(
             self,
             "Add a town",
-            "Town and state, e.g. “Montclair, NJ”. Optional: add “, 35 min” for the trip to work.",
+            "Start typing a town and pick it, e.g. “Montclair, NJ”. Optional: add “, 35 min” "
+            "for the trip to work.",
+            completer=town_completer,
         )
         if not text:
             return

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from decimal import Decimal
 
 from PySide6.QtWidgets import (
@@ -170,8 +170,10 @@ def ask_text(
     *,
     secret: bool = False,
     confirm: bool = False,
+    completer: Callable[[QWidget], QCompleter] | None = None,
 ) -> str | None:
-    """A small text/passphrase prompt. With ``confirm`` the user types it twice."""
+    """A small text/passphrase prompt. With ``confirm`` the user types it twice. ``completer``:
+    a function making suggestions for the box, given the dialog (e.g. town_completer)."""
     dialog = QDialog(parent)
     dialog.setWindowTitle(title)
     form = QFormLayout(dialog)
@@ -181,6 +183,9 @@ def ask_text(
     for edit in (first, second):
         if secret:
             edit.setEchoMode(QLineEdit.EchoMode.Password)
+    if completer is not None:
+        first.setCompleter(completer(dialog))
+        first.setMinimumWidth(320)
     form.addRow("&Enter", first)
     if confirm:
         form.addRow("&Repeat", second)

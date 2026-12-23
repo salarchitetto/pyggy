@@ -805,3 +805,14 @@ household's complete data. Fixes:
 - Answering with "Remember" ticked (ticked by default when others share the question) tags all
   the others waiting on it too. Today's Open goes straight to the list, flagged ones first, and
   flagged ones no longer fall past the 300-row cut.
+
+## Town and state suggestions while typing (2026-12-23)
+
+- No online API: suggest-as-you-type services would get every keystroke, and OpenStreetMap's
+  free search forbids autocomplete. Pyggy bundles the Census Bureau's 2024 Gazetteer names
+  instead (public domain; places plus working township governments, ~41,000 names), built by
+  `scripts/update_reference_data.py places`. Instant, offline, nothing typed leaves the computer.
+- Used by Add a town (Buy a home), the setup towns question and Household's state box (which takes
+  "NJ" or "New Jersey" and keeps the code).
+- Saving a FRED or Tiingo key now syncs right away; RentCast's key says it's used only when you
+  look for homes. "Last used" says "Not yet" instead of a dash when a key is saved but unused.

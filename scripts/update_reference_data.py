@@ -4,6 +4,7 @@
     uv run python scripts/update_reference_data.py nj --year 2025  # NJ town effective rates
     uv run python scripts/update_reference_data.py census --year 2024 --key KEY  # county rates
     uv run python scripts/update_reference_data.py scf --year 2025  # SCF net worth by age
+    uv run python scripts/update_reference_data.py places --year 2024  # town names, for typing
 
 Downloads go to a temporary folder and are treated as untrusted data: they are parsed,
 never executed. Only derived JSON is written to src/pyggy/reference_data/.
@@ -13,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import gzip
 import io
 import json
 import re
@@ -396,13 +398,87 @@ def scf(args: argparse.Namespace) -> int:
     return 0
 
 
+# -- Census Gazetteer: every town's name, for the town box's suggestions ---------------
+
+GAZ_URL = "https://www2.census.gov/geo/docs/maps-data/data/gazetteer/{year}_Gazetteer/{year}_Gaz_{kind}_national.zip"
+# Endings the Census adds to a name ("Montclair township", "Abbeville city").
+_PLACE_ENDINGS = re.compile(
+    r"\s+(city and borough|consolidated government|unified government|metro government|"
+    r"metropolitan government|urban county|charter township|township|borough|village|town|"
+    r"city|CDP|municipality|plantation|comunidad|zona urbana|corporation)(\s*\(balance\))?$",
+    re.IGNORECASE,
+)
+
+
+def gazetteer_names(text: str, kind: str) -> set[tuple[str, str]]:
+    """(name, state) pairs from a Gazetteer file. Places: every one. County subdivisions:
+    only working governments (townships in NJ, PA, NY, New England and the Midwest), which
+    are towns people search for but aren't Census places."""
+    rows = csv.DictReader(io.StringIO(text), delimiter="\t")
+    out: set[tuple[str, str]] = set()
+    for row in rows:
+        r = {k.strip(): (v or "").strip() for k, v in row.items() if k}
+        if kind == "cousubs" and r.get("FUNCSTAT") != "A":
+            continue
+        name = _PLACE_ENDINGS.sub("", r["NAME"]).strip()
+        if name and not name.lower().startswith(("unorganized", "district ")):
+            out.add((name, r["USPS"]))
+    return out
+
+
+def places(args: argparse.Namespace) -> int:
+    names: set[tuple[str, str]] = set()
+    with tempfile.TemporaryDirectory(prefix="pyggy-gaz-") as tmp:
+        for kind in ("place", "cousubs"):
+            url = GAZ_URL.format(year=args.year, kind=kind)
+            with zipfile.ZipFile(fetch(url, Path(tmp) / f"{kind}.zip")) as z:
+                text = z.read(z.namelist()[0]).decode("latin-1")
+            names |= gazetteer_names(text, kind)
+    if len(names) < 40000:
+        print(f"only {len(names)} towns; check the Gazetteer layout", file=sys.stderr)
+        return 1
+    by_state: dict[str, list[str]] = {}
+    for name, state in sorted(names):
+        by_state.setdefault(state, []).append(name)
+    body = {
+        "dataset": "us_places",
+        "schema": 1,
+        "version": f"{args.year}.1",
+        "retrieved": TODAY,
+        "sources": [
+            {
+                "name": f"U.S. Census Bureau, {args.year} Gazetteer Files: places and "
+                "county subdivisions (public domain)",
+                "url": GAZ_URL.format(year=args.year, kind="place"),
+            }
+        ],
+        "notes": [
+            "Names only, for suggestions while typing a town. Census endings such as "
+            "'township' or 'city' are dropped; a name may appear once per state.",
+        ],
+        "states": by_state,
+    }
+    # Gzipped: ~41,000 names would be the repo's biggest file as plain JSON.
+    path = DATA / "places" / f"us_places_{args.year}.json.gz"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    raw = json.dumps(body, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    path.write_bytes(gzip.compress(raw, mtime=0))
+    print(f"wrote {path.relative_to(ROOT)}")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("verify-irs").set_defaults(fn=verify_irs)
-    for name, fn, default in (("nj", nj, 2025), ("census", census, 2024), ("scf", scf, 2025)):
+    for name, fn, default in (
+        ("nj", nj, 2025),
+        ("census", census, 2024),
+        ("scf", scf, 2025),
+        ("places", places, 2024),
+    ):
         p = sub.add_parser(name)
         p.add_argument("--year", type=int, default=default)
         if name == "census":
