@@ -371,7 +371,7 @@ class FinancesPage(TabPage):
             self.left_fig.set_text(fmt.money(left, hidden=hide), hidden=hide)
             self.left_of.setText(f"of {fmt.money(budget, hidden=hide)} for {month}")
         days = view.pace.days_left
-        per_day = left / days if days > 0 else None
+        per_day = left / days if days > 0 and getattr(view, "budget_ready", True) else None
         self.left_day.setText(
             f"About {fmt.money(per_day, hidden=hide)} a day for the next {days} days"
             if per_day is not None and per_day > 0

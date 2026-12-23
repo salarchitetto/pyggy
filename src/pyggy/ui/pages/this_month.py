@@ -137,14 +137,18 @@ class ThisMonthPage(TabPage):
             )
         self.t_spent.set(
             fmt.money(f.spent, hidden=hide),
-            f"of {fmt.money(f.budget, hidden=hide)} budget, after paybacks",
+            f"of {fmt.money(f.budget, hidden=hide)} budget, after paybacks"
+            if f.budget_ready
+            else "after money paid back to you",
             when,
             hidden=hide,
         )
         self.t_pace.set(
             fmt.money(f.pace.projected, hidden=hide),
             f"{fmt.money(abs(f.pace.difference), hidden=hide)} "
-            f"{'under' if f.pace.difference >= 0 else 'over'} budget",
+            f"{'under' if f.pace.difference >= 0 else 'over'} budget"
+            if f.budget_ready
+            else "by the end of the month, at this pace",
             when,
             estimate=True,
             hidden=hide,
@@ -152,15 +156,22 @@ class ThisMonthPage(TabPage):
         bills = f.bills_due
         to_pay = sum(1 for b in bills if "card" in b.name.lower())
         n_bills = f"{len(bills)} bill{'' if len(bills) == 1 else 's'}"
-        self.t_bills.set(
-            fmt.money(sum((b.amount for b in bills), Decimal(0)), hidden=hide),
-            f"{n_bills}, {to_pay} need{'s' if to_pay == 1 else ''} you to pay it"
-            if to_pay
-            else (f"{n_bills}, all on autopay" if len(bills) != 1 else "1 bill, on autopay"),
-            when,
-            estimate=True,
-            hidden=hide,
-        )
+        if not bills and not f.bills:
+            self.t_bills.set(
+                "–",
+                "Repeating bills show once Pyggy has seen each one paid a few times",
+                when,
+            )
+        else:
+            self.t_bills.set(
+                fmt.money(sum((b.amount for b in bills), Decimal(0)), hidden=hide),
+                f"{n_bills}, {to_pay} need{'s' if to_pay == 1 else ''} you to pay it"
+                if to_pay
+                else (f"{n_bills}, all on autopay" if len(bills) != 1 else "1 bill, on autopay"),
+                when,
+                estimate=True,
+                hidden=hide,
+            )
         self._chart(view, hide, when)
         self._categories(view, hide)
         self._forecast(view, hide, when)

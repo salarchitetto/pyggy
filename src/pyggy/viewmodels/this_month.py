@@ -84,7 +84,12 @@ def this_month_summary(view: ThisMonthView, hidden: bool) -> str:
         f"You’ve spent {fmt.money(f.spent, hidden=hidden)} of your "
         f"{fmt.money(f.budget, hidden=hidden)} {month} budget"
     )
-    if f.pace.reliable:
+    if not f.budget_ready:
+        first = (
+            f"You’ve spent {fmt.money(f.spent, hidden=hidden)} in {month} so far. Your budget "
+            "appears once Pyggy has a full month of your spending"
+        )
+    if f.pace.reliable and f.budget_ready:
         diff = f.pace.difference
         first += (
             f", and are on pace to finish {fmt.money(abs(diff), hidden=hidden)} "

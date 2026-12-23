@@ -164,6 +164,17 @@ def summary_text(view: FinancesView, hidden: bool = False) -> str:
 
     parts = []
     change = view.net_worth_change
+    if not view.budget_ready:
+        first = (
+            "Net worth is " + fmt.money(view.net_worth.total, hidden=hidden)
+            if change is None
+            else f"Net worth is {'up' if change >= 0 else 'down'} {money(change)} since "
+            f"{_short_date(view.last_month_end)}"
+        )
+        return (
+            f"{first}. Your budget appears once Pyggy has a full month of your spending; "
+            f"so far this month you’ve spent {money(view.spent)}."
+        )
     if change is None:
         first = "Net worth is " + fmt.money(view.net_worth.total, hidden=hidden)
     else:
@@ -418,8 +429,21 @@ def _flow(
     chosen = [f for f in flows if keep(f.month)]
     if not chosen or not any(f.take_home for f in chosen):
         return None
+    # Only months where pay has been seen: a year with one month of pay history and twelve
+    # months of investing would show a large, false "left over" below zero.
+    first = min(f.month for f in chosen if f.take_home)
+    if first > min(f.month for f in chosen):
+        chosen = [f for f in chosen if f.month >= first]
+        label = f"Since {calendar.month_name[first.month]} (your history starts there)"
     invested = None
     if profile is not None:
         # Invested by month, without the 401(k): it comes out before take-home pay
-        invested = sum((m.outside_payroll for m in profile.invested.months if keep(m.month)), ZERO)
+        invested = sum(
+            (
+                m.outside_payroll
+                for m in profile.invested.months
+                if keep(m.month) and m.month >= first
+            ),
+            ZERO,
+        )
     return flow_breakdown(chosen, label, period, invested_override=invested)
