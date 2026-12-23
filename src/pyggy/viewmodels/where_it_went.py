@@ -112,6 +112,7 @@ def build_where(
     by_merchant: bool = False,
     large_share: Decimal = LARGE_SHARE,
     profile: Profile | None = None,
+    month_pay: Decimal | None = None,
 ) -> WhereView:
     """With the profile, months and "usual" come from it (after paybacks and rent share),
     so every tab shows the same figures. Without it (tests), from the transactions."""
@@ -214,7 +215,8 @@ def build_where(
         for t in posted
         if t.kind is TxnKind.INCOME and today - timedelta(days=180) <= t.posted <= today
     ]
-    month_pay = sum(incomes, ZERO) / 6 if incomes else ZERO
+    if month_pay is None:  # take-home a month, as Suggestions and Your profile show it
+        month_pay = sum(incomes, ZERO) / 6 if incomes else ZERO
     large = tuple(
         sorted(
             (

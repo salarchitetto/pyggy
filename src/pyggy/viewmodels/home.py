@@ -8,14 +8,23 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from finance_core.home import HomeAssumptions, HomeInputs, max_price, monthly_cost
+from finance_core.home import (
+    HomeAssumptions,
+    HomeInputs,
+    RetirementImpact,
+    max_price,
+    monthly_cost,
+    retirement_impact,
+)
 from finance_core.home_search import HomeSearch
 from finance_core.reference import CountyRate, TownRate, property_tax_rate
+from finance_core.retirement import enough_target
 from finance_core.tax import FilingStatus, TaxYear, choose_year, filing_status_for_year
 
 ZERO = Decimal(0)
 DEFAULT_RATE = Decimal("0.065")
 DEFAULT_TAX = Decimal("0.02")
+OUTLOOK_MONTHS = 720  # as far ahead as Retirement looks
 
 
 @dataclass(frozen=True)
@@ -75,6 +84,58 @@ class HomeData:
     assumptions: HomeAssumptions = field(default_factory=HomeAssumptions)
     zillow_month: str = ""
     filtered_out: int = 0  # saved homes hidden by what you're looking for
+    # Rent before a partner's share comes off (Finances shows the share you pay)
+    rent_is_household: bool = False
+    # Retirement's settings, so "keep renting" reaches "enough" the year Retirement says
+    growth: Decimal = Decimal("0.07")
+    inflation: Decimal = Decimal("0.025")
+    enough_multiple: Decimal = Decimal(25)
+    lumps: tuple[Any, ...] = ()  # college draws, as on Retirement
+    freed_childcare: tuple[tuple[int, Decimal], ...] = ()  # invested only when ticked
+
+    @property
+    def enough(self) -> Decimal:
+        """Retirement's "enough": its multiple of yearly spending in retirement."""
+        return enough_target(self.retirement_spending, self.enough_multiple)
+
+    def impact(
+        self,
+        inputs: HomeInputs,
+        *,
+        invest_freed: bool = False,
+        partner_monthly: Decimal = ZERO,
+    ) -> RetirementImpact:
+        """Keep renting vs buy, from the same start as Retirement (invested, investing a
+        month, growth, inflation, college draws and the two ticks), so "keep renting" reaches
+        "enough" in the year Retirement and Today show."""
+        extra = list(self.freed_childcare) if invest_freed else []
+        if partner_monthly:
+            extra.append((1, partner_monthly))
+        return retirement_impact(
+            inputs,
+            invested=self.invested,
+            monthly_invest=self.monthly_invest,
+            rent=self.rent,
+            growth=self.growth,
+            inflation=self.inflation,
+            enough=self.enough,
+            start_year=self.today.year,
+            months=OUTLOOK_MONTHS,
+            lumps=self.lumps,
+            extra=extra,
+            start=self.today,
+        )
+
+    @property
+    def rent_label(self) -> str:
+        """What the rent figure is: the whole rent when a partner pays part of it."""
+        return "household rent" if self.rent_is_household else "rent"
+
+    @property
+    def emergency_fund(self) -> Decimal:
+        """Cash kept back for emergencies: the months the household chose in setup, or 6,
+        of spending in a usual month."""
+        return self.monthly_spending * self.assumptions.emergency_months
 
     @property
     def search(self) -> HomeSearch:
@@ -93,6 +154,16 @@ class HomeData:
     def monthly_limit(self) -> Decimal:
         saved = self.settings.get("monthly_limit")
         return Decimal(str(saved)) if saved else (self.rent * Decimal("1.4")).quantize(Decimal(100))
+
+
+def _emergency_months(profile: Mapping[str, Any]) -> int:
+    """The emergency cushion the household chose in setup, else 6 months."""
+    default = HomeAssumptions().emergency_months
+    try:
+        months = int(str(profile.get("emergency_months") or "").split()[0])
+    except (ValueError, IndexError):
+        return default
+    return months if months > 0 else default
 
 
 def _gross(profile: Mapping[str, Any]) -> Decimal:
@@ -145,7 +216,12 @@ def build_home(
     listings_raw: Sequence[Any],
     nj_towns: Sequence[TownRate],
     counties: Sequence[CountyRate],
+    rent_is_household: bool = False,
+    retirement: Any = None,
 ) -> HomeData:
+    """``rent``: rent in a usual month, the household's whole rent (``rent_is_household``)
+    when a partner pays part. ``retirement``: Retirement's data, for its growth, inflation,
+    "enough" multiple and college draws."""
     partner = profile.get("partner") if isinstance(profile.get("partner"), dict) else None
     share = Decimal(1)
     if partner and partner.get("rent_share_pct"):
@@ -180,6 +256,19 @@ def build_home(
         ltcg_rate=_ltcg_rate(profile, tax_years, today),
         towns=(),
         listings=(),
+        assumptions=HomeAssumptions(emergency_months=_emergency_months(profile)),
+        rent_is_household=rent_is_household,
+        **(
+            {
+                "growth": retirement.growth_default,
+                "inflation": retirement.inflation,
+                "enough_multiple": retirement.enough_multiple,
+                "lumps": tuple(retirement.college_lumps),
+                "freed_childcare": tuple(retirement.freed_childcare),
+            }
+            if retirement is not None
+            else {}
+        ),
     )
     down = Decimal(str(settings.get("down_pct", "0.10")))
     chosen_rate = Decimal(str(settings["rate"])) if settings.get("rate") else rate

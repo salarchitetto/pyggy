@@ -151,7 +151,7 @@ def money_in_by_month(
     tax_years: Mapping[int, Any],
 ) -> tuple[dict[Month, dict[str, Decimal]], list[Any]]:
     """(money in by month and kind, the bank transfers recognised as IRA contributions)."""
-    from finance_core.invested import ira_from_bank
+    from finance_core.invested import IraTransfer, ira_from_bank
     from finance_core.models import TxnKind
     from pyggy.viewmodels.whatif import account_of
 
@@ -166,7 +166,21 @@ def money_in_by_month(
         and accounts.get(t.account_id) is not None
         and accounts[t.account_id].is_cash
     ]
-    ira = ira_from_bank(transfers, possible)
+    recognised = ira_from_bank(transfers, possible)
+    # Money seen arriving in an IRA from the bank (the IRA's side of the transfer): an IRA
+    # contribution whatever the amount, as the IRA limit tracker counts it, so Retirement's
+    # IRA column and the limit card agree. Never the same money twice.
+    landed = [
+        IraTransfer(t.posted, t.amount, t.posted.year)
+        for t in posted
+        if t.kind is TxnKind.INVESTMENT_CONTRIBUTION
+        and t.amount > 0
+        and not t.pending
+        and accounts.get(t.account_id) is not None
+        and account_of(accounts[t.account_id]) == "ira"
+        and not any(r.amount == t.amount and abs((r.day - t.posted).days) <= 5 for r in recognised)
+    ]
+    ira = [*recognised, *landed]
     months = list(money.invested.months) if money is not None else []
     per_month = by_month_and_kind(months, accounts, checking_to_investments(money), ira, caps)
     return per_month, ira
@@ -348,3 +362,62 @@ def monthly_pace(
 def kinds_in(rows: Sequence[YearPlan]) -> list[str]:
     seen = {k for r in rows for k, v in r.by_kind.items() if v}
     return [k for k in KINDS if k in seen]
+
+
+@dataclass(frozen=True)
+class InvestedRow:
+    """One month on Money invested, from money in by month (the figure Retirement and
+    Finances use): what came from pay (401(k)), from the bank (IRA, brokerage, other) and the
+    employer's match. Reinvested dividends are shown beside it, as growth, not new money."""
+
+    month: Month
+    k401: Decimal
+    from_bank: Decimal
+    match: Decimal
+    reinvested: Decimal = ZERO
+
+    @property
+    def from_you(self) -> Decimal:
+        return self.k401 + self.from_bank
+
+    @property
+    def total(self) -> Decimal:
+        return self.from_you + self.match
+
+
+def invested_rows(
+    per_month: Mapping[Month, Mapping[str, Decimal]],
+    invested_months: Sequence[Any],
+    year: int,
+) -> list[InvestedRow]:
+    """Every month of ``year`` with money in or dividends reinvested, oldest first."""
+    reinvested = {m.month: m.reinvested for m in invested_months if m.month.year == year}
+    months = sorted({m for m in per_month if m.year == year} | set(reinvested))
+    rows = []
+    for m in months:
+        kinds = per_month.get(m, {})
+        rows.append(
+            InvestedRow(
+                m,
+                kinds.get("401(k)", ZERO),
+                sum((kinds.get(k, ZERO) for k in OUTSIDE_PAY), ZERO),
+                kinds.get("Employer match", ZERO),
+                reinvested.get(m, ZERO),
+            )
+        )
+    return rows
+
+
+def invested_years(per_month: Mapping[Month, Mapping[str, Decimal]]) -> list[int]:
+    """Years with money in, newest first."""
+    return sorted({m.year for m, kinds in per_month.items() if any(kinds.values())}, reverse=True)
+
+
+def by_kind(per_month: Mapping[Month, Mapping[str, Decimal]], year: int) -> dict[str, Decimal]:
+    """Money in over ``year`` by kind (401(k), Employer match, IRA, Brokerage, Other)."""
+    out: dict[str, Decimal] = defaultdict(lambda: ZERO)
+    for m, kinds in per_month.items():
+        if m.year == year:
+            for k, v in kinds.items():
+                out[k] += v
+    return {k: v for k, v in out.items() if v}

@@ -20,6 +20,7 @@ from pyggy.ui.pages.investments import scroll_body
 from pyggy.ui.tab_host import TabPage, UiState
 from pyggy.ui.widgets import Card, SegmentedSwitch, Summary, Tile, label
 from pyggy.viewmodels import format as fmt
+from pyggy.viewmodels.retirement_view import by_kind, invested_rows, invested_years
 from pyggy.viewmodels.snapshot import AppSnapshot
 
 if TYPE_CHECKING:
@@ -62,8 +63,8 @@ class InvestedPage(TabPage):
         lay.addWidget(self.months)
         row = QHBoxLayout()
         row.setSpacing(8)
-        self.by_account = Card("By account")
-        self.acct_table = make_table(["Account", "From you", "Match", "New money", "Share"])
+        self.by_account = Card("By kind of account")
+        self.acct_table = make_table(["Kind", "From you", "Match", "New money", "Share"])
         self.by_account.body.addWidget(self.acct_table)
         self.counts = Card("What counts")
         self.counts_text = label("", wrap=True)
@@ -78,7 +79,7 @@ class InvestedPage(TabPage):
         money = snapshot.money
         if money is None:
             return
-        years = sorted({m.month.year for m in money.invested.months if m.total}, reverse=True)
+        years = invested_years(snapshot.money_in)
         if years and years != self.years:
             self.years = years
             self.year_switch.blockSignals(True)
@@ -97,9 +98,10 @@ class InvestedPage(TabPage):
             return
         hide = self.ui.hide_amounts
         year = self.years[min(self.year_switch.current(), len(self.years) - 1)]
-        months = [m for m in money.invested.months if m.month.year == year]
+        # Money in by month: the same figures as Retirement and Finances (and savings rate)
+        months = invested_rows(snap.money_in, money.invested.months, year)
         total = sum((m.total for m in months), ZERO)
-        you = sum((m.from_pay for m in months), ZERO)
+        you = sum((m.from_you for m in months), ZERO)
         match = sum((m.match for m in months), ZERO)
         dividends = sum((m.reinvested for m in months), ZERO)
         k401 = sum((m.k401 for m in months), ZERO)
@@ -149,7 +151,7 @@ class InvestedPage(TabPage):
         for i, m in enumerate(months):
             cells = [
                 calendar.month_name[m.month.month],
-                fmt.thousands(m.from_pay, hidden=hide),
+                fmt.thousands(m.from_you, hidden=hide),
                 fmt.thousands(m.match, hidden=hide),
                 fmt.thousands(m.total, hidden=hide),
                 fmt.thousands(m.reinvested, hidden=hide),
@@ -157,13 +159,14 @@ class InvestedPage(TabPage):
             for c, text in enumerate(cells):
                 self.month_table.setItem(i, c, _item(text, c > 0))
         _fit(self.month_table, len(months))
+        kinds = by_kind(snap.money_in, year)
         by: dict[str, list[Decimal]] = {}
-        for m in months:
-            for acct, a in m.by_account.items():
-                row = by.setdefault(acct, [ZERO, ZERO])
-                row[0] += a.from_you
-                row[1] += a.match
-        names = {r.account.id: r.account.name for r in snap.accounts}
+        for kind, amount in kinds.items():
+            if kind == "Employer match":
+                by.setdefault("401(k)", [ZERO, ZERO])[1] += amount
+            else:
+                by.setdefault(kind, [ZERO, ZERO])[0] += amount
+        names = {"Other": "Other accounts"}
         rows = sorted(by.items(), key=lambda kv: kv[1][0] + kv[1][1], reverse=True)
         self.acct_table.setRowCount(len(rows) + 1)
         for i, (acct, (y_, m_)) in enumerate(rows):

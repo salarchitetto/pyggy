@@ -290,6 +290,7 @@ class WhereItWentPage(TabPage):
             review_count=len(snap.review),
             large_share=Decimal(str((snap.assumptions or {}).get("large_share", "0.05"))),
             profile=snap.money,
+            month_pay=snap.planner.month_take_home if snap.planner else None,
         )
 
     def _year(self) -> YearView | None:

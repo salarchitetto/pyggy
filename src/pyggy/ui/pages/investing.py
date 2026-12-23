@@ -201,11 +201,13 @@ class HoldingsView(QWidget):
         when = fmt.when_short(data.as_of, now, comma=True)  # type: ignore[arg-type]
         testing = bool(self.tests)
         when = "Test prices" if testing else when
-        known = t.count - t.missing_cost
-        self.t_value.set(fmt.money(t.value, hidden=hide), f"{t.count} holdings", when, hidden=hide)
+        from pyggy.viewmodels.investing import holding_counts
+
+        count, known, missing = holding_counts(positions)  # the rows the Holdings table shows
+        self.t_value.set(fmt.money(t.value, hidden=hide), f"{count} holdings", when, hidden=hide)
         self.t_paid.set(
             fmt.money(t.cost, hidden=hide),
-            f"{t.missing_cost} without a cost" if t.missing_cost else "Every holding has a cost",
+            f"{missing} without a cost" if missing else "Every holding has a cost",
             when,
             hidden=hide,
         )
@@ -227,9 +229,11 @@ class HoldingsView(QWidget):
 
     def _holdings(self, positions: list[Position], t: PositionTotals, hide: bool) -> None:
         self._loading = True
-        missing = [p for p in positions if p.cost is None and p.security.type != "balance"]
+        from pyggy.viewmodels.investing import holding_counts
+
+        missing = holding_counts(positions)[2]  # rows, as the table and the tile count them
         self.hold_note.setText(
-            f"Enter what you paid for {len(missing)} holding{'s' if len(missing) != 1 else ''} "
+            f"Enter what you paid for {missing} holding{'s' if missing != 1 else ''} "
             "(double-click “$ paid”) to see its gain. It saves to Retirement and Investments."
             if missing
             else ""

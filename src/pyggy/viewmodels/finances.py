@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import calendar
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
@@ -13,6 +13,7 @@ from finance_core.cashflow import CashRunway, MonthlyCashFlow
 from finance_core.dates import Month
 from finance_core.ledger.real_spending import MonthlySpending
 from finance_core.models import Account, BalanceSnapshot, Transaction, TxnKind
+from finance_core.month_ahead import PaceBreakdown, pace_breakdown
 from finance_core.networth import NetWorth, latest_snapshots, net_worth
 from finance_core.profile import Profile
 from finance_core.recurring import Bill, due_within, find_bills
@@ -119,12 +120,31 @@ class FinancesView:
     flow_month: FlowBreakdown | None = None
     # invested each month from the bank (IRA, brokerage): the same figure in every view
     invested_by_month: Mapping[Month, Decimal] = field(default_factory=dict)
+    k401_by_month: Mapping[Month, Decimal] = field(default_factory=dict)  # with the match
+    money_in_known: bool = False  # the two above came from money in by month
     notes: tuple[str, ...] = field(default_factory=tuple)
     budget_ready: bool = True  # False until there's a full month of every account's spending
+    # How the month's pace is worked out (This month shows each line); ``pace.projected`` is
+    # its total, so Finances, This month, Today and the assistant give one "on pace" figure.
+    pace_breakdown: PaceBreakdown | None = None
 
     @property
     def budget(self) -> Decimal:
         return self.pace.budget
+
+    def month_invested(self, f: MonthlyCashFlow) -> Decimal:
+        """Invested from the bank in a month (IRA, brokerage): money in by month, the figure
+        "Where your pay went" and Retirement use (nothing for a month with none)."""
+        if self.money_in_known:
+            return self.invested_by_month.get(f.month, ZERO)
+        return f.invested_from_checking
+
+    def month_401k(self, f: MonthlyCashFlow) -> Decimal:
+        """The 401(k) and match in a month, as Retirement counts them (from the paycheck
+        settings, or the plan's own records when there are none)."""
+        if self.money_in_known:
+            return self.k401_by_month.get(f.month, ZERO)
+        return f.k401
 
     @property
     def spent(self) -> Decimal:
@@ -303,6 +323,7 @@ def build_finances(
     reauth_banks: Iterable[str] = (),
     profile: Profile | None = None,
     invested_outside_pay: Mapping[Month, Decimal] | None = None,
+    k401_by_month: Mapping[Month, Decimal] | None = None,
 ) -> FinancesView:
     today = now.astimezone().date()
     month = Month.of(today)
@@ -339,11 +360,16 @@ def build_finances(
     )
     rows = group_small(category_budgets(this_month, history, user_budgets, typical))
     budget_total = sum((r.budget for r in rows), ZERO)
-    pace = month_pace(today, this_month.real, budget_total, posted)  # after paybacks
-
     by_id = {a.id: a for a in accounts}
     bills = find_bills(posted, by_id, today)
     due = due_within(bills, today)
+    # On pace: spent so far, bills still due, and everyday spending at this month's rate. One
+    # figure, worked out once here (This month shows how).
+    breakdown = pace_breakdown(today, this_month.real, posted, by_id, bills)  # after paybacks
+    pace = replace(
+        month_pace(today, this_month.real, budget_total, posted),
+        projected=breakdown.projected.quantize(Decimal("0.01")),
+    )
 
     until = None
     if runway.months is not None:
@@ -384,6 +410,7 @@ def build_finances(
         and by_id[t.account_id].is_cash
     )
     return FinancesView(
+        pace_breakdown=breakdown,
         budget_ready=profile is None or profile.full_months >= 1,
         today=today,
         has_data=bool(nw.lines),
@@ -401,6 +428,8 @@ def build_finances(
         year=today.year,
         year_flows=tuple(year_flows),
         invested_by_month=dict(invested_outside_pay or {}),
+        k401_by_month=dict(k401_by_month or {}),
+        money_in_known=invested_outside_pay is not None,
         paychecks_this_month=paychecks,
         accounts=tuple(lines),
         reauth_banks=tuple(reauth_banks),

@@ -621,10 +621,13 @@ def year_summary(v: YearView, hidden: bool) -> str:
     if v.total <= 0 or not v.groups:
         return f"No spending recorded {where} yet." if v.so_far else f"No spending {where}."
     top = v.groups[0]
+    # Finances and This month count spending after friends pay you back; say so when this
+    # figure is before that, so the same words never carry two amounts.
+    before = " before friends paid you back" if v.paid_back > 0 else ""
     text = (
-        f"You’ve spent {fmt.money(v.total, hidden=hidden)} {where} so far. "
+        f"You’ve spent {fmt.money(v.total, hidden=hidden)} {where} so far{before}. "
         if v.so_far
-        else f"You spent {fmt.money(v.total, hidden=hidden)} {where}. "
+        else f"You spent {fmt.money(v.total, hidden=hidden)} {where}{before}. "
     ) + f"{top.name} is the biggest share, at {top.share:.0%}"
     if len(v.groups) > 1:
         second = v.groups[1]

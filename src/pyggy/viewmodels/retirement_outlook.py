@@ -176,17 +176,28 @@ class SavingsRate:
     months: int  # months with pay that went into it
 
 
-def savings_rate(money_months: Sequence[Any], today: date) -> SavingsRate | None:
+def savings_rate(
+    money_months: Sequence[Any],
+    today: date,
+    money_in: Mapping[Month, Mapping[str, Decimal]] | None = None,
+) -> SavingsRate | None:
     """Invested (with the match) as a share of take-home pay plus what payroll put in, this
-    year, counting only months where pay was seen (a month without pay would inflate it)."""
+    year, counting only months where pay was seen (a month without pay would inflate it).
+    ``money_in``: money in by month and kind (``retirement_view.money_in_by_month``), the
+    invested figure Retirement, Finances and Money invested show; given, it's used here too."""
     now = Month.of(today)
     used = [
         m for m in money_months if m.month.year == today.year and m.month <= now and m.take_home > 0
     ]
     if not used:
         return None
-    invested = sum((m.invested for m in used), ZERO)
-    payroll = sum((m.invested - m.invested_outside_payroll for m in used), ZERO)
+    if money_in is not None:
+        kinds = [money_in.get(m.month, {}) for m in used]
+        invested = sum((sum(k.values(), ZERO) for k in kinds), ZERO)
+        payroll = sum((k.get("401(k)", ZERO) + k.get("Employer match", ZERO) for k in kinds), ZERO)
+    else:
+        invested = sum((m.invested for m in used), ZERO)
+        payroll = sum((m.invested - m.invested_outside_payroll for m in used), ZERO)
     base = sum((m.take_home for m in used), ZERO) + payroll
     return None if base <= 0 else SavingsRate(invested / base, today.year, len(used))
 
