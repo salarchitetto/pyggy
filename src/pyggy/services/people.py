@@ -174,3 +174,19 @@ def _delete_account_history(db: Database, account_id: str) -> None:
 
 def describe(people_list: list[Person]) -> dict[str, Any]:
     return {f"person{p.number}": p.label() for p in people_list}
+
+
+def merge_household_form(current: dict[str, Any], form: dict[str, Any]) -> dict[str, Any]:
+    """The profile after Household's Save: the form's fields replace theirs, and everything the
+    form doesn't show (setup answers: the 401(k), kids' ages, homes, take-home...) is kept.
+    The partner's details merge the same way; turning the partner off clears them."""
+    merged = {**current, **form}
+    old_partner, new_partner = current.get("partner"), form.get("partner")
+    if isinstance(old_partner, dict) and isinstance(new_partner, dict):
+        merged["partner"] = {**old_partner, **new_partner}
+    return merged
+
+
+def save_household_form(db: Database, form: dict[str, Any]) -> None:
+    current = dict(planning.get_setting(db, "profile", {}) or {})
+    planning.set_setting(db, "profile", merge_household_form(current, form))

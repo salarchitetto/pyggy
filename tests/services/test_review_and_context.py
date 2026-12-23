@@ -75,3 +75,33 @@ def test_real_context_with_passphrase_when_no_keychain(tmp_path, monkeypatch):
     with pytest.raises(WrongKeyError):
         context.open_real_context(lambda creating: "wrong passphrase!")
     assert context.open_real_context(lambda creating: None) is None
+
+
+def test_household_save_keeps_the_setup_answers_it_doesnt_show(db):
+    """Saving Household once wiped the 401(k) answer, kids' ages and homes from setup."""
+    from pyggy.services.people import save_household_form
+    from pyggy.storage.repos import planning
+
+    planning.set_setting(
+        db,
+        "profile",
+        {
+            "name": "Sam",
+            "match": {"answer": "Yes", "per_paycheck": "900", "pct": "4"},
+            "kids": [{"age": 3}],
+            "homes": {"buy": True},
+            "interview_done": "2026-12-01",
+            "partner": {"name": "Alex", "gross_income": "90000", "pay_steady": True},
+        },
+    )
+    save_household_form(
+        db,
+        {"name": "Sam", "state": "NJ", "partner": {"name": "Alex", "gross_income": "95000"}},
+    )
+    p = planning.get_setting(db, "profile", {})
+    assert p["match"]["per_paycheck"] == "900" and p["kids"] == [{"age": 3}]
+    assert p["homes"] == {"buy": True} and p["interview_done"] == "2026-12-01"
+    assert p["state"] == "NJ" and p["partner"]["gross_income"] == "95000"
+    assert p["partner"]["pay_steady"] is True
+    save_household_form(db, {"partner": None})
+    assert planning.get_setting(db, "profile", {})["partner"] is None

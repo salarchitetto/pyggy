@@ -840,3 +840,12 @@ household's complete data. Fixes:
   card keeps the whole year's twelve bars with the picked month standing out, so the month sits
   in its year. Per-month pace is left off for a single month.
 - The market what-if (Retirement and Investments) starts at 0%, today's market, instead of −20%.
+
+## Household's Save keeps setup's answers (2026-12-23)
+
+- Saving Household replaced the whole profile with the form's seven fields, dropping every setup
+  answer it doesn't show (401(k) per paycheck and match, kids' ages, homes, take-home, whether
+  setup was done...). Without the 401(k) answer, Retirement's limits showed 0%. Save now changes
+  only the form's fields (the partner's details merge the same way).
+- Lost answers are still in setting_history; restoring them on a real database needs the
+  person's OK.

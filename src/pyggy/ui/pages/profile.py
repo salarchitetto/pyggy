@@ -30,6 +30,7 @@ from finance_core.dates import PayFrequency
 from finance_core.models import Owner
 from finance_core.payroll import PayrollConfig
 from pyggy.importers.networth_sheet import parse_money
+from pyggy.services import people as people_service
 from pyggy.storage.db import Database
 from pyggy.storage.repos import planning
 from pyggy.ui import theme
@@ -306,7 +307,8 @@ class ProfilePage(TabPage):
 
         def work(db: Database) -> None:
             with db.transaction():
-                planning.set_setting(db, "profile", profile)
+                # Only the fields on this screen change; setup's other answers stay.
+                people_service.save_household_form(db, profile)
                 for owner, config in paychecks:
                     if config is None:
                         planning.delete_payroll(db, ids[owner])
