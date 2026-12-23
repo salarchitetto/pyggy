@@ -2,20 +2,25 @@
 
 from __future__ import annotations
 
-import uuid
 from collections.abc import Callable
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPaintEvent, QPen
-from PySide6.QtWidgets import QHBoxLayout, QTableWidget, QTableWidgetItem, QWidget
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QSizePolicy,
+    QTableWidget,
+    QTableWidgetItem,
+    QWidget,
+)
 
 from finance_core.goals import Goal, summary
 from pyggy.storage.repos import planning
 from pyggy.ui import theme
-from pyggy.ui.dialogs import ask_text
+from pyggy.ui.goal_dialog import EXAMPLES, GoalDialog
 from pyggy.ui.pages.common import METER_ROLE, MeterDelegate, make_table
 from pyggy.ui.pages.investing import _fit, _item
 from pyggy.ui.pages.investments import scroll_body
@@ -83,6 +88,7 @@ class GoalsPage(TabPage):
         super().__init__(window)
         self.snapshot: AppSnapshot | None = None
         self._loading = False
+        self.add_button = button("Add a goal…", self._add, kind="primary")
         lay = scroll_body(self)
         self.summary = Summary()
         lay.addWidget(self.summary)
@@ -107,8 +113,24 @@ class GoalsPage(TabPage):
         lay.addWidget(self.when)
         row = QHBoxLayout()
         row.setSpacing(8)
+        # Nothing yet: say what goals are for, with the way to add one right there.
+        self.empty = Card("No goals yet")
+        self.empty.body.addWidget(
+            label(
+                f"Save toward something with a target and a date. {EXAMPLES} Pyggy shows "
+                "when you’ll get there at the pace you set, and what’s set aside for it.",
+                muted=True,
+                wrap=True,
+            )
+        )
+        empty_row = QHBoxLayout()
+        empty_row.addWidget(button("Add your first goal…", self._add, kind="primary"))
+        empty_row.addStretch(1)
+        self.empty.body.addLayout(empty_row)
+        self.empty.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
+        lay.addWidget(self.empty)
         self.list_card = Card("Your goals")
-        self.list_card.add_header_widget(button("Add a goal…", self._add))
+        self.list_card.add_header_widget(button("Add a goal…", self._add, kind="primary"))
         self.whose_button = button("Whose is it…", self._whose)
         self.list_card.add_header_widget(self.whose_button)
         self.list_card.add_header_widget(button("Remove", self._remove))
@@ -138,11 +160,16 @@ class GoalsPage(TabPage):
         lay.addLayout(row)
         lay.addStretch()
 
+    def header_widget(self) -> QWidget | None:
+        return self.add_button
+
     def show_snapshot(self, snapshot: AppSnapshot, ui: UiState) -> None:
         self.snapshot = snapshot
         p = snapshot.planner
         if p is None:
             return
+        self.empty.setVisible(not p.goals)
+        self.when.setVisible(bool(p.goals))
         hide = ui.hide_amounts
         today = p.today
         self.summary.setText(summary(p.goals, today, lambda v: fmt.money(v, hidden=hide)))
@@ -322,44 +349,14 @@ class GoalsPage(TabPage):
         self._change(change, "Saved.")
 
     def _add(self) -> None:
-        text = ask_text(
-            self,
-            "Add a goal",
-            "Name, target, monthly amount and target date, e.g. "
-            "“New laptop, 2400, 200, 2027-09-01”. Date is optional.",
-        )
-        if not text:
+        snap = self.snapshot
+        today = snap.planner.today if snap and snap.planner else datetime.now().astimezone().date()
+        names = fmt.first_names(snap.profile) if snap is not None and snap.two_people else None
+        dialog = GoalDialog(self, today, names, snap.person if snap else None)
+        if not dialog.exec():
             return
-        parts = [p.strip() for p in text.split(",")]
-        try:
-            entry = {
-                "id": uuid.uuid4().hex[:8],
-                "name": parts[0],
-                "saved": "0",
-                "target": str(Decimal(parts[1])),
-                "monthly": str(Decimal(parts[2])),
-            }
-            if len(parts) > 3 and parts[3]:
-                entry["date"] = date.fromisoformat(parts[3]).isoformat()
-        except (IndexError, InvalidOperation, ValueError):
-            self.window_ref.notify("Couldn't read that: name, target, monthly, date.")
-            return
-        if self.snapshot is not None and self.snapshot.two_people:
-            from pyggy.ui.people_dialog import pick_whose
-
-            picked = pick_whose(
-                self,
-                fmt.first_names(self.snapshot.profile),
-                "Whose goal is it?",
-                f"{parts[0]} belongs to:",
-                "Both",
-                self.snapshot.person or 0,
-            )
-            if picked is None:
-                return
-            if picked:
-                entry["whose"] = str(picked)
-        self._change(lambda goals: goals.append(entry), f"Added {parts[0]}.")
+        entry = dialog.entry()
+        self._change(lambda goals: goals.append(entry), dialog.summary())
 
     def _remove(self) -> None:
         row = self.table.currentRow()

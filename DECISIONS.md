@@ -922,3 +922,10 @@ household's complete data. Fixes:
   `Database.transaction` now joins an open one.
 - **Part 2 (app updates) is not built.** Waiting for the owner's OK on the packaging and
   update method.
+
+## Adding a goal (2026-12-23)
+
+- "Add a goal…" is a primary button beside the Goals title and on the Your goals card, and with
+  no goals a "No goals yet" card explains what goals are for with "Add your first goal…".
+- The form asks for the goal's name, target, saved so far, each month, an optional date and,
+  with two people, whose it is (Both or a name). It replaces one comma-separated line.
