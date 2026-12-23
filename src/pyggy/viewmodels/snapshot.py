@@ -508,6 +508,22 @@ def _linked_529(db: Database) -> Decimal | None:
     return sum((latest[a.id].current for a in accts if a.id in latest), Decimal(0))
 
 
+def review_key(row: TxnRow) -> tuple[str, str]:
+    """Flagged transactions that one answer covers: the same question about the same payee.
+    Card payments with no linked card are one question however they're worded: whether a card
+    you pay isn't linked."""
+    from pyggy.services.review import suggested_match_text
+
+    if row.txn.kind is TxnKind.CARD_PAYMENT:
+        return (row.review_reason, "")
+    return (row.review_reason, suggested_match_text(row.txn).casefold())
+
+
+def review_questions(rows: Sequence[TxnRow]) -> int:
+    """How many questions the flagged transactions come to, one per payee and question."""
+    return len({review_key(r) for r in rows if r.needs_review and not r.txn.pending})
+
+
 def _with_pace(r: Any, money_in: Any, profile: Any, now: datetime) -> Any:
     """Investing a month = this year's pace by account, never past the IRS limits, so
     Retirement, When to quit and the year-by-year table all start from the same figure."""
@@ -742,6 +758,7 @@ def _build_today(
         bills=finances.bills,
         money_in=money_in,
         review_count=sum(1 for r in rows if r.needs_review and not r.txn.pending),
+        review_questions=review_questions(rows),
         reauth_banks=[c.institution for c in connections_all if c.status == "needs_reauth"],
         you_pay_soon=you_pay,
         over=over,

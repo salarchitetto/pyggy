@@ -39,6 +39,16 @@ def test_answer_with_rule_applies_to_similar(db):
     assert ledger.list_transactions(db)[0].kind is None  # rule still applies on classify
 
 
+def test_one_answer_tags_the_others_waiting_on_the_same_question(db):
+    """Unmatched card payments are worded differently each time; one answer tags them all."""
+    account_repo.upsert_account(db, CHK)
+    a, b = _txn(1, "EPAYMENT QX7781", "-300"), _txn(2, "AUTOPAY RT22K", "-410")
+    ledger.upsert_transactions(db, [a, b], "test")
+    apply_answer(db, Answer("t1", TxnKind.SPENDING, "Card", True, None), a, ["t2"])
+    result = classify(ledger.list_transactions(db), accounts_by_id([CHK]), ledger.list_rules(db))
+    assert {t.id: t.kind for t in result.posted} == {"t1": TxnKind.SPENDING, "t2": TxnKind.SPENDING}
+
+
 def test_answer_validation(db):
     with pytest.raises(ValueError):
         apply_answer(db, Answer("t1", None, None), _txn(1, "X", "1"))

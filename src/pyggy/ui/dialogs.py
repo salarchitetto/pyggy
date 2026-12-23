@@ -38,7 +38,10 @@ class AnswerDialog(QDialog):
         suggestions: Sequence[TxnKind],
         categories: Sequence[str],
         parent: QWidget | None = None,
+        similar: int = 0,
     ) -> None:
+        """``similar``: other flagged transactions from the same payee. With any, remembering
+        is ticked, so one answer covers them all."""
         super().__init__(parent)
         self.txn = txn
         self.setWindowTitle("Tag transaction")
@@ -68,10 +71,15 @@ class AnswerDialog(QDialog):
         self.category.setPlaceholderText("e.g. Groceries")
         form.addRow("&Category", self.category)
 
-        self.remember = QCheckBox("&Remember for similar transactions (saves a rule)")
+        self.remember = QCheckBox(
+            f"&Remember, and answer the {similar} other{'s' if similar != 1 else ''} like it too"
+            if similar
+            else "&Remember for similar transactions (saves a rule)"
+        )
         self.match_text = QLineEdit(suggested_match_text(txn))
         self.match_text.setEnabled(False)
         self.remember.toggled.connect(self.match_text.setEnabled)
+        self.remember.setChecked(similar > 0)
         form.addRow(self.remember)
         form.addRow("Description contains", self.match_text)
         layout.addLayout(form)

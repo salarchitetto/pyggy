@@ -51,7 +51,7 @@ from pyggy.ui.widgets import (
     tag,
 )
 from pyggy.viewmodels import format as fmt
-from pyggy.viewmodels.snapshot import AppSnapshot
+from pyggy.viewmodels.snapshot import AppSnapshot, review_key
 from pyggy.viewmodels.spending_year import (
     YearView,
     basis_note,
@@ -549,6 +549,14 @@ class WhereItWentPage(TabPage):
         self.stack.setCurrentIndex(3)
         self._render()
 
+    def show_review(self) -> None:
+        """From Today: everything waiting for an answer, at the top of the list."""
+        self.selected_cat = None
+        self.search_box.clear()
+        self.switch.set_current(3)
+        self.stack.setCurrentIndex(3)
+        self._render()
+
     def _pick_category(self, row: int, _col: int) -> None:
         item = self.cats.item(row, 0)
         name = item.text() if item else None
@@ -570,7 +578,9 @@ class WhereItWentPage(TabPage):
             },
         )
         rows = []
-        for r in snap.transactions:
+        # Things to answer first, so none fall past the 300-row cut.
+        ordered = sorted(snap.transactions, key=lambda r: not r.needs_review)
+        for r in ordered:
             if (
                 not self.show_all.isChecked()
                 and r.kind_label not in spending
@@ -584,7 +594,6 @@ class WhereItWentPage(TabPage):
             rows.append(r)
             if len(rows) >= 300:
                 break
-        rows.sort(key=lambda r: not r.needs_review)  # things to answer come first
         self.rows = {r.txn.id: r for r in rows}
         self.tx.setUpdatesEnabled(False)  # one repaint for the whole list, not one per cell
         self.tx.setRowCount(len(rows))
@@ -622,14 +631,37 @@ class WhereItWentPage(TabPage):
         if row is None or row.txn.pending:
             return
         categories = self.snapshot.category_names if self.snapshot else []
+        others: list[str] = []
+        if row.needs_review and self.snapshot:
+            same = review_key(row)
+            others = [
+                r.txn.id
+                for r in self.snapshot.transactions
+                if r.needs_review
+                and not r.txn.pending
+                and r.txn.id != row.txn.id
+                and review_key(r) == same
+            ]
         dialog = AnswerDialog(
-            row.txn, row.account_name, row.review_reason, row.suggestions, categories, self
+            row.txn,
+            row.account_name,
+            row.review_reason,
+            row.suggestions,
+            categories,
+            self,
+            similar=len(others),
         )
         if dialog.exec():
             answer = dialog.answer()
             self.window_ref.write(
-                lambda db: apply_answer(db, answer, row.txn),
-                "Saved. Rule remembered." if answer.remember else "Saved.",
+                lambda db: apply_answer(db, answer, row.txn, others),
+                (
+                    f"Saved, with the {len(others)} others like it."
+                    if answer.remember and others
+                    else "Saved. Rule remembered."
+                    if answer.remember
+                    else "Saved."
+                ),
             )
 
     def _render_large(self, v: WhereView, hide: bool) -> None:

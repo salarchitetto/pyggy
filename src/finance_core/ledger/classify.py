@@ -86,6 +86,8 @@ def _provider_kind(txn: Transaction, account: Account) -> TxnKind | None:
         return TxnKind.CARD_PAYMENT
     if cat.startswith("LOAN_PAYMENTS") and txn.amount < 0 and not account.is_liability:
         return TxnKind.LOAN_PAYMENT
+    if cat.startswith("BANK_FEES") and txn.amount > 0:
+        return TxnKind.REFUND  # a bank refunding its own fee (ATM fees): takes the fee back off
     if cat.startswith("TRANSFER_IN"):
         return TxnKind.OTHER_INFLOW if txn.amount > 0 else None
     if cat.startswith("TRANSFER_OUT"):
@@ -175,6 +177,12 @@ def _fallback_for_rule(txn: Transaction, accounts: Mapping[str, Account]) -> Txn
     return _default_kind(txn, account) if account else TxnKind.UNKNOWN
 
 
+# Money out the bank already names well enough to count as spending without asking: cash from an
+# ATM (Cash), and payments to people through Venmo, Zelle and the like (Sent to people). Money
+# paid back through the same apps is matched to these on its own.
+SETTLED_TRANSFERS_OUT = ("TRANSFER_OUT_WITHDRAWAL", "TRANSFER_OUT_TRANSFER_OUT_FROM_APPS")
+
+
 def _review_reason(txn: Transaction, account: Account, kind: TxnKind) -> ReviewItem | None:
     if account.is_investment:
         return None
@@ -194,7 +202,12 @@ def _review_reason(txn: Transaction, account: Account, kind: TxnKind) -> ReviewI
             "tag the payment as spending so those purchases aren't missed.",
             (TxnKind.CARD_PAYMENT, TxnKind.SPENDING),
         )
-    if txn.amount < 0 and txn.provider_category.upper().startswith("TRANSFER_OUT"):
+    if (
+        txn.amount < 0
+        and txn.provider_category.upper().startswith("TRANSFER_OUT")
+        and kind is not TxnKind.INVESTMENT_CONTRIBUTION  # the bank already said: investing
+        and not txn.provider_category.upper().startswith(SETTLED_TRANSFERS_OUT)
+    ):
         return ReviewItem(
             txn.id,
             "Money sent to someone outside your accounts. Spending, or an investment?",

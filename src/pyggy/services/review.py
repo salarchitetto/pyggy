@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from finance_core.ledger.rules import Direction, Rule
@@ -28,15 +29,17 @@ def suggested_match_text(txn: Transaction) -> str:
     return text or txn.description.strip()
 
 
-def apply_answer(db: Database, answer: Answer, txn: Transaction) -> Rule | None:
-    """Save the user's tag (always wins) and, if asked, a rule for similar transactions."""
+def apply_answer(
+    db: Database, answer: Answer, txn: Transaction, also: Sequence[str] = ()
+) -> Rule | None:
+    """Save the user's tag (always wins) and, if asked, a rule for similar transactions.
+    ``also``: other transactions waiting on the same question, tagged the same way."""
     if answer.kind is None and not answer.category:
         raise ValueError("choose a type or a category")
     rule = None
     with db.transaction():
-        ledger.set_override(
-            db, ledger.Override(answer.transaction_id, answer.kind, answer.category or None)
-        )
+        for tid in (answer.transaction_id, *(also if answer.remember else ())):
+            ledger.set_override(db, ledger.Override(tid, answer.kind, answer.category or None))
         if answer.remember:
             pattern = (answer.match_text or "").strip() or suggested_match_text(txn)
             if len(pattern) < 3:

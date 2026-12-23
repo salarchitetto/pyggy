@@ -793,3 +793,15 @@ household's complete data. Fixes:
   otherwise the limit is spread over the year's paychecks. A year with nothing to go on follows
   the latest year that has.
 - Each year gets its own setting and its own IRS limit (2025 and 2026 differ).
+
+## Fewer review questions (2026-12-23)
+
+- Not asked any more, because the bank already names them and Pyggy counts them: money out the
+  bank calls investing, ATM cash, app payments to people (Venmo, Zelle), and bank fee refunds
+  (now a refund of the fee).
+- Today counts questions, not transactions: one per question and payee. Every unmatched card
+  payment is one question (is there a card you pay that isn't linked?), since Plaid gives them no
+  payee and their wording changes each time.
+- Answering with "Remember" ticked (ticked by default when others share the question) tags all
+  the others waiting on it too. Today's Open goes straight to the list, flagged ones first, and
+  flagged ones no longer fall past the 300-row cut.

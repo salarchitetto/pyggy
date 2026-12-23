@@ -323,6 +323,15 @@ class TodayPage(TabPage):
             [(d.day, d.money_in, d.bills, d.market) for d in v.week], v.today, hide
         )
 
+    def _open(self, tab: str) -> None:
+        if tab != "review":
+            self.window_ref.go_to(tab)
+            return
+        self.window_ref.go_to("where-it-went")
+        show = getattr(self.window_ref.page_for("where-it-went"), "show_review", None)
+        if show is not None:
+            show()
+
     def _needs(self, v: TodayView) -> None:
         _clear(self.need_rows)
         if not v.needs:
@@ -335,7 +344,7 @@ class TodayPage(TabPage):
             words.addWidget(_bold(label(n.title)))
             words.addWidget(label(n.detail, muted=True))
             row.addLayout(words, 1)
-            row.addWidget(button("Open", partial(self.window_ref.go_to, n.tab)))
+            row.addWidget(button("Open", partial(self._open, n.tab)))
             holder = QWidget()
             holder.setLayout(row)
             self.need_rows.addWidget(holder)

@@ -188,6 +188,47 @@ def test_unexplained_inflow_and_checks_need_review(accounts):
     assert kinds(result)["v"] is TxnKind.FRIEND_REPAYMENT
 
 
+def test_what_the_bank_already_names_is_not_asked_about(accounts):
+    """Investing the bank names, ATM cash, app payments to people and fee refunds count
+    without a question; a plain transfer out to someone still asks."""
+    out = "TRANSFER_OUT_"
+    result = classify(
+        [
+            txn(
+                "chk",
+                D,
+                "-500",
+                "BROKER X",
+                id="inv",
+                provider_category=out + "INVESTMENT_AND_RETIREMENT_FUNDS",
+            ),
+            txn("chk", D, "-100", "ATM 123", id="atm", provider_category=out + "WITHDRAWAL"),
+            txn(
+                "chk",
+                D,
+                "-40",
+                "APP PAYMENT",
+                id="app",
+                provider_category=out + "TRANSFER_OUT_FROM_APPS",
+            ),
+            txn("chk", D, "3", "ATM FEE REFUND", id="fee", provider_category="BANK_FEES_ATM_FEES"),
+            txn(
+                "chk",
+                D,
+                "-900",
+                "ONLINE TRANSFER",
+                id="ask",
+                provider_category=out + "OTHER_TRANSFER_OUT",
+            ),
+        ],
+        accounts,
+    )
+    assert {r.transaction_id for r in result.review} == {"ask"}
+    k = kinds(result)
+    assert k["inv"] is TxnKind.INVESTMENT_CONTRIBUTION and k["fee"] is TxnKind.REFUND
+    assert k["atm"] is TxnKind.SPENDING and k["app"] is TxnKind.SPENDING
+
+
 # --- real spending -----------------------------------------------------------
 
 

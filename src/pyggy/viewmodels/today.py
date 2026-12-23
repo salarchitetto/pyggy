@@ -413,6 +413,7 @@ def build_today(
     bills: Sequence[Bill],
     money_in: Sequence[tuple[date, str, Decimal]],
     review_count: int,
+    review_questions: int | None = None,
     reauth_banks: Sequence[str],
     you_pay_soon: Sequence[tuple[str, date, Decimal]],
     over: Sequence[tuple[str, Decimal]],
@@ -437,11 +438,18 @@ def build_today(
             NeedsYou(f"Sign in to {bank} again", "Its balances are out of date.", "connections")
         )
     if review_count:
+        questions = review_questions or review_count
+        many = review_count != questions
         needs.append(
             NeedsYou(
-                f"Check {review_count} purchase{'s' if review_count != 1 else ''}",
-                "Pyggy isn’t sure of the category.",
-                "finances",
+                f"Answer {questions} question{'s' if questions != 1 else ''}",
+                (
+                    f"About {review_count} transactions Pyggy can’t place on its own."
+                    " One answer covers everything from the same payee."
+                    if many
+                    else "Money Pyggy can’t place on its own."
+                ),
+                "review",
             )
         )
     for name, due, amount in you_pay_soon:
