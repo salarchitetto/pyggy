@@ -55,10 +55,7 @@ def test_retirement_years_keep_the_401k_at_its_limit(tmp_path):
     limits = limits_for(
         snap.profile, __import__("pyggy.reference", fromlist=["x"]).tax_years(), today
     )
-    accounts = {a.account.id: a.account for a in snap.accounts}
-    ov = build_outlook(
-        r, list(snap.money.invested.months), accounts, Plan.default(r), today, limits=limits
-    )
+    ov = build_outlook(r, snap.money_in, Plan.default(r), today, limits=limits)
     future = [y for y in ov.years if y.kind == "future"]
     assert future and all(y.by_kind.get("401(k)") == limits["401(k)"] for y in future)
     assert all(y.by_kind.get("IRA", Decimal(0)) <= limits["IRA"] for y in ov.years)

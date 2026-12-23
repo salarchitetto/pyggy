@@ -48,6 +48,7 @@ from pyggy.ui.widgets import Card, Tile, button, label, tag
 from pyggy.viewmodels import format as fmt
 from pyggy.viewmodels import retirement_outlook as ro
 from pyggy.viewmodels.investing import HoldingsData, RetirementData
+from pyggy.viewmodels.retirement_view import OUTSIDE_PAY
 from pyggy.viewmodels.snapshot import AppSnapshot
 
 if TYPE_CHECKING:
@@ -416,21 +417,13 @@ class RetirementPage(HoldingsTabs):
     def _pace(self, snap: AppSnapshot) -> tuple[dict[str, Decimal], dict[str, Decimal]]:
         """This year's pace by kind (capped at the IRS limits), and those limits."""
         from pyggy import reference
-        from pyggy.viewmodels.retirement_view import (
-            annual_pace,
-            by_month_and_kind,
-            checking_to_investments,
-            limits_for,
-        )
+        from pyggy.viewmodels.retirement_view import annual_pace, limits_for
 
         r = snap.retirement
         if r is None:
             return {}, {}
         limits = limits_for(snap.profile or {}, reference.tax_years(), r.today)
-        accounts = {a.account.id: a.account for a in snap.accounts}
-        months = list(snap.money.invested.months) if snap.money else []
-        per_month = by_month_and_kind(months, accounts, checking_to_investments(snap.money))
-        return annual_pace(per_month, r.today, limits), limits
+        return annual_pace(snap.money_in, r.today, limits), limits
 
     def show_whatif(self, title: str, change: Decimal, more: Decimal) -> None:
         """ "Open in Retirement" from the assistant: every input carried over. Saves nothing."""
@@ -452,7 +445,7 @@ class RetirementPage(HoldingsTabs):
             return
         pace, limits = self._pace(snap)
         self.match_yearly = pace.get("Employer match", Decimal(0))
-        bank = pace.get("IRA & brokerage", Decimal(0)) + pace.get("Other", Decimal(0))
+        bank = sum((pace.get(k, Decimal(0)) for k in OUTSIDE_PAY), Decimal(0))
         k401 = pace.get("401(k)", Decimal(0))
         self.bank_yearly, self.k401_yearly = bank, k401
         self.k401_limit = limits.get("401(k)")
@@ -505,29 +498,19 @@ class RetirementPage(HoldingsTabs):
         extras = plan_extras(self.window_ref)
         o = r.outlook(growth, monthly, spending, **extras)
         from pyggy import reference
-        from pyggy.viewmodels.retirement_view import (
-            build_outlook,
-            by_month_and_kind,
-            checking_to_investments,
-            limits_for,
-        )
+        from pyggy.viewmodels.retirement_view import build_outlook, limits_for
         from pyggy.viewmodels.whatif import Plan
 
         plan = Plan(growth, monthly, spending, extras["invest_freed"], extras["partner_monthly"])
-        accounts = {a.account.id: a.account for a in snap.accounts}
-        months = list(snap.money.invested.months) if snap.money else []
-        from_checking = checking_to_investments(snap.money)
         limits = limits_for(snap.profile or {}, reference.tax_years(), r.today)
-        ov = build_outlook(
-            r, months, accounts, plan, r.today, limits=limits, from_checking=from_checking
-        )
+        per_month = snap.money_in
+        ov = build_outlook(r, per_month, plan, r.today, limits=limits)
         self.view_outlook = ov
         self.summary.setText(plain_summary(r, o, ov, monthly, growth, hide))
         positions = ro.invested_positions(snap.holdings.positions if snap.holdings else ())
         tax_rows = ro.by_tax_treatment(positions)
         self._tiles(snap, actual_r, o, ov, spending, tax_rows, hide)
 
-        per_month = by_month_and_kind(months, accounts, from_checking)
         pva = ro.plan_vs_actual(dc_replace(r, invested=actual_r.invested), per_month, o, r.today)
         self._plan_chart(pva, hide)
         self._peers(snap, actual_r, hide)

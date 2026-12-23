@@ -71,6 +71,7 @@ def build_planner(
     savings_apy: Decimal,
     now: Any,
     investment_txns: Sequence[Any] = (),
+    ira_from_bank: Sequence[Any] = (),
 ) -> PlannerData:
     month = Month.of(today)
     latest = latest_snapshots(balances, now)
@@ -129,6 +130,9 @@ def build_planner(
         ),
         ZERO,
     )
+    # A transfer from the bank for exactly the IRA limit (finance_core.invested.ira_from_bank):
+    # the IRA's own records often start later than that. The larger of the two, never both.
+    ira = max(ira, sum((t.amount for t in ira_from_bank if t.for_year == today.year), ZERO))
 
     ty = choose_year(tax_years, today.year).tax_year if tax_years else None
     birth = profile.get("birth_year")

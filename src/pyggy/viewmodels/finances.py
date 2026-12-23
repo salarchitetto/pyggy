@@ -117,6 +117,8 @@ class FinancesView:
     net_worth_dates: tuple[date, ...] = ()  # the date of each point in net_worth_series
     flow_year: FlowBreakdown | None = None
     flow_month: FlowBreakdown | None = None
+    # invested each month from the bank (IRA, brokerage): the same figure in every view
+    invested_by_month: Mapping[Month, Decimal] = field(default_factory=dict)
     notes: tuple[str, ...] = field(default_factory=tuple)
     budget_ready: bool = True  # False until there's a full month of every account's spending
 
@@ -300,6 +302,7 @@ def build_finances(
     user_budgets: Mapping[str, Decimal] | None = None,
     reauth_banks: Iterable[str] = (),
     profile: Profile | None = None,
+    invested_outside_pay: Mapping[Month, Decimal] | None = None,
 ) -> FinancesView:
     today = now.astimezone().date()
     month = Month.of(today)
@@ -397,6 +400,7 @@ def build_finances(
         bills=tuple(bills),
         year=today.year,
         year_flows=tuple(year_flows),
+        invested_by_month=dict(invested_outside_pay or {}),
         paychecks_this_month=paychecks,
         accounts=tuple(lines),
         reauth_banks=tuple(reauth_banks),
@@ -408,6 +412,7 @@ def build_finances(
             f"{today.year} so far",
             "This year",
             profile,
+            invested_outside_pay,
         ),
         flow_month=_flow(
             year_flows,
@@ -415,6 +420,7 @@ def build_finances(
             "The last full month",
             calendar.month_name[Month.of(today).shift(-1).month],
             profile,
+            invested_outside_pay,
         ),
     )
 
@@ -425,6 +431,7 @@ def _flow(
     label: str,
     period: str,
     profile: Profile | None = None,
+    invested_by_month: Mapping[Month, Decimal] | None = None,
 ) -> FlowBreakdown | None:
     chosen = [f for f in flows if keep(f.month)]
     if not chosen or not any(f.take_home for f in chosen):
@@ -436,7 +443,11 @@ def _flow(
         chosen = [f for f in chosen if f.month >= first]
         label = f"Since {calendar.month_name[first.month]} (your history starts there)"
     invested = None
-    if profile is not None:
+    if invested_by_month is not None:
+        # The same figure as "By month" and Retirement: what the accounts report or what left
+        # the bank for them, whichever is larger, month by month (never the 401(k))
+        invested = sum((v for m, v in invested_by_month.items() if keep(m) and m >= first), ZERO)
+    elif profile is not None:
         # Invested by month, without the 401(k): it comes out before take-home pay
         invested = sum(
             (

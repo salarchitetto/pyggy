@@ -37,3 +37,22 @@ def test_new_money_match_and_reinvested_are_separate():
     assert feb.outside_payroll == 200  # Finances leaves the 401(k) out
     assert s.waiting == 300  # 1,500 moved in, 1,200 bought with new money
     assert s.year_total(2026) == jan.total + feb.total == 3000
+
+
+def test_a_bank_transfer_for_exactly_the_ira_limit_is_an_ira_contribution():
+    from finance_core.invested import ira_from_bank
+
+    limits = {2025: (Decimal(7000), Decimal(8000)), 2026: (Decimal(7500), Decimal(8600))}
+    found = ira_from_bank(
+        [
+            (date(2026, 3, 5), Decimal("7500")),  # this year's limit
+            (date(2026, 4, 1), Decimal("7000")),  # last year's, before April 15
+            (date(2026, 6, 1), Decimal("7000")),  # last year's, too late: brokerage
+            (date(2026, 5, 2), Decimal("1200")),  # an ordinary transfer
+        ],
+        limits,
+    )
+    assert [(t.day, t.for_year) for t in found] == [
+        (date(2026, 3, 5), 2026),
+        (date(2026, 4, 1), 2025),
+    ]

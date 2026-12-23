@@ -13,10 +13,6 @@ from pyggy.context import REAL, AppContext, open_demo_context
 from pyggy.storage.keys import new_key
 from pyggy.storage.secrets import MemorySecretStore
 from pyggy.viewmodels import retirement_outlook as ro
-from pyggy.viewmodels.retirement_view import (
-    by_month_and_kind,
-    checking_to_investments,
-)
 from pyggy.viewmodels.snapshot import build_app_snapshot
 from tests.fixtures.sparse_household import load
 
@@ -42,10 +38,7 @@ def sparse(tmp_path_factory):
 
 def _pva(snap):
     r = snap.retirement
-    accounts = {a.account.id: a.account for a in snap.accounts}
-    per_month = by_month_and_kind(
-        list(snap.money.invested.months), accounts, checking_to_investments(snap.money)
-    )
+    per_month = snap.money_in
     o = r.outlook(r.growth_default, r.monthly_default, r.spending_default)
     return ro.plan_vs_actual(r, per_month, o, r.today), per_month, o
 
@@ -196,3 +189,36 @@ def test_default_years():
     assert ro.default_years(32) == 28
     assert ro.default_years(58) == 10
     assert ro.default_years(None) == 25
+
+
+def test_bank_money_splits_into_ira_and_brokerage_and_the_ira_never_passes_its_limit():
+    from types import SimpleNamespace
+
+    from finance_core.invested import IraTransfer
+    from finance_core.models import Account, AccountType, TaxTreatment
+    from pyggy.viewmodels.retirement_view import by_month_and_kind
+
+    roth = Account("roth", "Roth IRA", AccountType.RETIREMENT, TaxTreatment.ROTH)
+    brk = Account("brk", "Brokerage", AccountType.BROKERAGE, TaxTreatment.TAXABLE)
+    accounts = {"roth": roth, "brk": brk}
+    mar, oct_ = Month(2026, 3), Month(2026, 10)
+    # October: the Roth reports a buy with cash that was already there since March
+    reported = [
+        SimpleNamespace(
+            month=oct_, by_account={"roth": SimpleNamespace(from_you=Decimal(900), match=0)}
+        )
+    ]
+    from_bank = {mar: Decimal(9500), oct_: Decimal(2000)}
+    ira = [IraTransfer(date(2026, 3, 5), Decimal(7500), 2026)]
+    out = by_month_and_kind(reported, accounts, from_bank, ira, {2026: Decimal(7500)})
+    assert out[mar] == {"IRA": Decimal(7500), "Brokerage": Decimal(2000)}
+    assert sum((v.get("IRA", Decimal(0)) for v in out.values()), Decimal(0)) == 7500
+    assert out[oct_]["Brokerage"] == 1100  # the rest of what left the bank that month
+
+
+def test_finances_this_year_invests_the_same_as_by_month(sparse):
+    f = sparse.finances
+    paid = min(x.month for x in f.year_flows if x.take_home)  # "Since {month}" starts there
+    year = [v for m, v in f.invested_by_month.items() if m.year == f.today.year and m >= paid]
+    assert f.flow_year is not None
+    assert f.flow_year.invested == sum(year, Decimal(0))

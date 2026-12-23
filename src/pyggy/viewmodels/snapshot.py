@@ -125,6 +125,10 @@ class AppSnapshot:
     joint_share: Decimal = Decimal("0.5")  # this view's share of joint accounts
     assistant: dict[str, Any] = field(default_factory=dict)  # assistant settings (on/off, model)
     history_loading: tuple[str, ...] = ()  # banks whose history Plaid is still sending
+    # money in by month and kind (401(k), Employer match, IRA, Brokerage, Other): the one
+    # figure Finances, Retirement and the planner read (retirement_view.money_in_by_month)
+    money_in: dict[Month, dict[str, Decimal]] = field(default_factory=dict)
+    ira_from_bank: tuple[Any, ...] = ()  # bank transfers recognised as IRA contributions
 
     @property
     def category_names(self) -> list[str]:
@@ -210,6 +214,15 @@ def build_app_snapshot(
         investment_txns=inv_scoped,
         property_share=scope.property_share,
     )
+    from pyggy.viewmodels.retirement_view import money_in_by_month, outside_pay
+
+    money_in, ira_bank = money_in_by_month(
+        money,
+        classification.posted,
+        by_id,
+        planning.get_setting(db, "profile", {}) or {},
+        reference.tax_years(),
+    )
     year = now.astimezone().year
     year_flows = monthly_cash_flow(
         classification.posted,
@@ -233,6 +246,7 @@ def build_app_snapshot(
         user_budgets={k: Decimal(str(v)) for k, v in raw_budgets.items()},
         reauth_banks=[c.institution for c in connections_all if c.status == "needs_reauth"],
         profile=money,
+        invested_outside_pay=outside_pay(money_in),
     )
     holdings_now = people_scope.holdings(snapshots.latest_holdings(db, now), factors)
     holdings_all = people_scope.holdings(snapshots.list_holdings_all(db), factors)
@@ -306,7 +320,7 @@ def build_app_snapshot(
         ),
     )
     retirement_view = _with_pace(
-        retirement_view, money, accounts, planning.get_setting(db, "profile", {}) or {}, now
+        retirement_view, money_in, planning.get_setting(db, "profile", {}) or {}, now
     )
     retirement_view = _with_household(retirement_view, db)
     retirement_view = _with_property(
@@ -464,7 +478,10 @@ def build_app_snapshot(
             savings_apy=Decimal(str(planning.get_setting(db, "savings_apy", "0.04"))),
             now=now,
             investment_txns=inv_scoped,
+            ira_from_bank=ira_bank,
         ),
+        money_in=money_in,
+        ira_from_bank=tuple(ira_bank),
         this_month=this_month,
         owned=property_view,
         today=_build_today(
@@ -491,21 +508,18 @@ def _linked_529(db: Database) -> Decimal | None:
     return sum((latest[a.id].current for a in accts if a.id in latest), Decimal(0))
 
 
-def _with_pace(r: Any, money: Any, accounts: Sequence[Any], profile: Any, now: datetime) -> Any:
+def _with_pace(r: Any, money_in: Any, profile: Any, now: datetime) -> Any:
     """Investing a month = this year's pace by account, never past the IRS limits, so
     Retirement, When to quit and the year-by-year table all start from the same figure."""
     import dataclasses
 
-    from pyggy.viewmodels.retirement_view import checking_to_investments, limits_for, monthly_pace
+    from pyggy.viewmodels.retirement_view import limits_for, monthly_pace
 
-    if r is None or money is None:
+    if r is None or not money_in:
         return r
     today = now.astimezone().date()
     limits = limits_for(profile or {}, reference.tax_years(), today)
-    by_id = {a.id: a for a in accounts}
-    pace = monthly_pace(
-        list(money.invested.months), by_id, today, limits, checking_to_investments(money)
-    )
+    pace = monthly_pace(money_in, today, limits)
     return dataclasses.replace(r, monthly_default=pace) if pace else r
 
 

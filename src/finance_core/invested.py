@@ -15,6 +15,7 @@ from __future__ import annotations
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from datetime import date
 from decimal import Decimal
 
 from finance_core.dates import Month
@@ -168,3 +169,33 @@ def invested_by_month(
         )
     waiting = max(ZERO, moved_in_from_cash - brokerage_new)
     return InvestedSummary(tuple(out), waiting)
+
+
+@dataclass(frozen=True)
+class IraTransfer:
+    day: date
+    amount: Decimal
+    for_year: int  # the tax year it counts toward
+
+
+def ira_from_bank(
+    transfers: Iterable[tuple[date, Decimal]],
+    ira_limits: Mapping[int, Iterable[Decimal]],
+) -> list[IraTransfer]:
+    """Bank-to-brokerage transfers that are IRA contributions.
+
+    A bank doesn't say which account at a brokerage a transfer went into. Filling an IRA in one
+    go is common, though, so a single transfer for exactly a year's IRA limit (with or without
+    the catch-up) is taken as an IRA contribution for that year. Up to April 15, a transfer for
+    last year's limit counts toward last year, which is when the IRS allows it.
+    ``ira_limits``: the possible limits by year."""
+    out = []
+    for day, raw in transfers:
+        amount = abs(raw)
+        this = {Decimal(v) for v in ira_limits.get(day.year, ())}
+        last = {Decimal(v) for v in ira_limits.get(day.year - 1, ())}
+        if amount in this:
+            out.append(IraTransfer(day, amount, day.year))
+        elif amount in last and (day.month, day.day) <= (4, 15):
+            out.append(IraTransfer(day, amount, day.year - 1))
+    return out

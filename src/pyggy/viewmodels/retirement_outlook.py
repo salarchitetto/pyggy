@@ -74,7 +74,7 @@ class PlanVsActual:
 
 def split_month(kinds: Mapping[str, Decimal]) -> tuple[Decimal, Decimal, Decimal]:
     """(from the bank, 401(k), match) from ``retirement_view.by_month_and_kind`` kinds."""
-    bank = kinds.get("IRA & brokerage", ZERO) + kinds.get("Other", ZERO)
+    bank = kinds.get("IRA", ZERO) + kinds.get("Brokerage", ZERO) + kinds.get("Other", ZERO)
     return bank, kinds.get("401(k)", ZERO), kinds.get("Employer match", ZERO)
 
 
