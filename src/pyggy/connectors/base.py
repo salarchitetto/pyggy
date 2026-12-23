@@ -22,6 +22,13 @@ class AccountRecord:
     account: Account
     external_id: str | None = None
     mask: str | None = None  # last digits shown by the institution
+    # Plaid's type and subtype exactly as sent (None from other sources). Only the sync step
+    # reads these: everything else uses the account's kind, the person's answer.
+    plaid_type: str | None = None
+    plaid_subtype: str | None = None
+    # True when the source states the type itself (the sample household): nothing to ask.
+    # False: a new account Pyggy asks about, its kind only a prefill until the person answers.
+    stated: bool = False
 
 
 @dataclass(frozen=True, slots=True)

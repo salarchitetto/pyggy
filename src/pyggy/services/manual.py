@@ -6,7 +6,15 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from finance_core.models import Account, AccountType, BalanceSnapshot, Owner, TaxTreatment
+from finance_core.models import (
+    Account,
+    AccountKind,
+    AccountType,
+    BalanceSnapshot,
+    Owner,
+    TaxTreatment,
+    types_for_kind,
+)
 from pyggy.storage.db import Database, utcnow
 from pyggy.storage.repos import accounts as account_repo
 from pyggy.storage.repos import snapshots
@@ -18,8 +26,9 @@ def create_manual_account(
     db: Database,
     name: str,
     type: AccountType,
-    value: Decimal,
+    value: Decimal | None,
     *,
+    kind: AccountKind | None = None,
     tax_treatment: TaxTreatment = TaxTreatment.NOT_APPLICABLE,
     owner: Owner = Owner.PERSON_1,
     include_in_net_worth: bool | None = None,
@@ -29,9 +38,13 @@ def create_manual_account(
     """Create the account and record its first value.
 
     RSUs default to *excluded* from net worth (decision 27). Everything else is included.
+    ``kind``: the person's answer to "What it is"; the type and tax treatment follow from it.
+    ``value`` None: no balance yet (a file import that didn't say).
     """
     if not name.strip():
         raise ValueError("name is required")
+    if kind is not None:
+        type, tax_treatment = types_for_kind(kind) or (AccountType.OTHER_ASSET, tax_treatment)
     include = (
         (type is not AccountType.RSU) if include_in_net_worth is None else include_in_net_worth
     )
@@ -44,10 +57,12 @@ def create_manual_account(
         institution="Manual",
         include_in_net_worth=include,
         is_manual=True,
+        kind=kind,
     )
     with db.transaction():
         account_repo.upsert_account(db, account, keep_user_fields=False)
-        _append(db, account.id, value, as_of)
+        if value is not None:
+            _append(db, account.id, value, as_of)
     return account
 
 

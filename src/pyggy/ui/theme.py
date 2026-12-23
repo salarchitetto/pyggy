@@ -379,6 +379,11 @@ QScrollBar:horizontal {{ background: transparent; height: 10px; }}
 QScrollBar::handle:horizontal {{ background: {c["mask"]}; border-radius: 4px; }}
 QMenu {{ background: {c["card"]}; color: {c["ink"]}; border: 1px solid {c["rule"]}; }}
 QMenu::item:selected {{ background: {c["sel"]}; }}
+QPushButton#typeMenu {{ text-align: left; font-weight: 500; padding: 0 10px; }}
+QPushButton#typeMenu[need="true"] {{ border: 2px solid {c["inv"]}; font-weight: 600; }}
+QMenu#typeMenuList {{ padding: 6px; }}
+QMenu#typeMenuList::item {{ padding: 5px 16px 5px 24px; }}
+QMenu#typeMenuList::item:disabled {{ color: {c["ink"]}; padding-left: 10px; }}
 QStatusBar {{ background: {c["bg"]}; color: {c["muted"]}; }}
 """
 

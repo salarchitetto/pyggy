@@ -866,3 +866,59 @@ household's complete data. Fixes:
   match of 4%. Most people know the percentage, and it's what the plan is set to. Pyggy turns it
   into dollars a paycheck from yearly pay before tax and how often pay lands. Older answers in
   dollars a paycheck still work.
+
+## What each account is, and whose (canvas "First run and states")
+
+- **One type, the person's.** Every account now stores Plaid's type and subtype exactly as
+  sent (`plaid_type`, `plaid_subtype`), the person's answer to "What it is" (`kind`, one of
+  the menu's choices, `finance_core.models.AccountKind`), the owner (person 1, person 2,
+  joint, someone else) and whether it counts. `AccountType` and the tax treatment follow from
+  the answer through one table (`KIND_TYPES`). Only the sync step reads Plaid's type.
+- **One mapping table, no guessing.** `connectors/plaid/mapping.PLAID_KINDS` maps a specific
+  Plaid (type, subtype) to exactly one choice. A missing, general ("loan", "other") or
+  unknown subtype leaves the menu on "Choose a type". Nothing looks at the bank's name, the
+  account's name or the balance. Kept strict on purpose: 457(b), SEP and SIMPLE IRAs, cash
+  management, prepaid and Coverdell accounts are asked about, because they don't match one
+  menu choice exactly. A Roth 401(k) fills in "401(k) or 403(b)" with Roth tax, and stays
+  Roth while that choice is kept.
+- **Prefilled counts, unknown doesn't.** A new account whose subtype names one choice counts
+  with that choice while Pyggy asks the person to confirm it (as on setup's check page, where
+  prefilled rows count toward "Net worth so far"). An account nobody knows the type of isn't
+  counted, except one Plaid says is a loan or credit, which counts as money owed while they
+  choose which kind. "I'm not sure" is an answer: the account is left out of every total
+  (net worth, spending, cash, investments) and listed in Needs you.
+- **Left out means left out everywhere.** These accounts join the joint-copy mechanism
+  (`snapshot.left_out`: "type", "someone_else"), so every tab is built without them.
+- **Owner.** Starts as the person whose keys linked it. Joint counts once in Together and by
+  share in each person's view, as before. "Someone else" (a parent's or a child's account)
+  starts uncounted; turning "Count it" on counts it in Together only. For one's own accounts
+  "Count it" keeps its old meaning (in or out of net worth).
+- **Asked wherever a new account appears.** Setup's check step ("What is each account?")
+  shows both menus for every account and can't finish (no Skip) until each has an answer.
+  After setup, a new account (at a bank already linked too) appears in a "What are these
+  accounts, and whose?" card on Accounts and in Needs you on Today. Typed-in accounts and
+  file imports ("A new account…" in the import dialog) ask the same two questions in their
+  dialog. Typed-in accounts also offer home, car and RSUs, which banks never send.
+- **The choice wins.** A sync never changes an answered account's kind, type, tax treatment,
+  owner, name or counting. Plaid's type and subtype are refreshed; if they change from what
+  Plaid said when the person answered, Pyggy asks ("changed") and keeps their choice.
+- **Accounts saved before this version.** Migration 7 keeps a type that names one choice and
+  asks about the rest: a plain loan, "retirement" (401(k) or IRA?), and a linked "other"
+  (Pyggy's own guess). Those still count as before while asked, except a linked "other",
+  whose side isn't known. On the first sync after, a kept type Plaid disagrees with is asked
+  about too. The copy made before a migration is now kept 30 days, not removed on the next
+  launch, so a problem that shows up later can still be undone. Tested only on made-up
+  temporary databases.
+- **Money owed is subtracted once,** whatever sign the bank sends: balances of anything the
+  person said is owed are made positive before any tab uses them, and net worth takes the
+  absolute value.
+- **The answer decides, not the name:** a 401(k) is the "401(k) or 403(b)" choice (payroll
+  money, the dividend card, the market what-if), never an account named "401"; a bill is a
+  card payment from the payment's kind, not from "card" in its name; any payment to money
+  owed is a loan payment; a card payment needs a card on one side.
+- **A mortgage is matched to a home** in Accounts ("What each one is…", Which home). The home
+  then shows the linked balance, and its by-hand mortgage is archived so the loan counts once.
+- **Fixed on the way:** adding a real property crashed (a transaction inside a transaction).
+  `Database.transaction` now joins an open one.
+- **Part 2 (app updates) is not built.** Waiting for the owner's OK on the packaging and
+  update method.

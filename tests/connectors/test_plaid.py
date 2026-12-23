@@ -211,12 +211,12 @@ def test_missing_keys_and_token(make_client, db):
 
 def test_account_type_mapping():
     m = mapping.map_account_type
-    assert m("depository", "savings") == (AccountType.SAVINGS, TaxTreatment.NOT_APPLICABLE)
-    assert m("depository", "hsa") == (AccountType.HSA, TaxTreatment.HSA)
-    assert m("investment", "401k") == (AccountType.RETIREMENT, TaxTreatment.TAX_DEFERRED)
-    assert m("investment", "brokerage") == (AccountType.BROKERAGE, TaxTreatment.TAXABLE)
-    assert m("loan", "mortgage")[0] is AccountType.MORTGAGE
-    assert m("loan", "student")[0] is AccountType.LOAN
+    assert m("depository", "savings")[1:] == (AccountType.SAVINGS, TaxTreatment.NOT_APPLICABLE)
+    assert m("depository", "hsa")[1:] == (AccountType.HSA, TaxTreatment.HSA)
+    assert m("investment", "401k")[1:] == (AccountType.RETIREMENT, TaxTreatment.TAX_DEFERRED)
+    assert m("investment", "brokerage")[1:] == (AccountType.BROKERAGE, TaxTreatment.TAXABLE)
+    assert m("loan", "mortgage")[1] is AccountType.MORTGAGE
+    assert m("loan", "student")[1] is AccountType.LOAN
 
 
 def test_non_usd_balance_skipped():

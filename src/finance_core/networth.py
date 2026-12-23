@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from decimal import Decimal
 
@@ -27,8 +27,10 @@ class NetWorthLine:
 
     @property
     def signed_value(self) -> Decimal:
-        """Contribution to net worth: assets +, liabilities -."""
-        return -self.snapshot.current if self.account.is_liability else self.snapshot.current
+        """Contribution to net worth: assets +, liabilities - (once, whatever the sign)."""
+        if self.account.is_liability:
+            return -abs(self.snapshot.current)
+        return self.snapshot.current
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,7 +76,8 @@ def net_worth(
         (lines if account.include_in_net_worth else excluded).append(NetWorthLine(account, snap))
 
     assets = sum((ln.snapshot.current for ln in lines if not ln.account.is_liability), ZERO)
-    liabilities = sum((ln.snapshot.current for ln in lines if ln.account.is_liability), ZERO)
+    # Money owed is taken away once, whatever sign the bank sends it with.
+    liabilities = sum((abs(ln.snapshot.current) for ln in lines if ln.account.is_liability), ZERO)
     by_tax: dict[TaxTreatment, Decimal] = defaultdict(lambda: ZERO)
     for ln in lines:
         if not ln.account.is_liability:
@@ -110,6 +113,20 @@ def net_worth_series(
 ) -> list[tuple[datetime, Decimal]]:
     """Net worth at each requested time, from the snapshot history."""
     return [(t, net_worth(accounts, snapshots, t).total) for t in times]
+
+
+def owed_as_positive(
+    accounts: Mapping[str, Account], snapshots: Iterable[BalanceSnapshot]
+) -> list[BalanceSnapshot]:
+    """Balances with every amount owed made positive (some banks send it negative), so it
+    is taken away once everywhere, from the account's type alone."""
+    out = []
+    for snap in snapshots:
+        account = accounts.get(snap.account_id)
+        if account is not None and account.is_liability and snap.current < 0:
+            snap = replace(snap, current=-snap.current)
+        out.append(snap)
+    return out
 
 
 def accounts_by_id(accounts: Iterable[Account]) -> Mapping[str, Account]:

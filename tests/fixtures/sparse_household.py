@@ -16,12 +16,10 @@ from decimal import Decimal as D  # noqa: N817
 
 from finance_core.models import (
     Account,
-    AccountType,
     BalanceSnapshot,
     Holding,
     InvestmentTransaction,
     Security,
-    TaxTreatment,
     Transaction,
 )
 from pyggy.connectors.base import AccountRecord, ConnectorResult
@@ -30,19 +28,18 @@ from pyggy.storage.repos import accounts as acc_repo
 from pyggy.storage.repos import planning
 from pyggy.storage.repos.accounts import Connection
 
-R, T = AccountType.RETIREMENT, TaxTreatment
-
+# (id, name, Plaid type, Plaid subtype): mapped by the real table, as a sync would.
 ACCOUNTS = {
     "c1": [
-        ("roth", "Roth IRA", R, T.ROTH),
-        ("brk", "Individual Brokerage", AccountType.BROKERAGE, T.TAXABLE),
-        ("sav", "High Yield Savings", AccountType.SAVINGS, T.NOT_APPLICABLE),
-        ("k1", "Old Employer 401(k)", R, T.TAX_DEFERRED),
-        ("k2", "Rollover 401(k)", R, T.TAX_DEFERRED),
+        ("roth", "Roth IRA", "investment", "roth"),
+        ("brk", "Individual Brokerage", "investment", "brokerage"),
+        ("sav", "High Yield Savings", "depository", "savings"),
+        ("k1", "Old Employer 401(k)", "investment", "401k"),
+        ("k2", "Rollover 401(k)", "investment", "401k"),
     ],
-    "c2": [("card", "Sapphire Card", AccountType.CREDIT_CARD, T.NOT_APPLICABLE)],
-    "c3": [("k3", "Employer 401(k)", R, T.TAX_DEFERRED)],
-    "c4": [("chk", "Everyday Checking", AccountType.CHECKING, T.NOT_APPLICABLE)],
+    "c2": [("card", "Sapphire Card", "credit", "credit card")],
+    "c3": [("k3", "Employer 401(k)", "investment", "401k")],
+    "c4": [("chk", "Everyday Checking", "depository", "checking")],
 }
 BANKS = {
     "c1": "Harbor Investments",
@@ -235,10 +232,26 @@ def year_of_spending(today: date) -> dict[str, list[Transaction]]:
     return {"card": card, "chk": chk}
 
 
+def _record(aid: str, name: str, ptype: str, sub: str, bank: str) -> AccountRecord:
+    from pyggy.connectors.plaid.mapping import map_account_type
+
+    kind, typ, tax = map_account_type(ptype, sub)
+    account = Account(aid, name, typ, tax, institution=bank, kind=kind)
+    return AccountRecord(account, aid, aid[-2:], plaid_type=ptype, plaid_subtype=sub)
+
+
 def load(
-    db, today: date, *, card: bool = False, history_done: bool = False, two_years: bool = False
+    db,
+    today: date,
+    *,
+    card: bool = False,
+    history_done: bool = False,
+    two_years: bool = False,
+    answered: bool = True,
 ) -> None:
-    """``two_years`` adds two years of everyday spending (see ``year_of_spending``)."""
+    """``two_years`` adds two years of everyday spending (see ``year_of_spending``).
+    ``answered``: the household has said what each account is and whose (as after setup).
+    False leaves every account new, as on the first sync."""
     now = min(
         datetime.combine(today, datetime.min.time(), tzinfo=UTC) + timedelta(hours=12),
         datetime.now(UTC) - timedelta(minutes=5),
@@ -248,10 +261,7 @@ def load(
             db, Connection(cid, "plaid", bank, environment="production", person=1)
         )
     for cid, rows in ACCOUNTS.items():
-        records = tuple(
-            AccountRecord(Account(aid, name, typ, tax, institution=BANKS[cid]), aid, aid[-2:])
-            for aid, name, typ, tax in rows
-        )
+        records = tuple(_record(aid, name, pt, sub, BANKS[cid]) for aid, name, pt, sub in rows)
         balances = tuple(BalanceSnapshot(aid, now, BALANCES[aid]) for aid, *_ in rows)
         txns: list[Transaction] = []
         holdings: list[Holding] = []
@@ -473,6 +483,12 @@ def load(
             ),
             "plaid",
         )
+    if answered:
+        from pyggy.services import account_types
+
+        for acct in acc_repo.list_accounts(db):
+            if acct.kind is not None:
+                account_types.answer(db, acct.id, acct.kind, acct.owner)
     planning.set_setting(db, "plaid_environment", "production")
     status = "HISTORICAL_UPDATE_COMPLETE" if history_done else "INITIAL_UPDATE_COMPLETE"
     planning.set_setting(db, "plaid_history", {cid: status for cid in BANKS})

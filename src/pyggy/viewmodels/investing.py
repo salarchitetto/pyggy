@@ -40,7 +40,6 @@ from pyggy.viewmodels.investments_view import (
     TrackingRow,
     tax_year,
     tracking,
-    workplace_plan,
 )
 
 ZERO = Decimal(0)
@@ -436,7 +435,10 @@ def build_retirement(
     )
 
 
-_workplace_plan = workplace_plan  # the dividend card leaves these out
+def _workplace_plan(account: Account) -> bool:
+    """A 401(k)-style plan at work (the dividend card leaves these out). Only from the
+    person's answer, never from the account's name."""
+    return account.is_workplace_plan
 
 
 @dataclass(frozen=True)

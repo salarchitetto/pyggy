@@ -14,6 +14,7 @@ from finance_core.investments.positions import (
 )
 from finance_core.models import (
     Account,
+    AccountKind,
     AccountType,
     Holding,
     InvestmentTransaction,
@@ -45,7 +46,13 @@ D = Decimal
 
 BRK = Account("brk", "Brokerage", AccountType.BROKERAGE, TaxTreatment.TAXABLE)
 ROTH = Account("roth", "Roth IRA", AccountType.RETIREMENT, TaxTreatment.ROTH)
-PLAN = Account("k", "Work 401(k)", AccountType.RETIREMENT, TaxTreatment.TAX_DEFERRED)
+PLAN = Account(
+    "k",
+    "Work 401(k)",
+    AccountType.RETIREMENT,
+    TaxTreatment.TAX_DEFERRED,
+    kind=AccountKind.WORKPLACE,
+)
 STOCK = Security("s1", "AAA", "Stock Fund A", "etf")
 INTL = Security("s2", "BBB", "Stock Fund B", "etf")
 BOND = Security("s3", "CCC", "Bond Fund", "fixed_income")

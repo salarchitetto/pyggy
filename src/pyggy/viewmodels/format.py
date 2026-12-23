@@ -160,4 +160,6 @@ def owner_mark(owner: Any, profile: Mapping[str, Any] | None) -> str:
     value = getattr(owner, "value", str(owner))
     if value == "joint":
         return f"{_circled(names[1])}{_circled(names[2])} joint"
+    if value == "other":
+        return "someone else’s"
     return _circled(names[2] if value == "person2" else names[1])

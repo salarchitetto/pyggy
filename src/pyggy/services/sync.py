@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 
 from finance_core.models import Owner
 from pyggy.connectors.base import Connector, ConnectorResult
+from pyggy.services import account_types
 from pyggy.storage.db import Database
 from pyggy.storage.repos import accounts as account_repo
 from pyggy.storage.repos import ledger, planning, snapshots
@@ -37,7 +38,11 @@ def store_result(db: Database, result: ConnectorResult, source: str) -> SyncSumm
                 connection_id=conn.id,
                 external_id=rec.external_id,
                 mask=rec.mask,
+                plaid_type=rec.plaid_type,
+                plaid_subtype=rec.plaid_subtype,
+                stated=rec.stated,
             )
+        account_types.check_after_sync(db, [rec.account.id for rec in result.accounts])
         balances = snapshots.append_balances(db, result.balances)
         count = ledger.upsert_transactions(db, result.transactions, source)
         ledger.mark_removed(db, result.removed_transaction_ids)

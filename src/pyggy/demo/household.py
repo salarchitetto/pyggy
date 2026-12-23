@@ -25,6 +25,7 @@ from finance_core.dates import Month, PayFrequency, month_range, pay_dates
 from finance_core.ledger.rules import Direction, Rule
 from finance_core.models import (
     Account,
+    AccountKind,
     AccountType,
     BalanceSnapshot,
     Holding,
@@ -65,9 +66,15 @@ K401 = Account(
     AccountType.RETIREMENT,
     TaxTreatment.TAX_DEFERRED,
     institution="Demo Retirement Services",
+    kind=AccountKind.WORKPLACE,
 )
 ROTH = Account(
-    "demo-roth", "Roth IRA", AccountType.RETIREMENT, TaxTreatment.ROTH, institution="Demo Brokerage"
+    "demo-roth",
+    "Roth IRA",
+    AccountType.RETIREMENT,
+    TaxTreatment.ROTH,
+    institution="Demo Brokerage",
+    kind=AccountKind.ROTH_IRA,
 )
 HSA = Account(
     "demo-hsa",
@@ -657,7 +664,9 @@ def build_demo(end: date | None = None) -> DemoHousehold:
     result = ConnectorResult(
         connection=CONNECTION,
         fetched_at=fetched_at,
-        accounts=tuple(AccountRecord(a, external_id=a.id, mask=a.id[-4:]) for a in LINKED),
+        accounts=tuple(
+            AccountRecord(a, external_id=a.id, mask=a.id[-4:], stated=True) for a in LINKED
+        ),
         balances=tuple(balances),
         transactions=tuple(b.txns),
         securities=SECURITIES,
@@ -695,6 +704,7 @@ def build_demo(end: date | None = None) -> DemoHousehold:
         Owner.PERSON_2,
         institution="Manual",
         is_manual=True,
+        kind=AccountKind.WORKPLACE,
     )
     manual_accounts = [
         manual(car, "21000", "-180"),

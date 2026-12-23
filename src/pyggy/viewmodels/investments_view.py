@@ -24,12 +24,8 @@ TRACKING_ROWS = 30
 
 
 def workplace_plan(account: Account) -> bool:
-    """A 401(k)-style plan at work."""
-    return (
-        account.type.value == "retirement"
-        and "ira" not in account.name.lower()
-        and account.tax_treatment.value in ("tax_deferred", "roth")
-    )
+    """A 401(k)-style plan at work: from the person's answer, never the account's name."""
+    return account.is_workplace_plan
 
 
 def taxable(account: Account) -> bool:

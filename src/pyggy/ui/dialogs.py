@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from decimal import Decimal
 
 from PySide6.QtWidgets import (
@@ -19,12 +19,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from finance_core.models import AccountType, Owner, TaxTreatment, Transaction, TxnKind
+from finance_core.models import AccountKind, Owner, Transaction, TxnKind
 from pyggy.importers.networth_sheet import parse_money
 from pyggy.services.review import Answer, suggested_match_text
 from pyggy.ui import theme
 from pyggy.viewmodels import format as fmt
-from pyggy.viewmodels.labels import ACCOUNT_TYPE_LABELS, KIND_LABELS
+from pyggy.viewmodels.labels import KIND_LABELS
 
 
 class AnswerDialog(QDialog):
@@ -103,43 +103,40 @@ class AnswerDialog(QDialog):
 
 
 class ManualAccountDialog(QDialog):
-    def __init__(self, parent: QWidget | None = None) -> None:
+    """A new account typed in by hand, or for a file import: the same two questions as every
+    other new account (what it is, whose it is), with the same menus."""
+
+    def __init__(
+        self,
+        parent: QWidget | None = None,
+        *,
+        profile: Mapping[str, object] | None = None,
+        two: bool = False,
+        for_import: bool = False,
+    ) -> None:
+        from pyggy.ui.account_questions import TypeMenu, owner_combo
+        from pyggy.viewmodels import account_types as vm
+
         super().__init__(parent)
-        self.setWindowTitle("Add a manual account")
+        self.for_import = for_import
+        self.setWindowTitle("A new account" if for_import else "Add an account by hand")
         form = QFormLayout(self)
         self.name = QLineEdit()
         self.name.setPlaceholderText("e.g. Home, Car, Old 401(k)")
-        self.type = QComboBox()
-        for t in AccountType:
-            self.type.addItem(ACCOUNT_TYPE_LABELS[t], t)
-        self.tax = QComboBox()
-        for label, value in [
-            ("Not applicable", TaxTreatment.NOT_APPLICABLE),
-            ("Taxable", TaxTreatment.TAXABLE),
-            ("Pre-tax (traditional 401(k)/IRA)", TaxTreatment.TAX_DEFERRED),
-            ("Roth", TaxTreatment.ROTH),
-            ("HSA", TaxTreatment.HSA),
-        ]:
-            self.tax.addItem(label, value)
-        self.owner = QComboBox()
-        for owner_label, owner in [
-            ("Me", Owner.PERSON_1),
-            ("Partner", Owner.PERSON_2),
-            ("Joint", Owner.JOINT),
-        ]:
-            self.owner.addItem(owner_label, owner)
+        self.type_menu = TypeMenu("the new account", typed_in=True)
+        self.type_menu.chosen.connect(self._kind_chosen)
+        self.owner = owner_combo("the new account", vm.owner_options(profile, two), Owner.PERSON_1)
+        self.owner.currentIndexChanged.connect(self._owner_changed)
         self.value = QLineEdit()
-        self.value.setPlaceholderText("Current value (amount owed for debts)")
-        self.include = QCheckBox("Count in net worth")
-        self.include.setChecked(True)
-        self.type.currentIndexChanged.connect(
-            lambda: self.include.setChecked(self.type.currentData() is not AccountType.RSU)
+        self.value.setPlaceholderText(
+            "Balance today, if you know it" if for_import else "Value today (amount owed for debts)"
         )
+        self.include = QCheckBox("Count it")
+        self.include.setChecked(True)
         form.addRow("&Name", self.name)
-        form.addRow("&Type", self.type)
-        form.addRow("Ta&x treatment", self.tax)
-        form.addRow("&Owner", self.owner)
-        form.addRow("&Value", self.value)
+        form.addRow("&What it is", self.type_menu)
+        form.addRow("W&hose it is", self.owner)
+        form.addRow("&Balance" if for_import else "&Value", self.value)
         form.addRow(self.include)
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
@@ -148,11 +145,28 @@ class ManualAccountDialog(QDialog):
         buttons.rejected.connect(self.reject)
         form.addRow(buttons)
 
+    @property
+    def kind(self) -> AccountKind | None:
+        return self.type_menu.kind
+
+    def _kind_chosen(self, kind: AccountKind) -> None:
+        # Unvested RSUs and "I'm not sure" start uncounted; the rest count.
+        self.include.setChecked(
+            kind not in (AccountKind.RSU, AccountKind.UNSURE)
+            and self.owner.currentData() is not Owner.SOMEONE_ELSE
+        )
+        self.include.setEnabled(kind is not AccountKind.UNSURE)
+
+    def _owner_changed(self) -> None:
+        self.include.setChecked(self.owner.currentData() is not Owner.SOMEONE_ELSE)
+
     def _validate(self) -> None:
         try:
             if not self.name.text().strip():
                 raise ValueError("Enter a name.")
-            if self.amount() is None:
+            if self.kind is None:
+                raise ValueError("Choose what it is. “I’m not sure” is fine too.")
+            if self.amount() is None and not self.for_import:
                 raise ValueError("Enter a value.")
         except ValueError as exc:
             QMessageBox.warning(self, "Check the form", str(exc))

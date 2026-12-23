@@ -15,8 +15,6 @@ from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
-    QCheckBox,
-    QComboBox,
     QHBoxLayout,
     QInputDialog,
     QLabel,
@@ -215,17 +213,41 @@ class SetupView(ShadowSurface):
         return w
 
     def _check_page(self) -> QWidget:
+        """Canvas "What is each account?": both menus for every account."""
+        from pyggy.ui.account_questions import AnswerTable
+
         w = QWidget()
-        lay = QVBoxLayout(w)
-        title = QLabel("Is this everything?")
+        outer = QVBoxLayout(w)
+        outer.setContentsMargins(0, 0, 0, 0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        body = QWidget()
+        body.setObjectName("page")
+        lay = QVBoxLayout(body)
+        lay.setContentsMargins(0, 0, 8, 8)
+        title = QLabel("What is each account?")
         title.setObjectName("setupTitle")
         lay.addWidget(title)
-        lay.addWidget(label("Turn off anything you don’t want counted.", wrap=True))
+        lay.addWidget(
+            label(
+                "Pyggy filled in what your banks told it. Choose the rest, and fix anything "
+                "that’s wrong.",
+                wrap=True,
+            )
+        )
         self.joint_rows = QVBoxLayout()
         lay.addLayout(self.joint_rows)
-        self.check_rows = QVBoxLayout()
-        lay.addLayout(self.check_rows)
+        self.check_empty = label(
+            "Nothing linked yet. That’s fine: you can add accounts any time.", muted=True
+        )
+        lay.addWidget(self.check_empty)
+        self.check_table = AnswerTable()
+        self.check_table.changed.connect(self._check_changed)
+        lay.addWidget(self.check_table)
         lay.addStretch()
+        scroll.setWidget(body)
+        outer.addWidget(scroll)
         return w
 
     def _done_page(self) -> QWidget:
@@ -270,8 +292,9 @@ class SetupView(ShadowSurface):
         self.stack.setCurrentIndex(self.step)
         pages = self._pages()
         self.length.setVisible(self.step == 2)
-        self.skip_btn.setVisible(self.step < 3)
-        self.next_btn.setVisible(self.step < 3)
+        self.skip_btn.setVisible(self.step < 3 and self.step != 1)  # every account needs
+        self.next_btn.setVisible(self.step < 3)  # an answer, so the check step can't be skipped
+        self.next_btn.setEnabled(True)
         self.back_btn.setVisible(self.step > 0)
         if self.step == 0:
             self._show_link()
@@ -289,6 +312,8 @@ class SetupView(ShadowSurface):
         self.next_btn.setText(
             "Next" if not (self.step == 2 and self.page_i == len(pages) - 1) else "Finish"
         )
+        if self.step == 1:
+            self._check_changed()
         self._render_side()
 
     def _render_page(self, pid: str, title: str, sub: str) -> None:
@@ -423,18 +448,18 @@ class SetupView(ShadowSurface):
         )
 
     def _show_check(self) -> None:
-        _clear(self.check_rows)
         _clear(self.joint_rows)
         snap = self.window_ref.snapshot
         two = bool(snap and snap.two_people) or self._people_with_keys() >= 2
         names = fmt.first_names(snap.profile if snap else {})
         pending = [p for p in (snap.joint_pairs if snap else ()) if p.answer is None]
         if pending and snap:
-            acct_names = {r.account.id: r.account.name for r in snap.accounts}
-            self.joint_rows.addWidget(
+            acct_names = {r.account.id: r.account.name for r in snap.answer_rows}
+            card = Card("Are these joint accounts?")
+            card.body.addWidget(
                 label(
-                    "<b>Joint accounts first.</b> These look like the same account, linked by "
-                    "both of you. Until you answer, one copy counts.",
+                    "These came in from both of you. If they’re the same account, Pyggy "
+                    "counts it once. Until you answer, one copy counts.",
                     wrap=True,
                 )
             )
@@ -448,35 +473,34 @@ class SetupView(ShadowSurface):
                     ),
                     1,
                 )
-                row.addWidget(button("Yes, it’s joint", self._joint(pair.a, pair.b, True)))
-                row.addWidget(button("No, two accounts", self._joint(pair.a, pair.b, False)))
-                self.joint_rows.addLayout(row)
-        for a in list(snap.accounts) if snap else []:
-            row = QHBoxLayout()
-            box = QCheckBox(f"{a.account.name}  ·  {a.type_label}")
-            box.setChecked(a.account.include_in_net_worth)
-            box.toggled.connect(lambda on, acct=a.account: self._count(acct, on))
-            row.addWidget(box, 1)
-            if two:  # whose is it: shown, and can be changed
-                combo = QComboBox()
-                for text, value in (
-                    (names[1], "person1"),
-                    (names[2], "person2"),
-                    ("Joint", "joint"),
-                ):
-                    combo.addItem(text, value)
-                combo.setCurrentIndex(
-                    max(0, ["person1", "person2", "joint"].index(a.account.owner.value))
-                )
-                combo.currentIndexChanged.connect(
-                    lambda _i, c=combo, acct=a.account: self._owner(acct, str(c.currentData()))
-                )
-                row.addWidget(combo)
-            self.check_rows.addLayout(row)
-        if not snap or not snap.accounts:
-            self.check_rows.addWidget(
-                label("Nothing linked yet. That’s fine: you can add accounts any time.", muted=True)
-            )
+                row.addWidget(button("Yes, they’re joint", self._joint(pair.a, pair.b, True)))
+                row.addWidget(button("No, they’re separate", self._joint(pair.a, pair.b, False)))
+                card.body.addLayout(row)
+            self.joint_rows.addWidget(card)
+        rows = list(snap.answer_rows) if snap else []
+        self.check_empty.setVisible(not rows)
+        self.check_table.setVisible(bool(rows))
+        self.check_table.set_rows(rows, snap.profile if snap else {}, two)
+        self._check_changed()
+
+    def _check_changed(self) -> None:
+        """ "Looks right" only once every account has an answer ("I'm not sure" is one)."""
+        if self.step != 1:
+            return
+        view = self.check_table.view()
+        self.next_btn.setText(view.button)
+        self.next_btn.setEnabled(view.ok)
+
+    def _save_check(self) -> None:
+        """Every account's two answers, as shown (prefilled ones included)."""
+        from pyggy.services import account_types
+
+        answers = self.check_table.answers()
+        if not answers:
+            return
+        self.window_ref.write(
+            lambda db: account_types.answer_all(db, answers), "Saved what each account is."
+        )
 
     # -- navigation ------------------------------------------------------------------------
     def _go(self, step: int, page: int = 0) -> None:
@@ -492,6 +516,10 @@ class SetupView(ShadowSurface):
             else:
                 self.step = 3
         else:
+            if self.step == 1:
+                if not self.check_table.view().ok:
+                    return  # every account needs an answer first
+                self._save_check()
             self.step += 1
         self._show()
 
@@ -566,10 +594,14 @@ class SetupView(ShadowSurface):
             if res.debt_total and not profile.get("other_debts_account") and not is_demo:
                 from decimal import Decimal
 
-                from finance_core.models import AccountType
+                from finance_core.models import AccountKind, AccountType
 
-                acct = manual.create_manual_account(
-                    db, "Other debts", AccountType.LOAN, Decimal(res.debt_total)
+                acct = manual.create_manual_account(  # their own words: something they owe
+                    db,
+                    "Other debts",
+                    AccountType.OTHER_LIABILITY,
+                    Decimal(res.debt_total),
+                    kind=AccountKind.OTHER_LIABILITY,
                 )
                 res.profile["other_debts_account"] = acct.id
                 planning.set_setting(db, "profile", res.profile)
@@ -625,24 +657,6 @@ class SetupView(ShadowSurface):
             QTimer.singleShot(400, self._show)
 
         return go
-
-    def _owner(self, account: Any, owner: str) -> None:
-        from pyggy.storage.repos import accounts as account_repo
-
-        self.window_ref.write(
-            lambda db: account_repo.set_owner(db, account.id, owner), f"{account.name}: saved."
-        )
-
-    def _count(self, account: Any, on: bool) -> None:
-        from dataclasses import replace
-
-        from pyggy.storage.repos import accounts as account_repo
-
-        updated = replace(account, include_in_net_worth=on)
-        self.window_ref.write(
-            lambda db: account_repo.upsert_account(db, updated, keep_user_fields=False),
-            f"{account.name} is {'now' if on else 'no longer'} counted.",
-        )
 
 
 def _today() -> Any:
