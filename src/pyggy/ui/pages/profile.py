@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
@@ -34,6 +34,7 @@ from pyggy.storage.db import Database
 from pyggy.storage.repos import planning
 from pyggy.ui import theme
 from pyggy.ui.tab_host import TabPage, UiState
+from pyggy.viewmodels import format as fmt
 from pyggy.viewmodels.snapshot import AppSnapshot
 
 if TYPE_CHECKING:
@@ -213,7 +214,9 @@ class ProfilePage(TabPage):
         row = QHBoxLayout()
         save = QPushButton("&Save profile")
         save.clicked.connect(self.save)
+        self.saved_note = theme.caption(QLabel(""))  # beside the button, where the eye is
         row.addStretch()
+        row.addWidget(self.saved_note)
         row.addWidget(save)
         layout.addLayout(row)
         layout.addStretch()
@@ -309,4 +312,10 @@ class ProfilePage(TabPage):
                     else:
                         planning.save_payroll(db, ids[owner], config)
 
-        self.window_ref.write(work, "Profile saved.")
+        def done(_result: Any) -> None:
+            self.saved_note.setText(f"✓ Saved at {fmt.clock(datetime.now().astimezone())}")
+            self.window_ref.notify("Profile saved.")
+            self.window_ref.refresh(sync=False)
+
+        self.saved_note.setText("Saving…")
+        self.window_ref.read(work, done)

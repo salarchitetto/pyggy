@@ -582,6 +582,12 @@ class ConnectionsPage(TabPage):
             return f"{m.prices_last_date:%b %d} close"
         if svc.id == "fred" and m and m.mortgage_rate:
             return f"week of {m.mortgage_rate.week:%b %d}: {m.mortgage_rate.percent}%"
+        if svc.id == "rentcast" and m and m.rentcast.used:
+            return f"{m.rentcast.used} of {m.rentcast.cap} lookups in the last 31 days"
+        if svc.needs_key and svc.fields and self._secret(svc.fields[0][1]):
+            if svc.id == "rentcast":
+                return "Not yet. Only when you look for homes on Buy a home."
+            return "Not yet. Press Sync now to fetch it."
         return "–"
 
     def _render_usage(self, svc: Service) -> None:
@@ -695,7 +701,14 @@ class ConnectionsPage(TabPage):
             self._save_plaid(values[0], values[1])
             return
         self.window_ref.ctx.secrets.set(svc.fields[0][1], values[0])
-        self._saved(f"{svc.name} key saved. It’s checked on the next sync.")
+        if svc.id == "rentcast":
+            self._saved(
+                "RentCast key saved. Pyggy uses it only when you look for homes on Buy a home."
+            )
+            return
+        what = {"fred": "mortgage rates", "tiingo": "prices"}.get(svc.id, "its data")
+        self._saved(f"{svc.name} key saved. Getting {what} now…")
+        self.window_ref.refresh(sync=True)  # don't wait up to 6 hours for the next sync
 
     def _saved(self, message: str) -> None:
         for _l, e in self.fields:
