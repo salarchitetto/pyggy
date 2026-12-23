@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
 
@@ -34,6 +34,14 @@ from finance_core.retirement import (
     outlook,
 )
 from finance_core.rsu import RsuGrant, VestYear
+from pyggy.viewmodels.investments_view import (
+    BUY_WINDOW_DAYS,
+    TaxYear,
+    TrackingRow,
+    tax_year,
+    tracking,
+    workplace_plan,
+)
 
 ZERO = Decimal(0)
 DEFAULT_GROWTH = Decimal("0.07")
@@ -54,6 +62,9 @@ class HoldingsData:
     raw: Mapping[str, Any] = field(default_factory=dict)  # inputs, to re-price for tests
     rsu_tax_default: Decimal | None = None  # from filing status, pay before tax and state
     rsu_tax_basis: str = ""
+    buy_history: tuple[Buy, ...] = ()  # every buy in about the last four months
+    tax_year: TaxYear | None = None  # taxable accounts: dividends and sales this year
+    tracking: tuple[TrackingRow, ...] = ()  # one row per saved day
 
     def with_test_prices(
         self, tests: Mapping[str, Decimal]
@@ -133,6 +144,8 @@ def build_holdings(
         "closes": closes,
         "entered": entered_costs,
     }
+    names = {p.security.id: p.security.ticker or p.name for p in positions}
+    window = today - timedelta(days=BUY_WINDOW_DAYS)
     return HoldingsData(
         tuple(positions),
         totals(positions),
@@ -154,6 +167,17 @@ def build_holdings(
         price,
         dict(rsu_settings),
         raw,
+        buy_history=tuple(recent_buys(txns, positions, accounts, limit=None, since=window)),
+        tax_year=tax_year(txns, dict(accounts), names, today),
+        tracking=tuple(
+            tracking(
+                [
+                    h
+                    for h in all_holdings
+                    if account_filter is None or h.account_id in account_filter
+                ]
+            )
+        ),
     )
 
 
@@ -412,10 +436,4 @@ def build_retirement(
     )
 
 
-def _workplace_plan(account: Account) -> bool:
-    """A 401(k)-style plan at work (the dividend card leaves these out)."""
-    return (
-        account.type.value == "retirement"
-        and "ira" not in account.name.lower()
-        and account.tax_treatment.value in ("tax_deferred", "roth")
-    )
+_workplace_plan = workplace_plan  # the dividend card leaves these out

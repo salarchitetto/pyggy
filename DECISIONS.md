@@ -640,3 +640,24 @@ household's complete data. Fixes:
   this week.
 - **Testing:** `tests/fixtures/sparse_household.py` is a made-up household shaped like a
   first real sync. Screens are checked on it as well as on the sample household.
+
+## Investments, redesigned
+
+- **Holdings:** the holdings and prices tables stay. Underneath, "How each recent buy is
+  doing" lists every buy from about the last four months (date, account, fund, shares, price
+  paid, price now, gain and %), reinvested dividends marked ↻, with a totals row. Beside it,
+  "What if the market moves?" has one slider and shows everything invested, stock funds,
+  401(k) funds, bonds and cash (which don't move), gain over cost, taxable gain and the price
+  of the biggest fund. Side by side only when there's room; stacked at 1100 wide.
+- **What if:** "Projection: money in vs. growth": today, in N years (with age) and the market
+  growth share, a stacked area chart (what you have today / new money / market growth) and
+  sliders for yearly investing (starts at this year's pace), growth and years. Before
+  inflation, labelled est., with an honest footnote. The RSU section, when a grant is saved:
+  scenario buttons (½× to 10× of today's price), price and tax sliders, three boxes and the
+  vesting table with cumulative units and value.
+- **Income and history:** dividend income (per year est., taxable part, received this year,
+  one row per fund and account: shares × per share), the taxable-account tax view (unrealized
+  gain, this year's dividends and sales, recent buys below cost) and "Tracking over time", one
+  row per day Pyggy saved holdings.
+- Dividends Plaid sends as type "cash", subtype "dividend" now count.
+- Retirement keeps the shared views; only Investments uses the new ones.
