@@ -33,6 +33,9 @@ def _spend(t: Transaction, accounts: Mapping[str, Account]) -> Decimal:
     return -t.amount
 
 
+spend_amount = _spend  # how much a transaction adds to spending (negative for a refund)
+
+
 def _category(t: Transaction) -> str:
     return "Rent" if t.kind is TxnKind.RENT_BY_CHECK else (t.category or "Uncategorized")
 
