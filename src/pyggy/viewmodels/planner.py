@@ -72,7 +72,10 @@ def build_planner(
     now: Any,
     investment_txns: Sequence[Any] = (),
     ira_from_bank: Sequence[Any] = (),
+    take_home_month: Decimal | None = None,
 ) -> PlannerData:
+    """``take_home_month``: take-home pay a month as every tab shows it (the snapshot works it
+    out once); without it, the average of the last 6 complete months."""
     month = Month.of(today)
     latest = latest_snapshots(balances, now)
     savings = [a for a in accounts if a.type is AccountType.SAVINGS and not a.archived]
@@ -178,6 +181,8 @@ def build_planner(
 
     recent = [f for f in flows if f.month < month][-6:]
     take_home = (sum((f.take_home for f in recent), ZERO) / len(recent)) if recent else ZERO
+    if take_home_month is not None:
+        take_home = take_home_month
     losses = sorted(
         (
             (p.name, -(p.gain or ZERO))

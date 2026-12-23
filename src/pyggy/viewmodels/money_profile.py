@@ -56,13 +56,17 @@ def build_money_profile(
     matches: Mapping[str, str],
     investment_txns: Sequence[Any] | None = None,
     property_share: Decimal = Decimal(1),
+    payroll: Sequence[Any] | None = None,
 ) -> Profile:
+    """``payroll``: the paycheck settings the snapshot uses for this view, so the profile's
+    401(k) and match are the same as Finances' and Retirement's."""
     today = now.astimezone().date()
     end = Month.of(today)
     months = [end.shift(-i) for i in range(PROFILE_MONTHS - 1, -1, -1)]
     from pyggy.viewmodels.pay import payroll_configs
 
-    payroll = payroll_configs(db, posted, today)
+    if payroll is None:
+        payroll = payroll_configs(db, posted, today)
     flows = monthly_cash_flow(posted, by_id, months[0], end, payroll, payback_matches=matches)
     k401_acct = next(
         (
@@ -95,9 +99,11 @@ def build_money_profile(
             return dict(series)
         return {k: [(d, v * property_share) for d, v in rows] for k, rows in series.items()}
 
+    # Nothing recorded after ``now`` counts, as for net worth: so the chart's last point is the
+    # net worth Finances and Today show, even when a balance is stamped later today.
     history = build_history(
         accounts,
-        balances,
+        [b for b in balances if b.as_of <= now],
         posted,
         share(history_service.daily_records(db, history_service.PROPERTY_VALUE)),
         share(history_service.daily_records(db, history_service.LOAN_BALANCE)),

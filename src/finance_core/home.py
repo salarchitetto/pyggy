@@ -10,9 +10,10 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from datetime import date
 from decimal import ROUND_HALF_UP, Decimal
 
-from finance_core.retirement import LumpSum, Projection, project
+from finance_core.retirement import LumpSum, Projection, month_to_date, project
 
 ZERO = Decimal(0)
 TIERS = (Decimal("0.25"), Decimal("0.28"), Decimal("0.33"))
@@ -254,21 +255,27 @@ def retirement_impact(
     start_year: int,
     purchase_month: int = 0,
     months: int = 360,
+    lumps: Sequence[LumpSum] = (),
+    extra: Sequence[tuple[int, Decimal]] = (),
+    start: date | None = None,
 ) -> RetirementImpact:
     """Rent and invest vs buy: the down payment and closing leave investments at purchase,
     and any monthly cost above rent comes out of monthly investing. Equity grows with the
-    home price and the loan paydown."""
-    rent_proj = project(invested, monthly_invest, growth, inflation, months)
+    home price and the loan paydown. ``lumps`` and ``extra``: Retirement's college draws and
+    extra investing, and ``start`` today, so that "keep renting" reaches "enough" in the year
+    Retirement shows."""
+    rent_proj = project(invested, monthly_invest, growth, inflation, months, lumps, extra)
     cost = monthly_cost(i).total * i.user_share
-    extra = max(ZERO, cost - rent * i.user_share)
+    above_rent = max(ZERO, cost - rent * i.user_share)
     upfront = (i.down + i.price * i.assumptions.closing_rate) * i.user_share
     buy_proj = project(
         invested,
-        max(ZERO, monthly_invest - extra),
+        max(ZERO, monthly_invest - above_rent),
         growth,
         inflation,
         months,
-        [LumpSum(max(1, purchase_month), -upfront)],
+        [*lumps, LumpSum(max(1, purchase_month), -upfront)],
+        extra,
     )
     balances = amortize(i.loan, i.rate, months, i.assumptions.years)
     infl = 1 + float(inflation)
@@ -288,7 +295,7 @@ def retirement_impact(
     def year(values: Sequence[Decimal]) -> int | None:
         for m, v in enumerate(values):
             if v >= enough:
-                return start_year + m // 12
+                return month_to_date(start, m).year if start else start_year + m // 12
         return None
 
     with_equity = [b + e for b, e in zip(buy_proj.real, equity, strict=False)]

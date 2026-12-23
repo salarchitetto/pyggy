@@ -135,6 +135,16 @@ def cash_flow(ctx: Context, args: Mapping[str, Any]) -> dict[str, Any]:
     s = ctx.snapshot
     n = int(args.get("months") or 12)
     months = list(s.money.months)[-max(1, min(n, 36)) :] if s.money else []
+    # Money in by month, as Finances and Retirement show it; left over as on Finances' table:
+    # take-home less spending and what was invested from the bank (the 401(k) comes from pay).
+    money_in = s.money_in or {}
+
+    def kinds(m: Any) -> Mapping[str, Decimal]:
+        return dict(money_in.get(m.month, {}))
+
+    def from_bank(m: Any) -> Decimal:
+        return sum((v for k, v in kinds(m).items() if k not in ("401(k)", "Employer match")), ZERO)
+
     return {
         "tab": "Finances",
         "months": [
@@ -142,8 +152,9 @@ def cash_flow(ctx: Context, args: Mapping[str, Any]) -> dict[str, Any]:
                 "month": str(m.month),
                 "take_home": m.take_home,
                 "spending": m.spending,
-                "invested_with_match": m.invested,
-                "left_over": m.take_home - m.spending,
+                "invested_with_match": sum(kinds(m).values(), ZERO),
+                "invested_from_the_bank": from_bank(m),
+                "left_over": m.take_home - m.spending - from_bank(m),
             }
             for m in months
         ],

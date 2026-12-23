@@ -39,7 +39,8 @@ class ProfileMonth:
     invested: Decimal  # with the match
     invested_outside_payroll: Decimal
     match: Decimal
-    into_investments: Decimal = ZERO  # cash moved in, plus 401(k) and match from pay
+    into_investments: Decimal = ZERO  # money into investment accounts, less money taken out
+    rent_share_back: Decimal = ZERO  # a partner's share of rent, already taken off Rent
 
     @property
     def saved(self) -> Decimal:
@@ -102,6 +103,7 @@ class Profile:
     history: History
     invested: InvestedSummary
     rejected: frozenset[str] = field(default_factory=frozenset)
+    full: tuple[Month, ...] = ()  # the full months, oldest first ("usual" uses the last 6)
 
     @property
     def basis(self) -> str:
@@ -121,6 +123,74 @@ class Profile:
         if not values or any(v is None for v in values):
             return None
         return sum((v for v in values if v is not None), ZERO)
+
+    def usual_spending(self) -> Decimal:
+        """Spending in a usual month: the one figure the runway, Buy a home, Suggestions,
+        Retirement and the assistant use. The normal month (as on Your profile) once Pyggy is
+        sure of every category; before that the average of the full months seen so far; with
+        no full month yet, the average of the complete months that have spending in them."""
+        total = self.normal_month_total()
+        if total is not None:
+            return total
+        used = set(self.full[-RANGE_MONTHS:])
+        months = [m.spending for m in self.months if m.month in used]
+        if not months:
+            current = Month.of(self.today)
+            months = [m.spending for m in self.months if m.month < current and m.spending][
+                -RANGE_MONTHS:
+            ]
+        return (sum(months, ZERO) / len(months)).quantize(Decimal(1)) if months else ZERO
+
+    def household_rent(self) -> Decimal | None:
+        """Rent in a usual month before a partner's share comes off: the Rent normal plus the
+        share they paid back on average over the same months. None until Rent is known."""
+        rent = self.normal("Rent")
+        if rent is None:
+            return None
+        used = set(self.full[-RANGE_MONTHS:])
+        shares = [m.rent_share_back for m in self.months if m.month in used]
+        back = sum(shares, ZERO) / len(shares) if shares else ZERO
+        return (rent + back).quantize(Decimal(1))
+
+    def take_home_month(self) -> Decimal | None:
+        """Take-home pay in a month ("You bring home ..."): this year's full months, or the
+        last 12. None with under 3 full months."""
+        year = _pay_year([m for m in self.months if m.month in set(self.full)], self.today)
+        if not year:
+            return None
+        return sum((m.take_home for m in year), ZERO) / len(year)
+
+    def with_money_in(
+        self, totals: Mapping[Month, Decimal], taken_out: Mapping[Month, Decimal]
+    ) -> Profile:
+        """The same profile once money in by month is known (``retirement_view.
+        money_in_by_month``, the figure Finances, Retirement and Money invested show): money
+        into investments is that, less money taken out to the bank, so net worth's "Invested"
+        and its market share agree with them, and so does the biggest month for investing."""
+        import dataclasses
+
+        months = tuple(
+            dataclasses.replace(
+                m, into_investments=totals.get(m.month, ZERO) - taken_out.get(m.month, ZERO)
+            )
+            for m in self.months
+        )
+        patterns = [p for p in self.patterns if p.id != "invest_month"]
+        biggest = max(
+            ((m, v) for m, v in sorted(totals.items()) if m.year == self.today.year),
+            key=lambda mv: mv[1],
+            default=None,
+        )
+        if self.full_months >= MIN_MONTHS and biggest is not None and biggest[1] > 0:
+            patterns.append(
+                Pattern(
+                    "invest_month",
+                    f"{biggest[0].first_day:%B} was your biggest month for investing",
+                    f"${biggest[1]:,.0f}, counting the match",
+                    "invest_month" in self.rejected,
+                )
+            )
+        return dataclasses.replace(self, months=months, patterns=tuple(patterns))
 
     def uses(self, pattern_id: str) -> bool:
         return pattern_id not in self.rejected
@@ -156,6 +226,7 @@ def build_profile(
                 inv.outside_payroll if inv else ZERO,
                 inv.match if inv else ZERO,
                 f.invested_from_checking + f.payroll_employee + f.payroll_match,
+                f.spending.partner_rent_share_applied,
             )
         )
     full = [
@@ -199,7 +270,16 @@ def build_profile(
         history,
         invested,
         rejected_set,
+        tuple(m.month for m in full),
     )
+
+
+def _pay_year(full: Sequence[ProfileMonth], today: date) -> list[ProfileMonth]:
+    """The months take-home pay a month is worked out from: this year's full months, or the
+    last 12 full months early in a year. Nothing with under 3 full months."""
+    if len(full) < MIN_MONTHS:
+        return []
+    return [m for m in full if m.month.year == today.year] or list(full[-12:])
 
 
 def _patterns(
@@ -208,7 +288,7 @@ def _patterns(
     out: list[Pattern] = []
     if len(full) < MIN_MONTHS:
         return out
-    year = [m for m in full if m.month.year == today.year] or list(full[-12:])
+    year = _pay_year(full, today)
     pay = sum((m.take_home for m in year), ZERO) / len(year)
     out.append(
         Pattern(

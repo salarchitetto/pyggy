@@ -213,7 +213,13 @@ def build_app_snapshot(
     end = Month.of(now.date())
     from pyggy.viewmodels.pay import payroll_configs
 
-    payroll = payroll_configs(db, full.posted, now.astimezone().date())
+    # Paycheck settings for this view: one person's view counts only their own paychecks'
+    # 401(k) and match, so the two people add up to Together. The same list feeds the profile.
+    payroll = [
+        c
+        for c in payroll_configs(db, full.posted, now.astimezone().date())
+        if person is None or c.owner.value == f"person{person}"
+    ]
     matches = payback_matches(
         classification.posted, planning.get_setting(db, "payback_matches", {}) or {}
     )
@@ -225,7 +231,6 @@ def build_app_snapshot(
         payroll,
         payback_matches=matches,
     )
-    runway = cash_runway(accounts, balances, flows, now)
     inv_scoped = people_scope.investment_txns(snapshots.list_investment_transactions(db), factors)
     money = build_money_profile(
         db,
@@ -237,6 +242,7 @@ def build_app_snapshot(
         matches,
         investment_txns=inv_scoped,
         property_share=scope.property_share,
+        payroll=payroll,
     )
     from pyggy.viewmodels.retirement_view import money_in_by_month, outside_pay
 
@@ -247,6 +253,16 @@ def build_app_snapshot(
         planning.get_setting(db, "profile", {}) or {},
         reference.tax_years(),
     )
+    # Money in by month is the one invested figure: net worth's "Invested" and the biggest
+    # month for investing on Your profile use it too.
+    money = money.with_money_in(
+        {m: sum(kinds.values(), Decimal(0)) for m, kinds in money_in.items()},
+        _taken_out(classification.posted, by_id),
+    )
+    # One "usual month" of spending for every tab: the runway, Buy a home, Suggestions,
+    # Retirement's spending and the assistant (Your profile shows how it's made up).
+    usual = money.usual_spending()
+    runway = cash_runway(accounts, balances, flows, now, usual=usual)
     year = now.astimezone().year
     year_flows = monthly_cash_flow(
         classification.posted,
@@ -271,6 +287,10 @@ def build_app_snapshot(
         reauth_banks=[c.institution for c in connections_all if c.status == "needs_reauth"],
         profile=money,
         invested_outside_pay=outside_pay(money_in),
+        k401_by_month={
+            m: k.get("401(k)", Decimal(0)) + k.get("Employer match", Decimal(0))
+            for m, k in money_in.items()
+        },
     )
     holdings_now = people_scope.holdings(snapshots.latest_holdings(db, now), factors)
     holdings_all = people_scope.holdings(snapshots.list_holdings_all(db), factors)
@@ -309,7 +329,6 @@ def build_app_snapshot(
         if a.is_investment and a.tax_treatment.value in ("tax_deferred", "roth", "hsa")
     }
     retirement_holdings = build_holdings(**common, account_filter=retirement_ids)
-    trailing = [f.real_spending for f in flows if f.month < Month.of(now.astimezone().date())]
     retirement_view = build_retirement(
         now=now,
         accounts=accounts,
@@ -319,9 +338,7 @@ def build_app_snapshot(
         profile=planning.get_setting(db, "profile", {}) or {},
         plan_points=planning.current_networth_history(db),
         peers=reference.scf_peers(),
-        trailing_spending=(sum(trailing, Decimal(0)) / len(trailing) * 12)
-        if trailing
-        else Decimal(0),
+        trailing_spending=usual * 12,
         assumptions=planning.get_setting(db, "assumptions", {}) or {},
         money=money,
     )
@@ -347,6 +364,7 @@ def build_app_snapshot(
     retirement_view = _with_pace(
         retirement_view, money_in, planning.get_setting(db, "profile", {}) or {}, now
     )
+    retirement_view = _with_money_in(retirement_view, money, money_in, now)
     retirement_view = _with_household(retirement_view, db)
     retirement_view = _with_property(
         retirement_view, props_raw, profile_raw := (planning.get_setting(db, "profile", {}) or {})
@@ -373,8 +391,15 @@ def build_app_snapshot(
             town_values[f"{name.lower()}|{state.upper()}"] = value
         listings_raw += housing.list_listings(db, name, state)
     history = [spending[m] for m in sorted(spending) if m < Month.of(now.astimezone().date())]
+    # Rent in a usual month, from the same months as Finances' Rent budget; the whole rent
+    # when a partner pays part (Finances shows the part you pay). Before Pyggy is sure of
+    # Rent, the middle of the last 12 months.
     rents = sorted(m.by_category.get("Rent", Decimal(0)) for m in history[-12:])
-    rent = rents[len(rents) // 2] if rents else Decimal(0)
+    rent = money.household_rent()
+    rent_shared = rent is not None and rent != money.normal("Rent")
+    if rent is None:
+        rent = rents[len(rents) // 2] if rents else Decimal(0)
+        rent_shared = any(m.partner_rent_share_applied for m in history[-12:])
     taxable = [
         p
         for p in holdings_view.positions
@@ -401,6 +426,8 @@ def build_app_snapshot(
         listings_raw=listings_raw,
         nj_towns=reference.nj_towns(),
         counties=reference.county_rates(),
+        rent_is_household=rent_shared,
+        retirement=retirement_view,
     )
 
     reviews = {r.transaction_id: r for r in classification.review}
@@ -516,6 +543,9 @@ def build_app_snapshot(
             now=now,
             investment_txns=inv_scoped,
             ira_from_bank=ira_bank,
+            take_home_month=_take_home_month(
+                money, planning.get_setting(db, "profile", {}) or {}, person
+            ),
         ),
         money_in=money_in,
         ira_from_bank=tuple(ira_bank),
@@ -575,6 +605,72 @@ def _with_pace(r: Any, money_in: Any, profile: Any, now: datetime) -> Any:
     limits = limits_for(profile or {}, reference.tax_years(), today)
     pace = monthly_pace(money_in, today, limits)
     return dataclasses.replace(r, monthly_default=pace) if pace else r
+
+
+def _with_money_in(
+    r: RetirementData, money: Any, money_in: Mapping[Month, Mapping[str, Decimal]], now: datetime
+) -> RetirementData:
+    """This year's invested total and savings rate from money in by month, the same figures
+    the Retirement tiles, Finances and Money invested show."""
+    import dataclasses
+
+    from pyggy.viewmodels.investing import YearRow
+    from pyggy.viewmodels.retirement_outlook import savings_rate
+
+    today = now.astimezone().date()
+    sr = savings_rate(money.months, today, money_in)
+    by_year: dict[int, Decimal] = {}
+    for m, kinds in money_in.items():
+        by_year[m.year] = by_year.get(m.year, Decimal(0)) + sum(kinds.values(), Decimal(0))
+    # Year by year: the same money in, and growth is whatever else moved the year-end value.
+    years = tuple(
+        YearRow(y.year, by_year.get(y.year, Decimal(0)), y.growth + y.invested - inv, y.year_end)
+        for y in r.years
+        for inv in (by_year.get(y.year, Decimal(0)),)
+    )
+    return dataclasses.replace(
+        r,
+        rate=sr.rate if sr else None,
+        invested_this_year=by_year.get(today.year, Decimal(0)),
+        years=years,
+    )
+
+
+def _take_home_month(money: Any, profile: Mapping[str, Any], person: int | None) -> Decimal:
+    """Take-home pay a month, one figure for Your profile ("You bring home ..."), Suggestions,
+    Where it went and setup: worked out from 3 or more full months of pay; before that, what
+    the household said in setup; else the average of the months pay has been seen in."""
+    known = money.take_home_month()
+    if known is not None:
+        return Decimal(known)
+    partner = profile.get("partner") if isinstance(profile.get("partner"), dict) else {}
+    said = {1: profile.get("take_home_month"), 2: (partner or {}).get("take_home_month")}
+    wanted = [said[p] for p in ((1, 2) if person is None else (person,)) if said.get(p)]
+    try:
+        if wanted:
+            return sum((Decimal(str(v)) for v in wanted), Decimal(0))
+    except ArithmeticError:
+        pass
+    current = Month.of(money.today)
+    paid = [m.take_home for m in money.months if m.month < current and m.take_home > 0][-6:]
+    return sum(paid, Decimal(0)) / len(paid) if paid else Decimal(0)
+
+
+def _taken_out(posted: Sequence[Transaction], by_id: Mapping[str, Account]) -> dict[Month, Decimal]:
+    """Money taken out of investment accounts into the bank, by month."""
+    out: dict[Month, Decimal] = {}
+    for t in posted:
+        account = by_id.get(t.account_id)
+        if (
+            t.kind is TxnKind.INVESTMENT_WITHDRAWAL
+            and t.amount > 0
+            and not t.pending
+            and account is not None
+            and account.is_cash
+        ):
+            m = Month.of(t.posted)
+            out[m] = out.get(m, Decimal(0)) + t.amount
+    return out
 
 
 def _expected_paydays(

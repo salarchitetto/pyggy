@@ -479,13 +479,9 @@ class FinancesPage(TabPage):
         values = {
             "Take-home": [f.take_home for f in view.year_flows],
             "Real spending": [f.real_spending for f in view.year_flows],
-            "Invested": [
-                view.invested_by_month.get(f.month, f.invested_from_checking)
-                if view.invested_by_month
-                else f.invested_from_checking
-                for f in view.year_flows
-            ],
-            "401(k)": [f.k401 for f in view.year_flows],
+            # money in by month: the same figures as "This year" and Retirement
+            "Invested": [view.month_invested(f) for f in view.year_flows],
+            "401(k)": [view.month_401k(f) for f in view.year_flows],
         }
         values["Left over"] = [
             a - b - c

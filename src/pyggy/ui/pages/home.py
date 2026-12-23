@@ -20,10 +20,8 @@ from finance_core.home import (
     cash_to_close,
     close_gap,
     monthly_cost,
-    retirement_impact,
 )
 from finance_core.home_search import HomeSearch
-from finance_core.retirement import enough_target
 from pyggy.storage.repos import planning
 from pyggy.ui.charts import Series, TimeChart
 from pyggy.ui.completers import town_completer
@@ -50,8 +48,6 @@ from pyggy.viewmodels.snapshot import AppSnapshot
 if TYPE_CHECKING:
     from pyggy.storage.db import Database
     from pyggy.ui.main_window import MainWindow
-
-GROWTH = Decimal("0.07")
 
 
 class Slider(QWidget):
@@ -387,17 +383,12 @@ class HomePage(TabPage):
         inputs = h.inputs(price, down, rate, tax)
         cost = monthly_cost(inputs)
         when = h.rate_source if len(h.rate_source) < 16 else "Typical rate"
-        enough = enough_target(h.retirement_spending)
-        impact = retirement_impact(
-            inputs,
-            invested=h.invested,
-            monthly_invest=h.monthly_invest,
-            rent=h.rent,
-            growth=GROWTH,
-            inflation=Decimal("0.025"),
-            enough=enough,
-            start_year=h.today.year,
-        )
+        from pyggy.ui.pages.common import plan_extras
+
+        # Retirement's "enough", growth, inflation and ticks: renting reaches it when
+        # Retirement and Today say.
+        enough = h.enough
+        impact = h.impact(inputs, **plan_extras(self.window_ref))
         years = (impact.buy_year, impact.buy_year_without_equity, impact.rent_year)
 
         def money(value: Decimal) -> str:
@@ -416,7 +407,7 @@ class HomePage(TabPage):
         diff = cost.total - h.rent
         self.t_rent.set(
             fmt.signed_money(diff, hidden=hide),
-            f"a month, over {money(h.rent)} rent now",
+            f"a month, over {money(h.rent)} {h.rent_label} now",
             when,
             estimate=True,
             hidden=hide,
@@ -477,7 +468,7 @@ class HomePage(TabPage):
             ("Mortgage insurance", cost.pmi),
             ("Upkeep", cost.upkeep),
             ("Total", cost.total),
-            ("Rent now", h.rent),
+            (h.rent_label.capitalize() + " now", h.rent),
         ]
         self.cost_table.setRowCount(len(rows))
         for r, (name, value) in enumerate(rows):
@@ -495,7 +486,8 @@ class HomePage(TabPage):
         a = h.assumptions
         self.assume_text.setText(
             f"Most you want to pay a month: {money(limit)}\n"
-            f"Cash kept back for emergencies: {money(h.monthly_spending * a.emergency_months)}\n"
+            f"Cash kept back for emergencies: {money(h.emergency_fund)}, "
+            f"{a.emergency_months} months of a usual month’s spending\n"
             f"Rent, home price and running costs rise: {a.growth_rate:.0%} a year\n"
             f"Home insurance: {a.insurance_rate:.2%} of price a year\n"
             f"Mortgage insurance, under 20% down: {a.pmi_rate:.2%} of loan a year\n"

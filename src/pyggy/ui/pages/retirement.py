@@ -551,7 +551,7 @@ class RetirementPage(HoldingsTabs):
             hidden=hide,
         )
 
-        sr = ro.savings_rate(snap.money.months, r.today) if snap.money else None
+        sr = ro.savings_rate(snap.money.months, r.today, snap.money_in) if snap.money else None
         if sr is None:
             self.t_rate.title.setText("Savings rate")
             self.t_rate.set_empty(True, "Shows once Pyggy has seen pay this year")

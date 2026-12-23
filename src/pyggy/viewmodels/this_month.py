@@ -15,7 +15,6 @@ from finance_core.month_ahead import (
     PaceBreakdown,
     balance_by_day,
     card_payment_bills,
-    pace_breakdown,
     paycheck_flows,
 )
 from finance_core.networth import latest_snapshots
@@ -39,8 +38,9 @@ class ThisMonthView:
 
     @property
     def projected(self) -> Decimal:
-        """The month's projected total, as "How the pace is worked out" shows it."""
-        return self.breakdown.projected if self.breakdown else self.finances.pace.projected
+        """The month's projected total, as "How the pace is worked out" shows it: the same
+        figure Finances, Today and the assistant use (worked out once, in ``build_finances``)."""
+        return self.finances.pace.projected
 
     @property
     def over_by(self) -> Decimal:
@@ -106,7 +106,7 @@ def build_this_month(
         pace,
         start,
         tuple(events),
-        pace_breakdown(today, finances.spent, posted, by_id, finances.bills),
+        finances.pace_breakdown,
         tuple(balance_by_day(start, [(e.day, e.amount) for e in events], today)),
         tuple(a.name for a in checking),
     )

@@ -31,9 +31,18 @@ def test_invested_by_month_matches_retirement_years_and_saved_plus_market():
         s = _snap(db)
         money, r = s.money, s.retirement
         year = money.today.year
-        assert r.invested_this_year == money.invested.year_total(year)
+
+        def money_in(
+            y,
+        ):  # money in by month: the figure Retirement, Finances and Money invested use
+            return sum(
+                (sum(k.values(), Decimal(0)) for m, k in s.money_in.items() if m.year == y),
+                Decimal(0),
+            )
+
+        assert r.invested_this_year == money_in(year)
         for row in r.years:
-            assert row.invested == money.invested.year_total(row.year)
+            assert row.invested == money_in(row.year)
         c = money.change()
         assert c is not None and c.saved + c.market + c.added == c.total
         db.close()

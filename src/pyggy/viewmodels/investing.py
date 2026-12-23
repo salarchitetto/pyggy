@@ -533,3 +533,15 @@ def split_paid(paid: Decimal, missing: Sequence[Any]) -> dict[str, Decimal]:
         f"{p.account.id}|{p.security.id}": (paid * p.shares / shares).quantize(Decimal("0.01"))
         for p in missing
     }
+
+
+def holding_counts(positions: Sequence[Any]) -> tuple[int, int, int]:
+    """(holdings, with a known cost, still needing a cost) as the Holdings table shows them:
+    a fund held in several accounts is one holding, so the tiles count the rows people see.
+    An account shown only by its balance has no funds to enter a cost for."""
+    rows = merge_positions(positions)
+    known = sum(1 for r in rows if any(p.cost is not None for p in r.positions))
+    missing = sum(
+        1 for r in rows if any(p.cost is None and p.security.type != "balance" for p in r.positions)
+    )
+    return len(rows), known, missing

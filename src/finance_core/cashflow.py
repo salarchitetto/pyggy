@@ -126,10 +126,13 @@ def cash_runway(
     flows: Sequence[MonthlyCashFlow],
     at: datetime,
     lookback_months: int = 6,
+    usual: Decimal | None = None,
 ) -> CashRunway:
     """Months the cash accounts would cover at the average real spending of recent months.
 
-    Only complete months before ``at`` are averaged.
+    Only complete months before ``at`` are averaged. ``usual``: spending in a usual month
+    (``Profile.usual_spending``), when known: then the runway uses the same figure as every
+    other tab instead of its own average.
     """
     latest = latest_snapshots(snapshots, at)
     cash_accounts = [a for a in accounts if a.is_cash and not a.archived]
@@ -137,6 +140,9 @@ def cash_runway(
     current = Month.of(at.date())
     recent = [f for f in flows if f.month < current][-lookback_months:]
     avg = sum((f.real_spending for f in recent), ZERO) / len(recent) if recent else ZERO
+    basis = f"Average real spending over the last {len(recent)} complete months."
+    if usual is not None:
+        avg, basis = usual, "Spending in a usual month, as on Your profile."
     as_of = min((latest[a.id].as_of for a in cash_accounts if a.id in latest), default=at)
     return CashRunway(
         liquid_cash=cash,
@@ -145,9 +151,6 @@ def cash_runway(
         provenance=Provenance(
             as_of=as_of,
             is_estimate=True,
-            assumptions=(
-                f"Average real spending over the last {len(recent)} complete months.",
-                "Counts checking and savings only, not investments.",
-            ),
+            assumptions=(basis, "Counts checking and savings only, not investments."),
         ),
     )

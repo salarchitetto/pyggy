@@ -929,3 +929,86 @@ household's complete data. Fixes:
   no goals a "No goals yet" card explains what goals are for with "Add your first goal…".
 - The form asks for the goal's name, target, saved so far, each month, an optional date and,
   with two people, whose it is (Both or a name). It replaces one comma-separated line.
+
+## Every tab, the same numbers (2026-12-23)
+
+The owner: "When I'm looking at homes the number should match up with what I see
+everywhere." Every figure shown on more than one tab is now worked out once in
+`build_app_snapshot` and passed along. `tests/viewmodels/test_cross_tab_consistency.py`
+checks each one on the sparse first-sync household (two years of spending) and the sample
+household in all three views (Together, each person). Made-up data only.
+
+**Inventory** (figure: where it's shown; before this change)
+
+| Figure | Shown on | Before |
+|---|---|---|
+| Net worth | Today, Finances (tile, accounts list, chart), Net worth (tile, chart, "up ... since"), Retirement (plan vs actual), assistant | Net worth's chart and "up ... since" used balances stamped later today; the tile didn't |
+| Cash (checking and savings) | Buy a home (cash to close), Net worth's cash band, assistant | Same, except the chart point above |
+| Spending in a usual month | Your profile ("All spending in a normal month"), runway, Buy a home (emergency fund), Suggestions, Retirement (spending a year), setup, assistant | Two figures: Your profile's normal month, and a plain 6-month average (counting months with only part of the history) everywhere else |
+| This month so far | Today (left to spend), Finances, This month, Where it went, Recurring and owed, Your profile, assistant | Matched |
+| On pace | Finances (summary, chart), This month (tile, summary, how it's worked out), assistant | Two figures: Finances used "typical rest of month", This month "bills to come + daily rate" |
+| Budget | Today, Finances, This month, assistant | Matched |
+| Take-home a month | Your profile ("You bring home"), Suggestions, Where it went (large purchases), setup | Suggestions averaged the last 6 months counting months with no pay ($517 on a first sync); Where it went used 180 days ÷ 6 |
+| Rent | Finances and This month (Rent budget), Buy a home | Buy a home: the middle of 12 months, before the partner's share, called "rent" |
+| Invested now | Retirement, Buy a home, Investments, Today's holdings, Goals, assistant | Matched |
+| Invested this year / by month | Retirement (year by year, IRA column), Money invested, Finances (This year, By month), savings rate, Net worth ("Invested"), Your profile (biggest month), assistant | Three figures: money in by month (Retirement, Finances This year), the accounts' own records (Money invested, savings rate, biggest month, assistant) and cash moved (Net worth). Finances' By month fell back to cash moved for a month with none |
+| IRA contributions | Retirement's limit card, Goals' limits, Retirement's IRA column | Card $6,996, column $0 (monthly transfers counted as brokerage) |
+| 401(k) in one person's view | Retirement, Finances, limits | The other person's paychecks were counted in each view |
+| Investing a month | Retirement, When to quit, Buy a home, assistant | Matched |
+| Savings rate | Retirement tile and sentence | Tile and sentence used different invested figures |
+| "Enough" and its year | Today (Mondays), Retirement, Goals, When to quit, assistant, Buy a home ("keep renting") | Buy a home used its own 7% growth, 2.5% inflation, 25×, no college draws or ticks, and counted years from January |
+| Emergency fund | Buy a home, setup's answer, Suggestions | Buy a home always kept 6 months, whatever the household chose |
+| Monthly cost limit | Buy a home (assumptions, towns, listings) | Matched (one `monthly_limit()`) |
+| Goals' saved | Goals, assistant | Matched |
+| Holdings count | Investments (Value tile, cost tile, note) | Tile counted positions (9) while the table merged them (6) |
+| Spent this month, before paybacks | Where it went's year screen | Same words as This month's after-paybacks figure |
+
+**Decisions**
+
+- **Usual month of spending** (`Profile.usual_spending`): Your profile's normal month once
+  Pyggy is sure of every category (typed figures win); before that, the average of the full
+  months so far; with none, the average of the complete months that have spending. The runway
+  (`cash_runway(usual=...)`), Buy a home, Suggestions, the assistant and Retirement's spending
+  a year (12 usual months, when no goal is typed) all read it.
+- **On pace** is "spent so far + bills still to come + everyday spending at this month's
+  rate", worked out once in `build_finances` (`FinancesView.pace_breakdown`). Finances' chart
+  and sentence now give the figure This month explains line by line.
+- **Take-home a month** is `Profile.take_home_month` (this year's full months, 3 or more).
+  Before that it's the setup answer (each person's own in their view), else the average of
+  months pay was seen in. Suggestions, Where it went and setup read it.
+- **Money in by month is the one invested figure.** Money invested now shows it (its "By
+  account" table becomes "By kind of account", since bank transfers aren't tied to one
+  account); savings rate, the biggest month for investing, Retirement's year by year, the
+  assistant and Finances' By month all use it. Net worth's "Invested" is it less money taken
+  out to the bank, so the market's share stays right after a withdrawal.
+- **Money arriving in an IRA is an IRA contribution** in money in by month, as the limit
+  tracker already counted it (never the same money twice when a limit-sized transfer is
+  also recognised).
+- **One person's view counts only their own paychecks'** 401(k), match and HSA; the profile
+  uses the same paycheck settings as the snapshot, so the two people add up to Together.
+- **Buy a home's rent** is rent in a usual month from the same months as the Rent budget.
+  When a partner pays part, it's the whole rent and says "household rent" (Finances shows the
+  part you pay). Before Pyggy is sure of Rent, both use the middle of the last 12 months.
+- **Buy a home starts from Retirement:** its growth, inflation, "enough" multiple, college
+  draws and the two ticks, looking as far ahead, with years counted from today. "Keep
+  renting" reaches "enough" in the year Retirement and Today show.
+- **Buy a home keeps the cushion the household chose** in setup (6 months if not asked), of
+  a usual month, and says how many months.
+- **Nothing after now counts:** the Net worth chart uses balances up to now, like the tile.
+- **Investments counts the rows it shows:** "N holdings", "N without a cost" and the note
+  count merged rows (a fund in two accounts is one).
+- **Deliberately different, so labelled:** Where it went's year screen counts purchases
+  before friends pay you back and now says so in its sentence; This month and Finances count
+  after. "Typical month" (usual spending) and "this month so far" keep their own names.
+  Finances' "This year" starts where pay history starts and says "Since {month}"; By month's
+  "Year so far" adds every month.
+
+**Left over**
+
+- Where it went's "{amount} less than by this day in {last month}" compares this month after
+  paybacks with last month's same days before them.
+- When paycheck settings exist, a second person's 401(k) records are still skipped in
+  Together (`invested_by_month` skips every workplace plan, not just the payroll one).
+- The sample household stamps today's balances at 23:00 UTC, so before then every tab shows
+  the month-end balances (now consistently).
+- `RetirementData.monthly_history` still comes from cash flow; nothing shows it.
