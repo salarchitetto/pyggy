@@ -728,3 +728,33 @@ household's complete data. Fixes:
     month with one (six months at least).
 - **Colours:** money in and out use a green and a red tuned for each mode, kept in
   `ui/charts_month.py`; the palette has neither.
+
+## Retirement, redesigned (Plan vs actual, outlook, peers, mix)
+
+- **Tiles:** Invested for the future (the same holdings as Investments, with the kinds of
+  account); this year's savings rate, of take-home pay plus 401(k), counting only months where
+  pay was seen; ahead of or behind the plan when one was imported (net worth against the plan),
+  otherwise when you'd reach "enough"; progress to "enough" with a thin bar.
+- **Plan vs actual:** invested at each month's end up to today, a dot at today, then the
+  projection at the plan's growth with the 5% to 9% band, five years ahead, in dollars of each
+  year. The imported plan is dashed and labelled as net worth. A dashed line marks the next
+  round amount above today. Under it, "Invested each month" stacks money from the bank, the
+  401(k) and the match (both estimates from pay settings), with each year's total above its
+  bars and "Projection assumes $X/yr invested".
+- **Retirement outlook:** cautious 3%, middle 5% and strong 7% growth after inflation, so all
+  figures are in today's dollars, with yearly income at a 4% withdrawal, a line chart by age
+  and the 25x spending line, and when each reaches it.
+- **Adjust the outlook:** invested today, yearly savings to brokerage and IRA, yearly 401(k)
+  (up to this year's limit), years from now with the age, and spending. They start at this
+  year's pace by kind; the match is added as it is. Untouched sliders use the exact figures.
+  The growth slider is gone: the outlook shows three rates instead. When to quit's "investing a
+  month" moves the brokerage and IRA savings.
+- **Relative to peers:** net worth on a log-scale bar against your age group and the group a
+  decade older, from the Survey of Consumer Finances, with the typical household and where the
+  next round amount would put you. Nothing else is compared: Pyggy has no survey data for
+  401(k) balances or savings rates.
+- **By tax treatment / What it's invested in:** stacked bars from the same holdings. Holdings
+  are sorted by fund name and type (US stocks, international, target-date, single stocks,
+  bonds, cash); unplaced funds are "Other funds" and balance-only accounts "Not known".
+- **Kept:** contribution limits (now bars) and "What you put in, year by year". Milestones
+  went: the outlook chart and its sentence cover them.
