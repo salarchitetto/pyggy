@@ -223,7 +223,8 @@ class KeysCard(Card):
         three.addWidget(label("3  Then link your banks", name="cardTitle"))
         three.addWidget(
             label(
-                "You do that here in Pyggy, one bank at a time. All of them use this one pair "
+                "You do that here in Pyggy, one bank at a time, with the Link a bank button "
+                "that appears here once your keys are saved. All of them use this one pair "
                 "of keys.",
                 wrap=True,
                 muted=True,
