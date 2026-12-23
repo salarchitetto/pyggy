@@ -13,6 +13,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from decimal import Decimal
 
 from finance_core.ledger.pending import split_pending
 from finance_core.ledger.rules import Rule, first_match
@@ -48,9 +49,19 @@ P2P = re.compile(r"venmo|zelle|cash ?app|square cash|paypal", re.IGNORECASE)
 # Money sent to a brokerage or retirement provider is investing, linked or not.
 BROKERS = re.compile(
     r"vanguard|fidelity|schwab|wealthfront|betterment|robinhood|e\*?trade|merrill|"
-    r"ameritrade|tiaa|empower|m1 finance|acorns|stash|sofi invest",
+    r"ameritrade|tiaa|empower|m1 finance|acorns|stash|sofi invest|interactive brokers|ibkr|"
+    r"webull|firstrade|tastytrade|ally invest|public\.com|t\.? ?rowe|edward jones|ameriprise|"
+    r"morgan stanley|j\.?p\.? ?morgan self|principal financial|john hancock|voya|guideline|"
+    r"raymond james|brokerage|ira contrib",
     re.IGNORECASE,
 )
+# A regular transfer out to the same place: at least this many different months, most of them
+# for the same amount, each at least MIN_REGULAR. Read as investing (a monthly "dump" into an
+# account at a broker Pyggy doesn't know by name). Checks, app payments to people and ATM cash
+# never count: a monthly check is usually rent.
+REGULAR_MONTHS = 3
+MIN_REGULAR = Decimal(100)
+NOT_REGULAR = ("TRANSFER_OUT_TRANSFER_OUT_FROM_APPS", "TRANSFER_OUT_WITHDRAWAL")
 
 
 def _provider_kind(txn: Transaction, account: Account) -> TxnKind | None:
@@ -150,9 +161,16 @@ def classify(
             pair.inflow, kind=pair.inflow_kind, kind_source=KindSource.MATCH
         )
 
+    regular = _regular_transfers_out([t for t in undecided if t.id not in decided], accounts)
+
     # 4-5: provider hints, then defaults, collecting review items
     for txn in undecided:
         if txn.id in decided:
+            continue
+        if txn.id in regular:
+            decided[txn.id] = replace(
+                txn, kind=TxnKind.INVESTMENT_CONTRIBUTION, kind_source=KindSource.DEFAULT
+            )
             continue
         account = accounts.get(txn.account_id)
         if account is None:
@@ -170,6 +188,38 @@ def classify(
 
     posted = tuple(decided[t.id] for t in split.posted)
     return Classification(posted, split.pending, tuple(review))
+
+
+def _regular_transfers_out(
+    txns: Sequence[Transaction], accounts: Mapping[str, Account]
+) -> set[str]:
+    """Ids of transfers out from cash accounts that recur: the same place, in at least
+    REGULAR_MONTHS different months, with one amount in most of them."""
+    groups: dict[str, list[Transaction]] = {}
+    for t in txns:
+        account = accounts.get(t.account_id)
+        cat = t.provider_category.upper()
+        if (
+            account is None
+            or not account.is_cash
+            or t.amount > -MIN_REGULAR
+            or not cat.startswith("TRANSFER_OUT")
+            or cat.startswith(NOT_REGULAR)
+            or _looks_like_check(t)
+            or P2P.search(f"{t.merchant} {t.description}")
+        ):
+            continue
+        key = re.sub(r"[#*]?\d[\d\-/.:]*", " ", t.description).casefold().split()
+        groups.setdefault(" ".join(key) or t.description.casefold(), []).append(t)
+    found: set[str] = set()
+    for items in groups.values():
+        months = {(t.posted.year, t.posted.month) for t in items}
+        if len(months) < REGULAR_MONTHS:
+            continue
+        common = max(sum(1 for u in items if u.amount == t.amount) for t in items)
+        if common * 2 >= len(items):
+            found.update(t.id for t in items)
+    return found
 
 
 def _fallback_for_rule(txn: Transaction, accounts: Mapping[str, Account]) -> TxnKind:

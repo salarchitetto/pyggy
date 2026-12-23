@@ -229,6 +229,69 @@ def test_what_the_bank_already_names_is_not_asked_about(accounts):
     assert k["atm"] is TxnKind.SPENDING and k["app"] is TxnKind.SPENDING
 
 
+def test_a_regular_monthly_transfer_out_counts_as_investing(accounts):
+    """A 2,500 'dump' each month to a broker Pyggy doesn't know by name is investing; a monthly
+    check (usually rent), two months, or amounts all over the place are not."""
+    from datetime import date as day
+
+    out = "TRANSFER_OUT_OTHER_TRANSFER_OUT"
+    rows = []
+    for m in (1, 2, 3, 4):
+        rows.append(
+            txn(
+                "chk",
+                day(2026, m, 3),
+                "-2500",
+                f"WEB XFER TO NORTHPEAK {m}0{m}",
+                id=f"np{m}",
+                provider_category=out,
+            )
+        )
+        rows.append(
+            txn(
+                "chk",
+                day(2026, m, 1),
+                "-2900",
+                f"CHECK 10{m}",
+                id=f"ck{m}",
+                check_number=f"10{m}",
+                provider_category=out,
+            )
+        )
+        rows.append(
+            txn(
+                "chk",
+                day(2026, m, 9),
+                f"-{300 + 97 * m}",
+                "WEB XFER TO MISC",
+                id=f"mx{m}",
+                provider_category=out,
+            )
+        )
+    for m in (1, 2):
+        rows.append(
+            txn(
+                "chk",
+                day(2026, m, 5),
+                "-800",
+                "WEB XFER TO TWICE",
+                id=f"tw{m}",
+                provider_category=out,
+            )
+        )
+    k = kinds(classify(rows, accounts))
+    assert all(k[f"np{m}"] is TxnKind.INVESTMENT_CONTRIBUTION for m in (1, 2, 3, 4))
+    assert not any(k[f"ck{m}"] is TxnKind.INVESTMENT_CONTRIBUTION for m in (1, 2, 3, 4))
+    assert not any(k[f"mx{m}"] is TxnKind.INVESTMENT_CONTRIBUTION for m in (1, 2, 3, 4))
+    assert k["tw1"] is not TxnKind.INVESTMENT_CONTRIBUTION
+
+
+def test_money_sent_to_a_broker_by_name_is_investing(accounts):
+    for name in ("FIDELITY MONEYLINE", "SCHWAB BROKERAGE", "WEBULL FUND", "Interactive Brokers"):
+        k = kinds(classify([txn("chk", D, "-1000", name, id="b")], accounts))
+        assert k["b"] is TxnKind.INVESTMENT_CONTRIBUTION, name
+
+
 # --- real spending -----------------------------------------------------------
 
 

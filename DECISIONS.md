@@ -849,3 +849,13 @@ household's complete data. Fixes:
   only the form's fields (the partner's details merge the same way).
 - Lost answers are still in setting_history; restoring them on a real database needs the
   person's OK.
+
+## Investing from the bank, by rule (2026-12-23)
+
+- Money out counts as investing when the bank calls it investing, when it goes to a broker Pyggy
+  knows by name (the list now also has Interactive Brokers, Webull, Firstrade, tastytrade, Ally
+  Invest, Public, T. Rowe, Edward Jones, Ameriprise, Morgan Stanley, J.P. Morgan Self-Directed,
+  Principal, John Hancock, Voya, Guideline, Raymond James, and the words "brokerage" and "IRA
+  contrib"), or when it's a regular transfer: the same place in 3+ different months, most for
+  one amount, each $100 or more. Checks (a monthly check is usually rent), app payments to people
+  and ATM cash never count as regular transfers. A person's tag or rule always wins.
