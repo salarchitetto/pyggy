@@ -75,16 +75,28 @@ class AccountsPage(TabPage):
             ("Add by hand", self.add_manual),
             ("Import transactions…", self.import_transactions),
             ("Link an account", lambda: window.go_to("connections")),
-            ("Update value…", self.update_value),
-            ("Add an older balance…", self.add_older_balance),
-            ("Whose is it…", self.change_owner),
-            ("Count in net worth", self.toggle_net_worth),
-            ("Archive", self.archive),
-            ("Import net-worth history…", self.import_history),
         ]:
             self.list_card.add_header_widget(
                 button(text, slot, kind="primary" if text == "Link an account" else None)
             )
+        # less common actions for the selected account, so the header fits narrow windows
+        from PySide6.QtWidgets import QMenu, QToolButton
+
+        more = QToolButton()
+        more.setText("More ▾")
+        more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        menu = QMenu(more)
+        for text, slot in [
+            ("Update value…", self.update_value),
+            ("Add an older balance…", self.add_older_balance),
+            ("Whose is it…", self.change_owner),
+            ("Count in net worth (on or off)", self.toggle_net_worth),
+            ("Archive", self.archive),
+            ("Import net-worth history…", self.import_history),
+        ]:
+            menu.addAction(text, slot)
+        more.setMenu(menu)
+        self.list_card.add_header_widget(more)
         self.joint_card = Card("Is this the same account?")
         self.joint_rows = QVBoxLayout()
         self.joint_card.body.addWidget(

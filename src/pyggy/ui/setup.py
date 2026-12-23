@@ -13,9 +13,10 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QCheckBox,
+    QComboBox,
     QHBoxLayout,
     QInputDialog,
     QLabel,
@@ -31,6 +32,7 @@ from pyggy.ui.depth import ShadowSurface
 from pyggy.ui.monty import Monty
 from pyggy.ui.question_widgets import Answer, make_answer
 from pyggy.ui.widgets import Card, SegmentedSwitch, button, label
+from pyggy.viewmodels import format as fmt
 from pyggy.viewmodels import questions as qs
 
 if TYPE_CHECKING:
@@ -150,7 +152,23 @@ class SetupView(ShadowSurface):
             for k, v in prefill.items():
                 self.answers.setdefault(k, v)
         self.linked = linked
-        self.step = {"link": 0, "questions": 2}.get(at, 0)
+        # Two sets of keys means two people: fill in "Me and a partner" and each person's pay
+        # from their own accounts (blank when Pyggy can't see it, never zero).
+        if self._people_with_keys() >= 2:
+            self.answers["two_linked"] = True
+            if self.answers.get("who") not in ("Me and a partner", "Something else"):
+                self.answers["who"] = "Me and a partner"
+            mine = self.window_ref.by_person.get(1)
+            theirs = self.window_ref.by_person.get(2)
+            if mine and mine.planner and mine.planner.month_take_home > 0:
+                self.answers.setdefault("pay", str(round(mine.planner.month_take_home)))
+            if theirs and theirs.planner and theirs.planner.month_take_home > 0:
+                pay = dict(self.answers.get("partner_pay") or {})
+                pay.setdefault("take_home", str(round(theirs.planner.month_take_home)))
+                self.answers["partner_pay"] = pay
+        # Adding a second person later runs only: keys, link, check, joint, partner page.
+        self.second_person = at == "second"
+        self.step = {"link": 0, "questions": 2, "second": 0}.get(at, 0)
         self.page_i = 0
         self._show()
 
@@ -199,6 +217,17 @@ class SetupView(ShadowSurface):
         )
         arow.addStretch()
         actions.body.addLayout(arow)
+        self.person_row = QHBoxLayout()
+        self.add_person_btn = button("Add another person", self._add_person)
+        self.person_row.addWidget(self.add_person_btn)
+        self.person_note = label(
+            "Two people at most, each with their own Plaid keys and 10 free links. Optional: "
+            "it’s also offered later in Connections and on the partner page.",
+            muted=True,
+            wrap=True,
+        )
+        self.person_row.addWidget(self.person_note, 1)
+        actions.body.addLayout(self.person_row)
         self.linked_text = label("", wrap=True)
         actions.body.addWidget(self.linked_text)
         lay.addWidget(actions)
@@ -212,6 +241,8 @@ class SetupView(ShadowSurface):
         title.setObjectName("setupTitle")
         lay.addWidget(title)
         lay.addWidget(label("Turn off anything you don’t want counted.", wrap=True))
+        self.joint_rows = QVBoxLayout()
+        lay.addLayout(self.joint_rows)
         self.check_rows = QVBoxLayout()
         lay.addLayout(self.check_rows)
         lay.addStretch()
@@ -241,7 +272,10 @@ class SetupView(ShadowSurface):
 
     # -- rendering -------------------------------------------------------------------------
     def _pages(self) -> list[tuple[str, str, str]]:
-        return qs.pages_for(self.full, self.answers)
+        pages = qs.pages_for(self.full, self.answers)
+        if getattr(self, "second_person", False):
+            return [p for p in pages if p[0] == "partner"] or pages[:1]
+        return pages
 
     def _update_counts(self) -> None:
         """Short 9 / Full 21, plus 2 with a partner and 3 with children."""
@@ -278,6 +312,20 @@ class SetupView(ShadowSurface):
         self._render_side()
 
     def _render_page(self, pid: str, title: str, sub: str) -> None:
+        self._render_page_body(pid, title, sub)
+        if pid == "partner" and self._people_with_keys() < 2 and not self.window_ref.ctx.is_demo:
+            # with one set of keys, offer to add the other person's accounts (skipping is fine)
+            self.q_lay.insertWidget(
+                max(0, self.q_lay.count() - 1),
+                button("Add their accounts too (their own Plaid keys)", self._add_person),
+            )
+
+    def _render_page_body(self, pid: str, title: str, sub: str) -> None:
+        if pid == "partner":
+            names = list(self.answers.get("names") or [])
+            other = str(names[1]).strip() if len(names) > 1 and names[1] else ""
+            if other:  # use names; without one, plain words ("your partner", "they")
+                title = f"About {other.split()[0]}"
         _clear(self.q_lay)
         self.widgets = {}
         t = QLabel(title)
@@ -359,21 +407,71 @@ class SetupView(ShadowSurface):
         has = demo or self._has_keys()
         self.keys_card.setVisible(not has)
         self.link_btn.setEnabled(has and not demo)
+        two = self._people_with_keys() >= 2
+        self.add_person_btn.setVisible(has and not demo and not two)
+        self.person_note.setVisible(has and not demo and not two)
         snap = self.window_ref.snapshot
         accts = list(snap.accounts) if snap else []
         self.linked_text.setText(
-            "\n".join(f"✓ {a.account.name} ({a.account.institution})" for a in accts)
+            "\n".join(
+                f"✓ {(snap.mark(a.account) if snap else '')}{a.account.name} "
+                f"({a.account.institution})"
+                for a in accts
+            )
             or "No accounts yet."
         )
 
     def _show_check(self) -> None:
         _clear(self.check_rows)
+        _clear(self.joint_rows)
         snap = self.window_ref.snapshot
+        two = bool(snap and snap.two_people) or self._people_with_keys() >= 2
+        names = fmt.first_names(snap.profile if snap else {})
+        pending = [p for p in (snap.joint_pairs if snap else ()) if p.answer is None]
+        if pending and snap:
+            acct_names = {r.account.id: r.account.name for r in snap.accounts}
+            self.joint_rows.addWidget(
+                label(
+                    "<b>Joint accounts first.</b> These look like the same account, linked by "
+                    "both of you. Until you answer, one copy counts.",
+                    wrap=True,
+                )
+            )
+            for pair in pending:
+                row = QHBoxLayout()
+                row.addWidget(
+                    label(
+                        f"{acct_names.get(pair.a, pair.a)} ({names[1]}) and "
+                        f"{acct_names.get(pair.b, pair.b)} ({names[2]})",
+                        wrap=True,
+                    ),
+                    1,
+                )
+                row.addWidget(button("Yes, it’s joint", self._joint(pair.a, pair.b, True)))
+                row.addWidget(button("No, two accounts", self._joint(pair.a, pair.b, False)))
+                self.joint_rows.addLayout(row)
         for a in list(snap.accounts) if snap else []:
+            row = QHBoxLayout()
             box = QCheckBox(f"{a.account.name}  ·  {a.type_label}")
             box.setChecked(a.account.include_in_net_worth)
             box.toggled.connect(lambda on, acct=a.account: self._count(acct, on))
-            self.check_rows.addWidget(box)
+            row.addWidget(box, 1)
+            if two:  # whose is it: shown, and can be changed
+                combo = QComboBox()
+                for text, value in (
+                    (names[1], "person1"),
+                    (names[2], "person2"),
+                    ("Joint", "joint"),
+                ):
+                    combo.addItem(text, value)
+                combo.setCurrentIndex(
+                    max(0, ["person1", "person2", "joint"].index(a.account.owner.value))
+                )
+                combo.currentIndexChanged.connect(
+                    lambda _i, c=combo, acct=a.account: self._owner(acct, str(c.currentData()))
+                )
+                row.addWidget(combo)
+            self.check_rows.addLayout(row)
         if not snap or not snap.accounts:
             self.check_rows.addWidget(
                 label("Nothing linked yet. That’s fine: you can add accounts any time.", muted=True)
@@ -419,6 +517,8 @@ class SetupView(ShadowSurface):
 
     def _finish(self) -> None:
         self.window_ref.prefs.setValue("first_run_done", True)
+        self.window_ref.prefs.setValue("view_person", "")  # finish on Together
+        self.second_person = False
         self.on_done()
 
     # -- saving: after each page, so closing the app loses nothing ------------------------
@@ -530,6 +630,50 @@ class SetupView(ShadowSurface):
             self._show()
 
         self.window_ref.read(work, done)
+
+    def _people_with_keys(self) -> int:
+        from pyggy.services import plaid
+
+        try:
+            env = self.window_ref.page_for("connections").current_env()  # type: ignore[attr-defined]
+            return len(plaid.people_with_keys(self.window_ref.ctx.secrets, env))
+        except Exception:
+            return 0
+
+    def _add_person(self) -> None:
+        from pyggy.ui.people_dialog import AddPersonDialog
+
+        env = self.window_ref.page_for("connections").current_env()  # type: ignore[attr-defined]
+
+        def added(name: str) -> None:
+            self.answers["who"] = "Me and a partner"  # two sets of keys means two people
+            names = list(self.answers.get("names") or [])
+            while len(names) < 2:
+                names.append("")
+            names[1] = names[1] or name  # never ask for a name twice
+            self.answers["names"] = names
+            self._show()
+
+        AddPersonDialog(self.window_ref, env, added).exec()
+
+    def _joint(self, a: str, b: str, yes: bool) -> Any:
+        from pyggy.services import joint
+
+        def go() -> None:
+            self.window_ref.write(
+                lambda db: joint.answer(db, a, b, yes),
+                "Joint: counted once." if yes else "Counted as two accounts.",
+            )
+            QTimer.singleShot(400, self._show)
+
+        return go
+
+    def _owner(self, account: Any, owner: str) -> None:
+        from pyggy.storage.repos import accounts as account_repo
+
+        self.window_ref.write(
+            lambda db: account_repo.set_owner(db, account.id, owner), f"{account.name}: saved."
+        )
 
     def _count(self, account: Any, on: bool) -> None:
         from dataclasses import replace

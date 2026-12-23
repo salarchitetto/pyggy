@@ -429,3 +429,44 @@ The user accepted recommendations 1–20 with the changes below, and added 21–
   with Reduce motion. Under 72 px only the head shows, with no scales or ribs. The app,
   window, Windows .ico, Linux .png and macOS .icns icons are the new ones (the .icns is built
   from the 128 and 256 px PNGs).
+
+## Two people (after 0.3.0)
+
+- **Person 1 and person 2** in code and the database (migration 5 converts old "self" and
+  "partner" owners). Names come from the profile, so they're never asked twice. The interface
+  uses names, or "partner", "another person" and "they", never husband, wife, he or she.
+- **Plaid keys:**
+  - Each person has their own keys in the system password store. Person 1 keeps the original
+    key names; person 2's end in ":2".
+  - Every bank sign-in records whose keys made it and always syncs with them. Each person has
+    their own 10 free links and Plaid user id.
+  - If one person's Plaid account fails, the other keeps syncing.
+- **Joint accounts:**
+  - Matched on bank, ending, type and balance, and always asked about. Until answered, one
+    copy counts and the other is "waiting".
+  - After Yes, both links stay and one copy counts; if the counting link breaks, the other
+    takes over. After No, they're two accounts.
+- **Views:**
+  - Together, or one person: their accounts plus their share of joint ones (half unless set
+    in Settings).
+  - Transactions are classified Together first, then split, so card payments and transfers
+    stay transfers. The two views add up to Together (tested).
+  - The switch shows only when a second person has accounts. It sits beside the title on
+    money tabs, remembers its choice, and setup tabs always show Together.
+- **Owner marks:** an initial in a circle, or both circles plus "joint", never colour alone.
+  They appear on accounts, purchases and holdings.
+- **Setup:**
+  - After the first keys, "Add another person" (name, client ID, secret; the privacy line
+    first; keys tested before saving).
+  - The check step shows and changes owners and asks about joint accounts first.
+  - Two sets of keys fill in "Me and a partner" and drop "Just me". "Something else" drops
+    joint filing.
+  - The partner page gets a 401(k) question when both are linked (11 short, 24 full, +3 with
+    children). With one set of keys, the partner page offers to add the other person's
+    accounts.
+  - Each person's take-home is filled in from their own accounts, or left blank.
+  - Setup finishes on Together.
+- **Added later:** adding a second person from Connections runs only keys, link, check,
+  joint accounts and the partner page.
+- **Removing person 2** deletes their keys and sign-ins, and keeps or deletes their history,
+  as asked. Deleting lifts the append-only guard for that one request only.

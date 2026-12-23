@@ -323,9 +323,21 @@ QUESTIONS: tuple[Question, ...] = (
         "What does your partner bring home, and earn before tax?",
         "Never added to your own income. Leave out anything you don’t know.",
         short=True,
-        when=lambda a: a.get("who") == "Me and a partner",
+        when=lambda a: a.get("who") in ("Me and a partner", "Something else"),
         changes="The split, the share of both incomes on Buy a home, Retirement, and tax "
         "when you file together.",
+    ),
+    Question(
+        "partner_k401",
+        "partner",
+        "pair",
+        "Their 401(k): how much each paycheck, and the match?",
+        "Worked out from their accounts when Pyggy can see them. Anything it can’t see is "
+        "left blank, never zero.",
+        when=lambda a: (
+            a.get("who") in ("Me and a partner", "Something else") and bool(a.get("two_linked"))
+        ),
+        changes="Counted as investing for them on every tab.",
     ),
     Question(
         "split",
@@ -335,7 +347,7 @@ QUESTIONS: tuple[Question, ...] = (
         "If you pool everything, money between you is a transfer, and Pyggy never asks about it.",
         ("Half each", "By income", "We pool everything", "Something else"),
         short=True,
-        when=lambda a: a.get("who") == "Me and a partner",
+        when=lambda a: a.get("who") in ("Me and a partner", "Something else"),
         changes="Your share on Buy a home; pooling turns money between you into transfers.",
     ),
     # -- Pay -----------------------------------------------------------------------------
@@ -750,13 +762,19 @@ def apply_answers(
         p["gross_income"] = _num(a.get("pay_gross"))  # yours alone: never the partner's
     if a.get("filing"):
         p["filing_status"] = a["filing"]
-    if a.get("who") == "Me and a partner":
+    if a.get("who") in ("Me and a partner", "Something else"):
         partner = dict(p.get("partner") or {})
         pay = a.get("partner_pay") or {}
         if _num(pay.get("take_home")):
             partner["take_home_month"] = _num(pay.get("take_home"))
         if _num(pay.get("gross")):
             partner["gross_income"] = _num(pay.get("gross"))
+        k = a.get("partner_k401") or {}
+        if _num(k.get("per_paycheck")) or _num(k.get("match_pct")):
+            partner["k401"] = {
+                "per_paycheck": _num(k.get("per_paycheck")),
+                "match_pct": _num(k.get("match_pct")),
+            }
         if a.get("split"):
             partner["split"] = a["split"]
             partner["pooled"] = a["split"] == "We pool everything"
@@ -942,3 +960,14 @@ def tabs_you_will_see(a: Answers) -> list[str]:
     if own & {OWN_HOME, RENTAL}:
         tabs.append("Property")
     return [*tabs, "Suggestions"]
+
+
+def options_for(question: Question, answers: Answers) -> tuple[str, ...]:
+    """Two sets of keys means two people: "Just me" isn't offered. "Something else" (two
+    people who share costs but aren't partners) leaves out joint tax filing."""
+    opts = question.options
+    if question.id == "who" and answers.get("two_linked"):
+        return tuple(o for o in opts if o != "Just me")
+    if question.id == "filing" and answers.get("who") == "Something else":
+        return tuple(o for o in opts if o != "Married, filing jointly")
+    return opts

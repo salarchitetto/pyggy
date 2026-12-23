@@ -234,6 +234,10 @@ TWO_NUMBERS: dict[str, tuple[tuple[str, str, str], tuple[str, str, str]]] = {
         ("per_paycheck", "$", "each paycheck, with a match of"),
         ("match_pct", "", "% of pay"),
     ),
+    "partner_k401": (
+        ("per_paycheck", "$", "each paycheck, with a match of"),
+        ("match_pct", "", "% of pay"),
+    ),
 }
 
 
@@ -404,7 +408,11 @@ class ThemeAnswer(Answer):
 def make_answer(q: Question, current: Any, answers: dict[str, Any], **kw: Any) -> Answer:
     two = answers.get("who") == "Me and a partner"
     if q.kind == "choice":
-        return ChoiceAnswer(q, current)
+        from dataclasses import replace
+
+        from pyggy.viewmodels.questions import options_for
+
+        return ChoiceAnswer(replace(q, options=options_for(q, answers)), current)
     if q.kind == "multi":
         return ChoiceAnswer(q, current, multi=True)
     if q.kind == "names":

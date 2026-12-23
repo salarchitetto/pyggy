@@ -103,3 +103,15 @@ def test_skipped_answers_change_nothing() -> None:
 
     res = apply_answers({}, date(2026, 1, 1), {"birth_year": 1990}, [{"id": "trip"}])
     assert res.profile["birth_year"] == 1990 and res.goals == [{"id": "trip"}]
+
+
+def test_two_linked_people_counts_and_options() -> None:
+    from pyggy.viewmodels.questions import options_for
+
+    two = {"who": "Me and a partner", "two_linked": True}
+    assert len(main_questions(False, two)) == 11 and len(main_questions(True, two)) == 24
+    kids = {**two, "kids": "Yes"}
+    assert len(main_questions(False, kids)) == 14 and len(main_questions(True, kids)) == 27
+    assert "Just me" not in options_for(BY_ID["who"], two)
+    other = {"who": "Something else"}
+    assert "Married, filing jointly" not in options_for(BY_ID["filing"], other)

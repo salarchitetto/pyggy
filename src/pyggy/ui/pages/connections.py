@@ -822,7 +822,12 @@ class ConnectionsPage(TabPage):
     def _add_person(self) -> None:
         from pyggy.ui.people_dialog import AddPersonDialog
 
-        AddPersonDialog(self.window_ref, self.current_env()).exec()
+        def added(_name: str) -> None:
+            # someone who already finished setup: only keys, link, check, joint, partner page
+            if self.window_ref.pref_bool("first_run_done", False):
+                self.window_ref.show_setup("second")
+
+        AddPersonDialog(self.window_ref, self.current_env(), added).exec()
 
     def _remove_person(self) -> None:
         from pyggy.services import people as people_service
