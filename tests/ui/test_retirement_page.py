@@ -1,0 +1,116 @@
+"""Retirement's Outlook: tiles, Plan vs actual, peers, the outlook and its sliders, tax
+treatment, holdings mix and limits, on the sample household."""
+
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from PySide6.QtCore import QPoint, QPointF, QSettings, Qt
+from PySide6.QtGui import QMouseEvent
+from PySide6.QtWidgets import QApplication, QScrollArea
+
+from pyggy.context import open_demo_context
+from pyggy.ui.main_window import MainWindow
+from pyggy.ui.tab_host import UiState
+
+
+@pytest.fixture(scope="module")
+def demo_ctx():
+    ctx = open_demo_context(date(2026, 12, 21))
+    yield ctx
+    ctx.close()
+
+
+@pytest.fixture
+def page(qtbot, tmp_path, demo_ctx):
+    prefs = QSettings(str(tmp_path / "prefs.ini"), QSettings.Format.IniFormat)
+    win = MainWindow(demo_ctx, settings=prefs)
+    win.close = lambda: None  # keep the shared demo context alive across tests
+    qtbot.addWidget(win)
+    win.resize(1100, 700)
+    win.show()
+    win.refresh()
+    qtbot.waitUntil(lambda: win.snapshot is not None, timeout=20000)
+    win.go_to("retirement")
+    QApplication.processEvents()
+    return win.hosts["retirement"].page
+
+
+def test_outlook_shows_every_part(page):
+    r = page.snapshot.retirement
+    assert page.t_invested.figure.text().startswith("$")
+    assert page.t_rate.title.text().endswith("savings rate")
+    assert page.t_plan.title.text() in ("Ahead of your plan", "Behind your plan")
+    assert page.t_progress.figure.text().endswith("%")
+    data = page.plan_chart.data
+    assert data is not None and data.actual[data.today_index] == r.invested
+    assert page.peer_rows.count() == 2
+    assert [b.title.text() for b in page.scenario_boxes] == [
+        "Cautious · 3%",
+        "Middle · 5%",
+        "Strong · 7%",
+    ]
+    assert "25× your spending" in page.scenario_text.text()
+    assert page.tax_view.bar.parts and page.mix_view.bar.parts
+    assert page.limits.isVisible() and page.limits_grid.count() >= 8
+    assert page.years_table.rowCount() >= 11
+
+
+def test_it_fits_at_1100_without_scrolling_sideways(page):
+    QApplication.processEvents()
+    scroll = page.findChild(QScrollArea, "pageScroll")
+    assert scroll.horizontalScrollBar().maximum() == 0
+
+
+def test_sliders_start_at_this_years_pace_and_move_the_outlook(page):
+    r = page.snapshot.retirement
+    assert page._monthly() == r.monthly_default  # untouched sliders: the exact pace
+    assert page.s_k401.maximum() * 100 == page.k401_limit
+    before = page.scenario_boxes[1].figure.text()
+    page.s_savings.setValue(page.s_savings.value() + 100)  # $10,000 a year more
+    assert page.scenario_boxes[1].figure.text() != before
+    assert page.window_ref.shared_plan["monthly"] > r.monthly_default
+    page._reset()
+    assert page.window_ref.shared_plan == {}
+    assert page._monthly() == r.monthly_default
+
+
+def test_when_to_quit_monthly_moves_the_brokerage_savings(page):
+    want = page._monthly() + Decimal(500)
+    page.window_ref.shared_plan = {"monthly": want}
+    page.apply_shared()
+    assert abs(page._monthly() - want) <= 10
+
+
+def test_years_slider_shows_the_age(page):
+    page.s_years.setValue(20)
+    r = page.snapshot.retirement
+    assert page.s_years.property("figure").text() == f"20 yrs · age {r.age + 20}"
+    assert page.scenario_chart.n == 21
+
+
+def test_hidden_amounts_hide_figures(page):
+    page.show_snapshot(page.snapshot, UiState(hide_amounts=True))
+    assert "$" not in page.scenario_boxes[0].figure.text()
+    assert "$" not in page.t_invested.figure.text()
+    assert page.plan_chart.hidden
+
+
+def test_plan_chart_hover_explains_the_month(page):
+    chart = page.plan_chart
+    _title, rows = chart.tip_rows(chart.data.today_index)
+    names = [n for n, _v in rows]
+    assert "Invested today" in names and "Put in" in names
+    x = chart._x(chart.data.today_index + 12)
+    event = QMouseEvent(
+        QMouseEvent.Type.MouseMove,
+        QPointF(x, 50),
+        QPointF(chart.mapToGlobal(QPoint(int(x), 50))),
+        Qt.MouseButton.NoButton,
+        Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    chart.mouseMoveEvent(event)
+    assert chart.hover == chart.data.today_index + 12
+    future = dict(chart.tip_rows(chart.hover)[1])
+    assert any(k.startswith("Projection at") for k in future)
