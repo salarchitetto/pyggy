@@ -32,11 +32,6 @@ API_KEY_NAMES = frozenset(
         TIINGO_KEY,
         FRED_KEY,
         RENTCAST_KEY,
-        # The assistant's cloud keys, one per provider (pyggy.assistant.providers).
-        "assistant_anthropic_key",
-        "assistant_openai_key",
-        "assistant_gemini_key",
-        "assistant_openrouter_key",
     }
 )
 

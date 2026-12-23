@@ -1,25 +1,29 @@
-"""The assistant's lookups: read-only views of the same snapshot the tabs show.
+"""The assistant's lookups: a fixed set of read-only views of the snapshot the tabs show, and one
+what-if tool. No free database access, and nothing that changes anything.
 
 Every lookup reads the ``AppSnapshot`` the window is showing, so the assistant follows the
-Together / person switch and its figures match the tabs exactly. Nothing here writes, moves
-money or reaches a broker; there is no tool that could.
+Together / person switch and its figures match the tabs. ``propose_budget`` only describes a
+change; the window shows it with "Change it" and "Not now", and nothing changes before that.
 
-Money is returned as ``Decimal`` (so the cloud redactor can round it); shares, percentages,
-counts and years are plain numbers. Account numbers and masks are never returned.
+Money is returned as ``Decimal``; shares, percentages, counts and years are plain numbers.
+Account numbers and masks are never returned. Each result names its tab ("tab": "Finances") so
+the answer can link back to it.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, replace
-from datetime import date
+from dataclasses import dataclass
+from dataclasses import replace as dc_replace
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from finance_core.dates import Month
-from finance_core.scenario import Holding, Trade, run_scenario
+from finance_core.retirement import month_to_date
+from finance_core.whatif import WhatIf
 from pyggy.assistant.clients import ToolSpec
 from pyggy.viewmodels import format as fmt
+from pyggy.viewmodels.whatif import Card, CompareCard, Plan, build_card, build_compare
 
 ZERO = Decimal(0)
 MAX_ROWS = 50
@@ -28,14 +32,23 @@ MAX_ROWS = 50
 @dataclass(frozen=True)
 class Context:
     snapshot: Any  # AppSnapshot
-    gains_tax: Callable[[Decimal], Decimal] | None = None  # long-term gains -> tax
+    plan: Plan | None = None  # what Retirement and When to quit are showing
+    gains_tax: Callable[[Decimal], Decimal] | None = None
+
+    @property
+    def view(self) -> str:
+        s = self.snapshot
+        if s.person is None:
+            return "Together" if s.two_people else ""
+        return fmt.first_names(s.profile)[s.person]
 
 
 @dataclass(frozen=True)
 class Tool:
     spec: ToolSpec
     run: Callable[[Context, Mapping[str, Any]], dict[str, Any]]
-    label: str  # "Looked at: …" under an answer
+    label: str  # "Looked at your holdings"
+    reads_purchases: bool = False
 
 
 def _schema(props: dict[str, Any]) -> dict[str, Any]:
@@ -60,12 +73,6 @@ def _dec(value: Any) -> Decimal | None:
         return None
 
 
-def _view(snap: Any) -> str:
-    if snap.person is None:
-        return "Together" if snap.two_people else "Everything"
-    return fmt.first_names(snap.profile)[snap.person]
-
-
 def _owner(snap: Any, account: Any) -> str:
     if not snap.two_people:
         return ""
@@ -78,12 +85,11 @@ def _owner(snap: Any, account: Any) -> str:
 def overview(ctx: Context, _args: Mapping[str, Any]) -> dict[str, Any]:
     s = ctx.snapshot
     out: dict[str, Any] = {
-        "view": _view(s),
+        "tab": "Finances",
         "as_of": s.generated_at.date().isoformat(),
         "net_worth": s.net_worth.total,
         "assets": s.net_worth.assets,
         "owed": s.net_worth.liabilities,
-        "by_tax_treatment": {k.value: v for k, v in s.net_worth.by_tax_treatment.items()},
         "cash_available": s.runway.liquid_cash,
         "typical_monthly_spending": s.runway.monthly_spending,
     }
@@ -93,11 +99,12 @@ def overview(ctx: Context, _args: Mapping[str, Any]) -> dict[str, Any]:
             "month": str(Month.of(f.today)),
             "spent": f.spent,
             "budget": f.budget,
+            "left_to_spend": f.budget - f.spent,
             "on_pace_for_est": f.pace.projected,
             "net_worth_change_since_last_month_end": f.net_worth_change,
         }
     if s.two_people and s.person is not None:
-        out["share_of_joint_accounts"] = float(s.joint_share)
+        out["share_of_joint_accounts_pct"] = float(s.joint_share * 100)
     return out
 
 
@@ -105,18 +112,19 @@ def spending(ctx: Context, args: Mapping[str, Any]) -> dict[str, Any]:
     s = ctx.snapshot
     months = list(s.money.months) if s.money else []
     if not months:
-        return {"error": "No spending recorded yet."}
+        return {"tab": "Where it went", "error": "No spending recorded yet."}
     wanted = str(args.get("month") or "")
     m = next((x for x in months if str(x.month) == wanted), months[-1]) if wanted else months[-1]
     cats = sorted(m.by_category.items(), key=lambda kv: kv[1], reverse=True)
+    budgets = {c.category: c.budget for c in (s.finances.categories if s.finances else ())}
     return {
-        "view": _view(s),
+        "tab": "Where it went",
         "month": str(m.month),
         "partial_month": m is months[-1],
         "take_home": m.take_home,
         "spending": m.spending,
         "spending_before_paybacks": m.spending_before,
-        "by_category": [{"category": k, "amount": v} for k, v in cats],
+        "by_category": [{"category": k, "amount": v, "budget": budgets.get(k)} for k, v in cats],
         "months_available": [str(x.month) for x in months],
     }
 
@@ -126,7 +134,7 @@ def cash_flow(ctx: Context, args: Mapping[str, Any]) -> dict[str, Any]:
     n = int(args.get("months") or 12)
     months = list(s.money.months)[-max(1, min(n, 36)) :] if s.money else []
     return {
-        "view": _view(s),
+        "tab": "Finances",
         "months": [
             {
                 "month": str(m.month),
@@ -144,7 +152,7 @@ def cash_flow(ctx: Context, args: Mapping[str, Any]) -> dict[str, Any]:
 def accounts(ctx: Context, _args: Mapping[str, Any]) -> dict[str, Any]:
     s = ctx.snapshot
     return {
-        "view": _view(s),
+        "tab": "Accounts",
         "accounts": [
             {
                 "name": r.account.name,
@@ -160,23 +168,18 @@ def accounts(ctx: Context, _args: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def _positions(snap: Any) -> list[Any]:
-    return list(snap.holdings.positions) if snap.holdings else []
-
-
 def holdings(ctx: Context, _args: Mapping[str, Any]) -> dict[str, Any]:
     s = ctx.snapshot
-    positions = _positions(s)
+    positions = list(s.holdings.positions) if s.holdings else []
     total = sum((p.value for p in positions), ZERO)
     return {
-        "view": _view(s),
+        "tab": "Investments",
         "total": total,
         "holdings": [
             {
                 "symbol": p.security.ticker or "",
                 "name": p.name,
                 "account": p.account.name,
-                "account_kind": p.account.tax_treatment.value,
                 "whose": _owner(s, p.account),
                 "shares": float(p.shares),
                 "price": p.price,
@@ -188,18 +191,17 @@ def holdings(ctx: Context, _args: Mapping[str, Any]) -> dict[str, Any]:
             }
             for p in sorted(positions, key=lambda p: p.value, reverse=True)
         ],
-        "note": "Prices are Pyggy's latest saved prices, with their dates.",
     }
 
 
 def goals(ctx: Context, _args: Mapping[str, Any]) -> dict[str, Any]:
     s = ctx.snapshot
     if s.planner is None:
-        return {"goals": []}
+        return {"tab": "Goals", "goals": []}
     today = s.planner.today
     names = fmt.first_names(s.profile)
     return {
-        "view": _view(s),
+        "tab": "Goals",
         "goals": [
             {
                 "name": g.name,
@@ -244,170 +246,155 @@ def find_transactions(ctx: Context, args: Mapping[str, Any]) -> dict[str, Any]:
         )
         if len(rows) >= limit:
             break
-    return {"view": _view(s), "transactions": rows, "shown": len(rows), "limit": limit}
-
-
-def _reach(snap: Any, months: int | None) -> dict[str, Any]:
-    if months is None:
-        return {"year": None, "age": None}
-    from finance_core.retirement import month_to_date
-
-    when = month_to_date(snap.retirement.today, months)
-    age = snap.retirement.age
-    return {"year": when.year, "age": (age + months // 12) if age is not None else None}
-
-
-def _outlook(
-    snap: Any, invested: Decimal, monthly: Decimal, spending: Decimal, growth: Decimal
-) -> Any:
-    r = replace(snap.retirement, invested=invested)
-    return r.outlook(growth, monthly, spending)
+    return {"tab": "Where it went", "transactions": rows, "shown": len(rows)}
 
 
 def retirement(ctx: Context, args: Mapping[str, Any]) -> dict[str, Any]:
     s = ctx.snapshot
     r = s.retirement
     if r is None:
-        return {"error": "Retirement needs investments or answers first."}
-    monthly = r.monthly_default + (_dec(args.get("extra_monthly")) or ZERO)
-    spend = _dec(args.get("yearly_spending")) or r.spending_default
-    growth_pct = _dec(args.get("growth_pct"))
-    growth = growth_pct / 100 if growth_pct is not None else r.growth_default
-    base = r.outlook(r.growth_default, r.monthly_default, r.spending_default)
-    what_if = _outlook(s, r.invested, monthly, spend, growth)
+        return {"tab": "Retirement", "error": "Retirement needs investments or answers first."}
+    plan = ctx.plan or Plan.default(r)
+    g = _dec(args.get("growth_pct"))
+    changed = dc_replace(
+        plan,
+        spending=_dec(args.get("yearly_spending")) or plan.spending,
+        growth=g / 100 if g is not None else plan.growth,
+    )
+    more = _dec(args.get("extra_monthly")) or ZERO
+    base, what = plan.outlook(r), changed.outlook(r, more=more)
+
+    def when(o: Any) -> str | None:
+        return month_to_date(r.today, o.reach_mid).isoformat() if o.reach_mid is not None else None
+
     return {
-        "view": _view(s),
+        "tab": "Retirement",
         "invested": r.invested,
-        "enough": what_if.enough,
         "today_plan": {
-            "monthly": r.monthly_default,
-            "yearly_spending": r.spending_default,
-            "growth_pct": float(r.growth_default * 100),
-            "reach_est": _reach(s, base.reach_mid),
+            "monthly": plan.monthly,
+            "yearly_spending": plan.spending,
+            "growth_pct": float(plan.growth * 100),
+            "enough": base.enough,
+            "when_to_quit_est": when(base),
         },
         "with_changes": {
-            "monthly": monthly,
-            "yearly_spending": spend,
-            "growth_pct": float(growth * 100),
-            "reach_est": _reach(s, what_if.reach_mid),
-            "reach_if_5pct_est": _reach(s, what_if.reach_low),
-            "reach_if_9pct_est": _reach(s, what_if.reach_high),
+            "monthly": plan.monthly + more,
+            "yearly_spending": changed.spending,
+            "growth_pct": float(changed.growth * 100),
+            "enough": what.enough,
+            "when_to_quit_est": when(what),
         },
-        "note": "Retirement tab's plan, before any ticks on that tab. Estimates.",
     }
 
 
-def scenario(ctx: Context, args: Mapping[str, Any]) -> dict[str, Any]:
+def whatif_from(args: Mapping[str, Any]) -> WhatIf:
+    share = _dec(args.get("sell_share_pct"))
+    sell = str(args.get("sell") or "").upper()
+    share_frac = (Decimal(1) if sell else ZERO) if share is None else share / 100
+    return WhatIf(
+        market_move=(_dec(args.get("market_move_pct")) or ZERO) / 100,
+        sell=sell,
+        sell_share=share_frac,
+        buy=str(args.get("buy") or "").upper(),
+        more_monthly=_dec(args.get("more_monthly")) or ZERO,
+        years=max(1, min(int(args.get("years") or 10), 40)),
+        sell_after_move=str(args.get("sell_when") or "after") != "before",
+    )
+
+
+def card_data(card: Card) -> dict[str, Any]:
+    def cell(kind: str, v: Any) -> Any:
+        if v is None:
+            return None
+        if kind == "share":
+            return {"company": v[0], "share_pct": round(float(v[1] * 100), 1)}
+        if kind == "date":
+            return v.isoformat()
+        return v
+
+    res = card.result
+    return {
+        "title": card.title,
+        "rows": [
+            {"row": r.label, "now": cell(r.kind, r.now), "after": cell(r.kind, r.after)}
+            for r in card.rows
+        ],
+        "tax_basis": res.tax_basis if res.sold else None,
+        "when_to_quit_if_bought_fell_by_half": (
+            card.quit_if_fell_by_half.isoformat() if card.quit_if_fell_by_half else None
+        ),
+        "investments_if_bought_fell_by_half": res.after_if_fell_by_half if res.bought else None,
+        "years": card.whatif.years,
+        "investments_at_the_end_todays_money": {
+            "keep": card.keep_path.end,
+            "after": card.after_path.end,
+        },
+        "notes": list(card.notes),
+        "growth_used_pct": float(card.growth * 100),
+        "footer": card.footer,
+    }
+
+
+def compare_data(c: CompareCard) -> dict[str, Any]:
+    level = c.comparison.level_growth
+    return {
+        "keep_end": c.comparison.keep.end,
+        "switch_end": c.comparison.switch.end,
+        "switch_ahead_by": c.comparison.ahead,
+        "years": c.years,
+        "new_holding_growth_pct": float(c.new_growth * 100),
+        "growth_where_level_pct": float(level * 100) if level is not None else None,
+    }
+
+
+def what_if(ctx: Context, args: Mapping[str, Any]) -> dict[str, Any]:
     s = ctx.snapshot
-    positions = [
-        p
-        for p in _positions(s)
-        if p.account.tax_treatment.value != "education" and p.account.include_in_net_worth
-    ]
-    if not positions:
-        return {"error": "No investments to run a scenario on."}
-    held = [
-        Holding(
-            (p.security.ticker or p.name).upper(),
-            p.name,
-            p.value,
-            p.cost,
-            p.account.tax_treatment.value == "taxable",
-            p.account.name,
-        )
-        for p in positions
-    ]
-    trades = []
-    for t in args.get("trades") or []:
-        action = str(t.get("action") or "").lower()
-        if action not in ("sell", "buy") or not t.get("symbol"):
-            continue
-        frac = _dec(t.get("fraction"))
-        trades.append(Trade(action, str(t["symbol"]), _dec(t.get("amount")), frac))
-    move = (_dec(args.get("market_move_pct")) or ZERO) / 100
-    moves = {
-        str(m["symbol"]): (_dec(m.get("pct")) or ZERO) / 100
-        for m in args.get("moves") or []
-        if m.get("symbol")
-    }
-    res = run_scenario(held, trades, move, moves, ctx.gains_tax)
-
-    def lines(rows: Sequence[Any]) -> list[dict[str, Any]]:
-        return [
-            {
-                "symbol": x.symbol,
-                "name": x.name,
-                "value": x.value,
-                "share_pct": round(float(x.share * 100), 1),
-            }
-            for x in rows[:10]
-        ]
-
-    out: dict[str, Any] = {
-        "view": _view(s),
-        "before_total": res.before_total,
-        "after_total": res.after_total,
-        "change": res.change,
-        "sold": res.sold,
-        "bought": res.bought,
-        "gain_realised": res.gain_realised,
-        "tax_on_sale_est": res.tax,
-        "tax_basis": res.tax_basis,
-        "cash_left_from_sale": res.cash_left,
-        "largest_before": lines([res.largest_before] if res.largest_before else []),
-        "largest_after": lines([res.largest_after] if res.largest_after else []),
-        "before": lines(res.before),
-        "after": lines(res.after),
-        "notes": list(res.notes),
-        "prices": "Pyggy's latest saved prices; moves are the ones you gave, not forecasts.",
-    }
-    r = s.retirement
-    if r is not None:
-        base = r.outlook(r.growth_default, r.monthly_default, r.spending_default)
-        after = _outlook(
-            s, r.invested + res.change, r.monthly_default, r.spending_default, r.growth_default
-        )
-        out["retirement_reach_est"] = {
-            "before": _reach(s, base.reach_mid),
-            "after": _reach(s, after.reach_mid),
-        }
+    w = whatif_from(args)
+    card = build_card(s, w, ctx.plan, ctx.gains_tax)
+    if card is None:
+        return {"tab": "Retirement", "error": "There are no investments to run a what-if on."}
+    out: dict[str, Any] = {"tab": "Retirement", **card_data(card)}
+    comp = build_compare(s, w, None, ctx.plan, ctx.gains_tax)
+    if comp is not None:
+        out["compare"] = compare_data(comp)
     return out
 
 
-# -- the tool list --------------------------------------------------------------------------
-_TRADE = {
-    "type": "object",
-    "properties": {
-        "action": {"type": "string", "enum": ["sell", "buy"]},
-        "symbol": {"type": "string", "description": "Ticker, e.g. VTI or TSLA."},
-        "amount": _opt("number", "Dollars. For a buy, required. For a sell, instead of fraction."),
-        "fraction": _opt("number", "Sell only: share of the holding, 1 = all of it."),
-    },
-    "required": ["action", "symbol", "amount", "fraction"],
-    "additionalProperties": False,
-}
-_MOVE = {
-    "type": "object",
-    "properties": {"symbol": {"type": "string"}, "pct": {"type": "number"}},
-    "required": ["symbol", "pct"],
-    "additionalProperties": False,
-}
+def propose_budget(ctx: Context, args: Mapping[str, Any]) -> dict[str, Any]:
+    """Describe a budget change for the person to accept; nothing changes here."""
+    s = ctx.snapshot
+    category = str(args.get("category") or "")
+    new = _dec(args.get("monthly_budget"))
+    current = {c.category: c for c in (s.finances.categories if s.finances else ())}
+    if category not in current or new is None or new < 0:
+        return {"tab": "This month", "error": "That isn't a category with a budget, or an amount."}
+    return {
+        "tab": "This month",
+        "proposal": {
+            "kind": "budget",
+            "category": category,
+            "old": current[category].budget,
+            "new": new,
+        },
+        "note": "Shown with Change it and Not now. Nothing changes until the person says so.",
+    }
 
+
+# -- the tool list --------------------------------------------------------------------------
 TOOLS: tuple[Tool, ...] = (
     Tool(
         ToolSpec(
             "overview",
-            "Net worth, what's owed, cash, this month's spending against budget, and which view "
-            "(Together or one person) is showing. Start here.",
+            "Net worth, what's owed, cash, and this month's spending against budget. Start here.",
             _schema({}),
         ),
         overview,
-        "overview",
+        "your overview",
     ),
     Tool(
         ToolSpec(
             "spending",
-            "Spending by category for one month (after paybacks), with take-home pay.",
+            "Spending by category for one month (after paybacks), with budgets and take-home.",
             _schema({"month": _opt("string", "YYYY-MM; null for this month.")}),
         ),
         spending,
@@ -420,32 +407,32 @@ TOOLS: tuple[Tool, ...] = (
             _schema({"months": _opt("integer", "How many recent months (default 12, max 36).")}),
         ),
         cash_flow,
-        "cash flow",
+        "month by month",
     ),
     Tool(
         ToolSpec("accounts", "Every account with its balance, type and whose it is.", _schema({})),
         accounts,
-        "accounts",
+        "your accounts",
     ),
     Tool(
         ToolSpec(
             "holdings",
-            "Investments: each holding with shares, latest saved price and its date, value, cost "
-            "and gain, and its share of the total.",
+            "Investments: each holding with shares, latest saved price and its date, value, "
+            "cost and gain, and its share of the total.",
             _schema({}),
         ),
         holdings,
-        "holdings",
+        "your holdings",
     ),
     Tool(
         ToolSpec("goals", "Savings goals and whether each is on track.", _schema({})),
         goals,
-        "goals",
+        "your goals",
     ),
     Tool(
         ToolSpec(
             "find_transactions",
-            "Find purchases and other transactions, newest first.",
+            "Find single purchases and other transactions, newest first.",
             _schema(
                 {
                     "text": _opt("string", "Merchant or description contains this."),
@@ -456,74 +443,67 @@ TOOLS: tuple[Tool, ...] = (
             ),
         ),
         find_transactions,
-        "transactions",
+        "single purchases",
+        reads_purchases=True,
     ),
     Tool(
         ToolSpec(
             "retirement",
-            "When investments reach 'enough' to retire, est., on today's plan and with changes: "
-            "more or less invested each month, different yearly spending, different growth.",
+            "Retirement and When to quit, est.: 'enough' and the date it's reached, on today's "
+            "plan and with changes to monthly investing, yearly spending or growth.",
             _schema(
                 {
-                    "extra_monthly": _opt("number", "Dollars more (or less, negative) each month."),
-                    "yearly_spending": _opt(
-                        "number", "Retirement spending a year, today's dollars."
-                    ),
+                    "extra_monthly": _opt("number", "Dollars more (or less, negative) a month."),
+                    "yearly_spending": _opt("number", "Retirement spending a year."),
                     "growth_pct": _opt("number", "Yearly growth before inflation, e.g. 7."),
                 }
             ),
         ),
         retirement,
-        "retirement",
+        "Retirement",
     ),
     Tool(
         ToolSpec(
-            "scenario",
-            "What-if on investments: sell and buy holdings, and let the market or single "
-            "holdings move by given percentages. Returns holdings before and after, tax on the "
-            "sale (est.), concentration, and the retirement date before and after. Buys are paid "
-            "from the sales. Use this for any 'what if I sold X for Y' or 'if the market drops' "
-            "question instead of doing the maths yourself.",
+            "what_if",
+            "The what-if for anything about markets, selling, buying or investing more. Pyggy "
+            "works out investments, the fund sold, the one bought, tax on the sale, most in one "
+            "company, net worth, 'enough' and the When to quit date, before and after, plus "
+            "keep-or-switch over the years. Whatever is bought grows at the default rate, and "
+            "the result also gives 'if it fell by half'. If the question doesn't say whether "
+            "the sale is before or after a market move, ask once; use 'after' until told.",
             _schema(
                 {
-                    "trades": {"type": "array", "items": _TRADE},
-                    "market_move_pct": _opt("number", "Every holding moves this much, e.g. -20."),
-                    "moves": {
-                        "type": "array",
-                        "items": _MOVE,
-                        "description": "Single holdings that move differently, by symbol.",
+                    "market_move_pct": _opt("number", "Stocks move this much, e.g. -20."),
+                    "sell": _opt("string", "Ticker of the fund to sell, e.g. VTI."),
+                    "sell_share_pct": _opt("number", "How much of it to sell, 0 to 100."),
+                    "buy": _opt("string", "Ticker to buy with the money; null keeps it as cash."),
+                    "more_monthly": _opt("number", "Dollars more invested each month."),
+                    "years": _opt("integer", "Years to look ahead (default 10)."),
+                    "sell_when": {
+                        "type": ["string", "null"],
+                        "enum": ["before", "after", None],
+                        "description": "Sell before or after the market move.",
                     },
                 }
             ),
         ),
-        scenario,
-        "a scenario",
+        what_if,
+        "a what-if",
+    ),
+    Tool(
+        ToolSpec(
+            "propose_budget",
+            "Suggest a new monthly budget for one category. The person sees the old and new "
+            "value and decides; nothing changes until they do.",
+            _schema({"category": {"type": "string"}, "monthly_budget": {"type": "number"}}),
+        ),
+        propose_budget,
+        "a budget change",
     ),
 )
 BY_NAME = {t.spec.name: t for t in TOOLS}
 
 
-def gains_tax_for(
-    profile: Mapping[str, Any], tax_years: Mapping[int, Any], year: int
-) -> Callable[[Decimal], Decimal] | None:
-    """Long-term gains tax stacked on the person's pay, when filing status and pay are known."""
-    from finance_core.tax import FilingStatus, choose_year, ltcg_tax
-
-    filing = {
-        "Single": "single",
-        "Married, filing jointly": "mfj",
-        "Married, filing separately": "mfs",
-        "Head of household": "hoh",
-    }.get(str(profile.get("filing_status") or ""))
-    gross = _dec(profile.get("gross_income"))
-    if not filing or not gross or not tax_years:
-        return None
-    ty = choose_year(tax_years, year).tax_year
-    status = FilingStatus(filing)
-    ordinary = max(ZERO, gross - ty.standard_deduction[status])
-    return lambda gain: ltcg_tax(ordinary, gain, status, ty)
-
-
-def today_of(snapshot: Any) -> date:
-    today: date = snapshot.generated_at.astimezone().date()
-    return today
+def tools_for_settings(single_purchases: bool) -> Sequence[Tool]:
+    """'What it can read': single purchases can be turned off in Settings."""
+    return tuple(t for t in TOOLS if single_purchases or not t.reads_purchases)

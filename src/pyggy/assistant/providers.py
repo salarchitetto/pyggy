@@ -1,97 +1,55 @@
-"""Where the assistant's model runs: on this computer, or a cloud provider with the person's
-own key. Nothing goes through a server we run.
+"""Where the assistant's model runs: always on this computer.
 
-Local providers are other programs on this computer (Ollama, LM Studio) that Pyggy talks to as
-a client; Pyggy itself never opens a server. Cloud keys live in the OS password store, like the
-Plaid keys, and are never written to the database, settings, exports, backups or logs.
+There are no cloud models. The assistant talks only to programs on this computer (Ollama,
+LM Studio, or the built-in model), and refuses any address that isn't this computer, so a
+question never causes network traffic. Pyggy itself never opens a server.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from urllib.parse import urlparse
 
-from pyggy.storage.secrets import SecretStore
+LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1"})
 
-LOCAL = "local"
-CLOUD = "cloud"
+
+class NotLocalError(ValueError):
+    """An address that isn't this computer: the assistant never sends anything off it."""
+
+
+def check_local(url: str) -> str:
+    host = (urlparse(url).hostname or "").lower()
+    if host not in LOOPBACK:
+        raise NotLocalError(f"The assistant only talks to this computer, not {host or url}.")
+    return url
 
 
 @dataclass(frozen=True)
 class Provider:
     id: str
     label: str  # shown in the model picker
-    where: str  # LOCAL or CLOUD
-    api: str  # "anthropic" (official SDK) or "openai" (the chat-completions shape)
-    base_url: str
-    company: str = ""  # cloud: who the data is sent to ("Sent to Anthropic")
-    default_model: str = ""
+    base_url: str = ""  # chat-completions server on this computer ("" for the built-in model)
 
-    @property
-    def local(self) -> bool:
-        return self.where == LOCAL
-
-    @property
-    def key_name(self) -> str:
-        """The password-store entry for this provider's key ("" for local ones)."""
-        return "" if self.local else f"assistant_{self.id}_key"
+    def __post_init__(self) -> None:
+        if self.base_url:
+            check_local(self.base_url)
 
     @property
     def badge(self) -> str:
-        """Beside the input box, always: where the words go."""
-        return "On this computer" if self.local else f"Sent to {self.company}"
+        return "On this computer"
 
 
+BUILTIN = Provider("builtin", "Built in")
 PROVIDERS: tuple[Provider, ...] = (
-    Provider("ollama", "Ollama", LOCAL, "openai", "http://127.0.0.1:11434/v1"),
-    Provider("lmstudio", "LM Studio", LOCAL, "openai", "http://127.0.0.1:1234/v1"),
-    Provider(
-        "anthropic",
-        "Claude",
-        CLOUD,
-        "anthropic",
-        "https://api.anthropic.com",
-        "Anthropic",
-        "claude-opus-5-5",
-    ),
-    Provider("openai", "ChatGPT", CLOUD, "openai", "https://api.openai.com/v1", "OpenAI"),
-    Provider(
-        "gemini",
-        "Gemini",
-        CLOUD,
-        "openai",
-        "https://generativelanguage.googleapis.com/v1beta/openai",
-        "Google",
-    ),
-    Provider(
-        "openrouter", "OpenRouter", CLOUD, "openai", "https://openrouter.ai/api/v1", "OpenRouter"
-    ),
+    BUILTIN,
+    Provider("ollama", "Ollama", "http://127.0.0.1:11434/v1"),
+    Provider("lmstudio", "LM Studio", "http://127.0.0.1:1234/v1"),
 )
 BY_ID = {p.id: p for p in PROVIDERS}
-KEY_NAMES = frozenset(p.key_name for p in PROVIDERS if not p.local)
 
 
 def provider(provider_id: str) -> Provider:
     try:
         return BY_ID[provider_id]
     except KeyError as exc:
-        raise ValueError(f"Unknown assistant provider: {provider_id}") from exc
-
-
-def save_key(secrets: SecretStore, provider_id: str, key: str) -> None:
-    p = provider(provider_id)
-    if p.local:
-        raise ValueError(f"{p.label} runs on this computer and needs no key.")
-    if not key.strip():
-        raise ValueError("Paste the key first.")
-    secrets.set(p.key_name, key.strip())
-
-
-def get_key(secrets: SecretStore, provider_id: str) -> str | None:
-    p = provider(provider_id)
-    return None if p.local else secrets.get(p.key_name)
-
-
-def remove_key(secrets: SecretStore, provider_id: str) -> None:
-    p = provider(provider_id)
-    if not p.local:
-        secrets.delete(p.key_name)
+        raise ValueError(f"Unknown place to run the assistant: {provider_id}") from exc

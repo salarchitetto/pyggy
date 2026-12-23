@@ -1,53 +1,49 @@
-"""One conversation with the assistant, with the guardrails applied.
+"""One conversation with the assistant, on a model running on this computer.
 
-- Local models (Ollama, LM Studio) see the lookups as they are; nothing leaves the computer
-  and nothing is logged.
-- Cloud models: the first message of a conversation stops with ``ConsentNeeded`` and the exact
-  request that would be sent, unless the person has said not to ask again for that provider.
-  Everything sent is redacted (``guard.Redactor``) and logged word for word.
-- The model answers from Pyggy's lookups (``tools``); it can't write anything, move money or
-  place a trade, because no such tool exists.
+The model answers from Pyggy's lookups (``tools``). It can't write anything, move money or
+place a trade, because no such tool exists; a proposed budget change comes back as a proposal
+the person accepts or not. Nothing leaves the computer.
 
-Runs on a worker thread; it touches the database only through the ``log`` callback.
+Runs on a worker thread. ``progress`` is called as each step really finishes, and ``stop`` is
+checked between steps, so the window can show real progress and a working Stop button.
 """
 
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from typing import Any
 
 from pyggy.assistant import guard
-from pyggy.assistant.clients import AssistantError, ChatClient, Reply, ToolResult, Turn, make_client
-from pyggy.assistant.providers import PROVIDERS, Provider, get_key, provider
-from pyggy.assistant.tools import BY_NAME, TOOLS, Context
+from pyggy.assistant.clients import AssistantError, ChatClient, ToolResult, Turn
+from pyggy.assistant.providers import PROVIDERS, Provider, provider
+from pyggy.assistant.tools import BY_NAME, Context, tools_for_settings
 
 SETTING = "assistant"
 MAX_ROUNDS = 8  # lookups per question before the assistant must answer
+KEEP = ("forever", "30 days", "until quit")
 
 
 @dataclass(frozen=True)
 class AssistantSettings:
     enabled: bool = False
-    provider: str = ""
+    provider: str = "builtin"
     model: str = ""
-    round_amounts: bool = False
-    ask_before_cloud: bool = True
-    trusted: tuple[str, ...] = ()  # providers the person said not to ask about again
-    cloud_opinions: bool = False  # opinions from cloud models: off unless turned on
+    single_purchases: bool = True  # may the model look at single purchases
+    keep_chats: str = "forever"
 
     @classmethod
     def from_raw(cls, raw: Mapping[str, Any] | None) -> AssistantSettings:
         r = dict(raw or {})
+        keep = str(r.get("keep_chats") or "forever")
         return cls(
             enabled=bool(r.get("enabled", False)),
-            provider=str(r.get("provider") or ""),
+            provider=str(r.get("provider") or "builtin"),
             model=str(r.get("model") or ""),
-            round_amounts=bool(r.get("round_amounts", False)),
-            ask_before_cloud=bool(r.get("ask_before_cloud", True)),
-            trusted=tuple(str(x) for x in r.get("trusted") or ()),
-            cloud_opinions=bool(r.get("cloud_opinions", False)),
+            single_purchases=bool(r.get("single_purchases", True)),
+            keep_chats=keep if keep in KEEP else "forever",
         )
 
     def to_raw(self) -> dict[str, Any]:
@@ -55,10 +51,8 @@ class AssistantSettings:
             "enabled": self.enabled,
             "provider": self.provider,
             "model": self.model,
-            "round_amounts": self.round_amounts,
-            "ask_before_cloud": self.ask_before_cloud,
-            "trusted": list(self.trusted),
-            "cloud_opinions": self.cloud_opinions,
+            "single_purchases": self.single_purchases,
+            "keep_chats": self.keep_chats,
         }
 
 
@@ -74,28 +68,27 @@ def save_settings(db: Any, settings: AssistantSettings) -> None:
     planning.set_setting(db, SETTING, settings.to_raw())
 
 
-class ConsentNeeded(Exception):  # noqa: N818 - it's a question to the person, not an error
-    """The first cloud message of a conversation: show ``preview`` (exactly what would be
-    sent), then call ``Conversation.consent()`` and ask again, or switch to a local model."""
+class Stopped(Exception):  # noqa: N818 - the person pressed Stop
+    pass
 
-    def __init__(self, provider: Provider, preview: str) -> None:
-        super().__init__(f"Send this to {provider.company}?")
-        self.provider = provider
-        self.preview = preview
+
+@dataclass(frozen=True)
+class Step:
+    label: str  # "Looked at holdings"
+    seconds: float
 
 
 @dataclass(frozen=True)
 class Answer:
-    text: str
-    looked_at: tuple[str, ...]  # "Looked at: overview, holdings"
-    badge: str  # "On this computer" / "Sent to Anthropic"
-    refused: bool = False
-    input_tokens: int = 0
-    output_tokens: int = 0
-    tool_results: tuple[dict[str, Any], ...] = field(default_factory=tuple)  # for result cards
+    text: str  # the model's words, before checks (see answers.py)
+    steps: tuple[Step, ...]
+    lookups: tuple[dict[str, Any], ...]  # {"tool", "args", "result"} for the result cards
+    seconds: float
+    model: str
+    badge: str = "On this computer"
 
 
-LogFn = Callable[[str, str, str, int, int], None]  # provider, model, payload, in, out
+ProgressFn = Callable[[Step], None]
 
 
 class Conversation:
@@ -107,92 +100,50 @@ class Conversation:
         settings: AssistantSettings,
         *,
         names: Iterable[str] = (),
-        redactor: guard.Redactor | None = None,
-        log: LogFn | None = None,
     ) -> None:
         self.provider = provider
         self.model = model
         self.client = client
         self.settings = settings
-        self.redactor = None if provider.local else (redactor or guard.Redactor())
-        self.log = log
+        self.names = tuple(names)
         self.turns: list[Turn] = []
-        self.consented = (
-            provider.local or not settings.ask_before_cloud or (provider.id in settings.trusted)
-        )
-        self.system = guard.system_prompt(provider.local, settings.cloud_opinions, names)
-        self.specs = [t.spec for t in TOOLS]
+        self.specs = [t.spec for t in tools_for_settings(settings.single_purchases)]
+        self.allowed = {s.name for s in self.specs}
 
-    # -- consent ------------------------------------------------------------------------
-    def preview(self, question: str) -> str:
-        """The exact first request, as it would be sent (after redaction)."""
-        turns = [*self.turns, Turn("user", self._out(question))]
-        body = self.client.request_body(self.model, self.system, turns, self.specs)
-        return json.dumps(body, indent=2, ensure_ascii=False)
-
-    def consent(self, remember: bool = False) -> AssistantSettings:
-        """The person said Send. With ``remember``, don't ask again for this provider; the
-        returned settings are for the caller to save."""
-        self.consented = True
-        if remember and self.provider.id not in self.settings.trusted:
-            self.settings = replace(
-                self.settings, trusted=(*self.settings.trusted, self.provider.id)
-            )
-        return self.settings
-
-    # -- asking -------------------------------------------------------------------------
-    def _out(self, text: str) -> str:
-        return self.redactor.text(text) if self.redactor else text
-
-    def _send(self) -> Reply:
-        reply = self.client.chat(self.model, self.system, self.turns, self.specs)
-        if self.log is not None and not self.provider.local:
-            body = self.client.request_body(self.model, self.system, self.turns, self.specs)
-            self.log(
-                self.provider.id,
-                self.model,
-                json.dumps(body, ensure_ascii=False),
-                reply.input_tokens,
-                reply.output_tokens,
-            )
-        return reply
-
-    def ask(self, question: str, ctx: Context) -> Answer:
+    def ask(
+        self,
+        question: str,
+        ctx: Context,
+        progress: ProgressFn | None = None,
+        stop: Callable[[], bool] | None = None,
+    ) -> Answer:
         if not question.strip():
             raise AssistantError("Type a question first.")
-        if not self.consented:
-            raise ConsentNeeded(self.provider, self.preview(question))
-        self.turns.append(Turn("user", self._out(question)))
-        looked: list[str] = []
-        results: list[dict[str, Any]] = []
-        tokens_in = tokens_out = 0
+        start = time.monotonic()
+        system = guard.system_prompt(self.names, ctx.view)
+        self.turns.append(Turn("user", question))
+        steps: list[Step] = []
+        lookups: list[dict[str, Any]] = []
+
+        def done(label: str) -> None:
+            step = Step(label, time.monotonic() - start)
+            steps.append(step)
+            if progress is not None:
+                progress(step)
+
         for _ in range(MAX_ROUNDS + 1):
-            reply = self._send()
-            tokens_in += reply.input_tokens
-            tokens_out += reply.output_tokens
-            self.turns.append(Turn("assistant", reply.text, reply.calls, raw=reply.raw))
-            if reply.refused:
-                return Answer(
-                    reply.text or "The model declined to answer that one.",
-                    tuple(looked),
-                    self.provider.badge,
-                    True,
-                    tokens_in,
-                    tokens_out,
-                )
+            if stop is not None and stop():
+                raise Stopped
+            reply = self.client.chat(self.model, system, self.turns, self.specs)
+            self.turns.append(Turn("assistant", reply.text, reply.calls))
             if not reply.calls:
+                done("Wrote the answer")
                 return Answer(
-                    reply.text,
-                    tuple(looked),
-                    self.provider.badge,
-                    False,
-                    tokens_in,
-                    tokens_out,
-                    tuple(results),
+                    reply.text, tuple(steps), tuple(lookups), time.monotonic() - start, self.model
                 )
             outputs = []
             for call in reply.calls:
-                tool = BY_NAME.get(call.name)
+                tool = BY_NAME.get(call.name) if call.name in self.allowed else None
                 if tool is None:
                     data: dict[str, Any] = {"error": f"There's no lookup called {call.name}."}
                 else:
@@ -200,75 +151,65 @@ class Conversation:
                         data = tool.run(ctx, call.args)
                     except Exception as exc:  # a lookup must never crash the conversation
                         data = {"error": f"That lookup failed: {type(exc).__name__}."}
-                    if tool.label not in looked:
-                        looked.append(tool.label)
-                    results.append({"tool": call.name, "args": call.args, "result": data})
-                ready = guard.to_json_ready(data, self.redactor)
-                outputs.append(
-                    ToolResult(call.id, call.name, json.dumps(ready, ensure_ascii=False))
-                )
+                    lookups.append({"tool": call.name, "args": call.args, "result": data})
+                    done(f"Looked at {tool.label}")
+                text = json.dumps(guard.to_json_ready(data), ensure_ascii=False)
+                outputs.append(ToolResult(call.id, call.name, text))
             self.turns.append(Turn("tool", results=tuple(outputs)))
         return Answer(
-            "That took more lookups than I'm allowed for one question. Try asking about one "
-            "part of it at a time.",
-            tuple(looked),
-            self.provider.badge,
-            False,
-            tokens_in,
-            tokens_out,
+            "That took more lookups than I'm allowed for one question. Try asking about one part "
+            "of it at a time.",
+            tuple(steps),
+            tuple(lookups),
+            time.monotonic() - start,
+            self.model,
         )
 
 
-# -- starting one ----------------------------------------------------------------------------
-def names_for(profile: Mapping[str, Any]) -> tuple[list[str], dict[str, str]]:
-    """(first names for the model, full name -> first name for the redactor)."""
+def names_for(profile: Mapping[str, Any]) -> list[str]:
     from pyggy.viewmodels import format as fmt
 
     p = profile or {}
     partner = p.get("partner") if isinstance(p.get("partner"), dict) else {}
-    full = {1: str(p.get("name") or ""), 2: str((partner or {}).get("name") or "")}
     first = fmt.first_names(p)
-    shown = [first[n] for n in (1, 2) if full[n]]
-    return shown, {full[n]: first[n] for n in (1, 2) if full[n]}
+    have = {1: bool(p.get("name")), 2: bool((partner or {}).get("name"))}
+    return [first[n] for n in (1, 2) if have[n]]
 
 
-def start(
-    db: Any,
-    secrets: Any,
-    snapshot: Any,
-    *,
-    log: LogFn | None = None,
-    client: ChatClient | None = None,
-) -> Conversation:
+def make_client(p: Provider) -> ChatClient:
+    if p.id == "builtin":
+        from pyggy.assistant.builtin import BuiltinClient
+
+        return BuiltinClient()
+    from pyggy.assistant.clients import LocalServerClient
+
+    return LocalServerClient(p)
+
+
+def start(db: Any, snapshot: Any, *, client: ChatClient | None = None) -> Conversation:
     """A new conversation from the saved settings. ``client`` is for tests."""
     settings = load_settings(db)
     if not settings.enabled:
         raise AssistantError("Turn the assistant on in Settings first.")
-    p = provider(settings.provider) if settings.provider else None
-    if p is None:
-        raise AssistantError("Choose where the assistant's model runs in Settings.")
-    if client is None:
-        client = make_client(p, get_key(secrets, p.id))
-    model = settings.model or p.default_model
+    p = provider(settings.provider)
+    client = client or make_client(p)
+    model = settings.model
     if not model:
-        raise AssistantError(f"Choose a {p.label} model in Settings.")
-    shown, full = names_for(snapshot.profile)
-    secret_values = [v for n in secrets.names() if (v := secrets.get(n))]
-    redactor = guard.Redactor(secret_values, full, settings.round_amounts)
-    return Conversation(p, model, client, settings, names=shown, redactor=redactor, log=log)
+        raise AssistantError(f"Choose a {p.label} model in Settings, Assistant.")
+    return Conversation(p, model, client, settings, names=names_for(snapshot.profile))
 
 
 def find_local(timeout: float = 1.5) -> dict[str, list[str]]:
-    """Local model programs that are running now, with their models: {"ollama": [...]}."""
+    """Ollama and LM Studio, if they're open now, with their models: {"ollama": [...]}."""
     import httpx
 
-    from pyggy.assistant.clients import OpenAIShapeClient
+    from pyggy.assistant.clients import LocalServerClient
 
     found: dict[str, list[str]] = {}
     for p in PROVIDERS:
-        if not p.local:
+        if not p.base_url:
             continue
-        c = OpenAIShapeClient(p, None)
+        c = LocalServerClient(p)
         c._http.timeout = httpx.Timeout(timeout)
         try:
             found[p.id] = c.models()
@@ -277,11 +218,18 @@ def find_local(timeout: float = 1.5) -> dict[str, list[str]]:
     return found
 
 
-def test_key(provider_id: str, key: str, client: ChatClient | None = None) -> list[str]:
-    """Check a cloud key by listing its models; raises AssistantError if it's turned down."""
-    p = provider(provider_id)
-    c = client or make_client(p, key.strip())
-    models = c.models()
-    if not models:
-        raise AssistantError(f"{p.label} accepted the key but listed no models.")
-    return models
+@dataclass
+class Timings:
+    """How long answers take on this computer, by model: for "usually 1 to 2 minutes"."""
+
+    seconds: dict[str, list[float]] = field(default_factory=dict)
+
+    def add(self, model: str, s: float) -> None:
+        self.seconds.setdefault(model, []).append(round(s, 1))
+        self.seconds[model] = self.seconds[model][-20:]
+
+    def usual(self, model: str) -> tuple[float, float] | None:
+        xs = sorted(self.seconds.get(model, []))
+        if len(xs) < 3:
+            return None
+        return xs[len(xs) // 4], xs[(3 * len(xs)) // 4]

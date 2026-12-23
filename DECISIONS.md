@@ -499,41 +499,32 @@ The user accepted recommendations 1–20 with the changes below, and added 21–
   California, Hawaii and Kentucky have 2025–2026 bills that would add a deduction, and
   whether they passed wasn't confirmed, so they stay unverified and Pyggy says "may".
 
-## Assistant: the engine (no screens yet)
+## Assistant: local models only (canvas "Assistant")
 
-- **Package:** `pyggy.assistant`, no Qt. An import rule keeps it from importing the UI, or
-  services and connectors that write or sync. The screens wait for the design.
-- **Where the model runs:**
-  - Ollama and LM Studio on this computer (Pyggy is their client; it opens no server).
-  - Claude through the official `anthropic` SDK (adaptive thinking, strict tool schemas,
-    server-side refusal fallbacks turned on).
-  - OpenAI, Gemini and OpenRouter through the chat-completions shape over HTTPS.
-  - A built-in model (llama.cpp and a one-time download) isn't done: it needs a native
-    dependency and the design's download screens.
-- **Keys:** one per cloud provider in the OS password store (`assistant_<provider>_key`), listed
-  with the other API keys, so they're kept out of backups and deleted with everything else.
-- **Pyggy does the maths:** the model can only call read-only lookups over the snapshot the
-  window shows, so it follows the Together / person switch and matches the tabs:
-  - overview, spending, cash flow, accounts, holdings, goals and transactions;
-  - retirement with changes;
-  - a scenario: sell, buy and market moves, worked out in `finance_core/scenario.py`. It gives
-    tax on the sale (long-term rate stacked on pay when known, otherwise a flat 15%, est.),
-    holdings before and after, concentration, and the retirement date before and after.
-  - There's no tool that writes, moves money or trades.
-- **Local vs cloud:**
-  - Local models may predict and recommend, in a "My view:" paragraph kept apart from Pyggy's
-    figures.
-  - Cloud models explain and run what-ifs but don't predict or recommend, unless
-    `cloud_opinions` is turned on (off by default; the user hasn't decided yet).
-- **Cloud guardrails:**
-  - The first message of each conversation stops with the exact request for the person to
-    approve, unless they've said not to ask again for that provider.
-  - Everything sent is redacted: every value in the password store, 8+ digit numbers, emails,
-    phone numbers, and surnames (first names only). Amounts can be rounded to the nearest $100.
-  - Each request is logged word for word in the encrypted database (`assistant_sent`,
-    migration 6); the log can be deleted.
-  - Nothing is logged or redacted for local models.
-- **Limits:** at most 8 rounds of lookups per question; a lookup that fails returns an error
-  to the model instead of crashing.
-- **Not done yet:** cost estimates for each message (they need each provider's prices, shown
-  with a date) and streaming answers (for the screens).
+- **Local models only.** The cloud providers (Claude, ChatGPT, Gemini, OpenRouter) were
+  removed, along with the `anthropic` dependency, the cloud keys, the send sheet, the redactor
+  and the sent log. The user's reason: cloud models defeat the purpose of a local-first app.
+  - Where it runs: Built in (llama.cpp, a one-time download), Ollama or LM Studio.
+  - A model address that isn't this computer (127.0.0.1, localhost, ::1) is refused. A test
+    records every connection during a question and checks they're all 127.0.0.1.
+  - Migration 6 (the sent log) was dropped before any release shipped it.
+- **Pyggy computes every figure.** The model gets a fixed set of read-only lookups, one
+  what-if tool, and `propose_budget`. That last one only describes a change; the window shows
+  "Change it" and "Not now". There's no free database access and nothing that writes or trades.
+- **What-if engine** (`finance_core/whatif.py`; the card in `viewmodels/whatif.py`):
+  - The six inputs: market move, share sold, what to buy, more a month, years, and selling
+    before or after the move.
+  - A market move changes stocks only. A fund is a bond if its type is fixed income or its
+    name says bond, treasury, stable value or money market; cash is cash.
+  - Tax is due only on a gain in a taxable account (long-term rate stacked on pay when known,
+    otherwise a flat 15%, est.). IRAs owe nothing now, a loss owes nothing, and a fund inside
+    a 401(k) is left out of the sale, with the reason shown.
+  - Whatever is bought grows at the default rate: Pyggy never guesses one company's growth.
+    The card always works out "if it fell by half", including that When to quit date.
+  - The rows are worked out with `RetirementData.outlook` and the plan Retirement and When to
+    quit show (sliders and ticks). With nothing changed, every figure is today's and the dates
+    are the tabs' dates (tested, with and without the ticks).
+  - Compare: keep against switch, after the same market move. The new holding's growth comes
+    from a slider; the card shows how far ahead or behind the switch ends up, and the growth
+    at which the two come out level.
+- **Model's view:** local models may predict and recommend, in a separate labelled block.
