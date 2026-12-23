@@ -28,3 +28,6 @@ dist/
 .env
 .env.*
 secrets/
+
+# Claude Code agent worktrees
+.claude/worktrees/

@@ -782,3 +782,14 @@ household's complete data. Fixes:
   shows only on unusual days.
 - **Search** waits for a short pause and redraws only the list; the tab's views are worked
   out once per sync.
+
+## 401(k) past the limit: spread or stopped early, per year (2026-12-23)
+
+- A setup answer per paycheck that would pass the yearly 401(k) limit used to stop at the limit,
+  so November and December showed no 401(k) and no match. Most plans spread the limit instead
+  (a percentage set to last the year, so every paycheck keeps its match).
+- Pyggy now decides each year from that year's paychecks: if take-home rose after the date the
+  answer would reach the limit (by at least a quarter of the contribution), it stopped early;
+  otherwise the limit is spread over the year's paychecks. A year with nothing to go on follows
+  the latest year that has.
+- Each year gets its own setting and its own IRS limit (2025 and 2026 differ).

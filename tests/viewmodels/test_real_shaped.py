@@ -9,6 +9,7 @@ import pytest
 
 from finance_core.dates import PayFrequency
 from finance_core.payguess import frequency, from_answers, paydays
+from finance_core.payroll import contributions
 from pyggy.context import REAL, AppContext
 from pyggy.storage.keys import new_key
 from pyggy.storage.secrets import MemorySecretStore
@@ -99,14 +100,14 @@ def test_paycheck_settings_from_the_answer(seen):
     days = [date(2026, 11, 27), date(2026, 12, 11)] if seen else []
     g = from_answers(
         gross_income=Decimal(140000),
-        per_paycheck=Decimal(950),
+        per_paycheck=Decimal(900),
         match_pct=Decimal(4),
         days=days,
         year_limit=Decimal(24500),
         today=date(2026, 12, 23),
     )
     assert g.config.frequency is PayFrequency.BIWEEKLY and g.frequency_seen is seen
-    assert g.config.employee_pretax == 950 and g.config.match_cap_pct == Decimal("0.04")
+    assert g.config.employee_pretax == 900 and g.config.match_cap_pct == Decimal("0.04")
     assert ("assumed" in g.note) is (not seen)
     assert (
         from_answers(
@@ -119,6 +120,66 @@ def test_paycheck_settings_from_the_answer(seen):
         )
         is None
     )
+
+
+def _biweekly(year, amount_before, amount_after, stop):
+    d, out = date(year, 1, 9), []
+    while d.year == year:
+        out.append((d, amount_before if d <= stop else amount_after))
+        d += timedelta(days=14)
+    return out
+
+
+@pytest.mark.parametrize("rose", [False, True])
+def test_an_answer_past_the_limit_is_spread_unless_take_home_rose(rose):
+    """1,200 a paycheck reaches 24,500 on the 21st paycheck (Oct 9). Take-home that stays flat
+    means the plan spreads the limit over the year; a clear rise means it really stopped."""
+    stop = date(2025, 10, 9)
+    deposits = _biweekly(2025, Decimal(4000), Decimal(4800) if rose else Decimal(4000), stop)
+    g = from_answers(
+        gross_income=Decimal(150000),
+        per_paycheck=Decimal(1200),
+        match_pct=Decimal(4),
+        days=[d for d, _a in deposits],
+        year_limit=Decimal(24500),
+        today=date(2026, 12, 23),
+        deposits=deposits,
+    )
+    assert g is not None
+    paid = contributions(g.config, date(2026, 1, 1), date(2026, 12, 31))
+    late = [p for p in paid if p.payday.month >= 11]
+    assert sum(p.employee_pretax for p in paid) == pytest.approx(Decimal(24500), abs=1)
+    if rose:
+        assert g.config.employee_pretax == 1200 and all(p.employee_pretax == 0 for p in late)
+    else:
+        assert g.config.employee_pretax == Decimal("942.31") and "spread" in g.note
+        assert late and all(p.employee_pretax > 0 and p.employer_match > 0 for p in late)
+
+
+def test_each_year_decides_for_itself_whether_the_401k_stopped_early():
+    """Take-home rose after October 2025 (stopped early) but not in 2026 (spread)."""
+    deposits = _biweekly(2025, Decimal(4000), Decimal(4800), date(2025, 10, 9)) + _biweekly(
+        2026, Decimal(4000), Decimal(4000), date(2026, 10, 9)
+    )
+    g = from_answers(
+        gross_income=Decimal(150000),
+        per_paycheck=Decimal(1200),
+        match_pct=Decimal(4),
+        days=[d for d, _a in deposits],
+        year_limit=Decimal(24500),
+        limits_by_year={2025: Decimal(23500), 2026: Decimal(24500)},
+        today=date(2026, 12, 23),
+        deposits=deposits,
+    )
+    assert g is not None
+    by_year = {c.start.year: c for c in g.configs if c.start}
+    assert by_year[2025].employee_pretax == 1200 and by_year[2025].annual_employee_limit == 23500
+    assert by_year[2026].employee_pretax == Decimal("942.31") and by_year[2026].end is None
+    paid = [p for c in g.configs for p in contributions(c, date(2025, 1, 1), date(2026, 12, 31))]
+    december_2025 = [p for p in paid if p.payday.year == 2025 and p.payday.month == 12]
+    assert december_2025 and not any(p.employee_pretax for p in december_2025)
+    assert all(p.employee_pretax for p in paid if p.payday.year == 2026)
+    assert sum(p.employee_pretax for p in paid if p.payday.year == 2025) == 23500
 
 
 def test_this_month_pace_cash_flow_and_recurring_audit(tmp_path):

@@ -27,7 +27,7 @@ def payroll_configs(db: Any, posted: Sequence[Any], today: date) -> list[Payroll
     if saved:
         return saved
     guessed = guessed_pay(db, posted, today)
-    return [guessed.config] if guessed else []
+    return list(guessed.configs or (guessed.config,)) if guessed else []
 
 
 def guessed_pay(db: Any, posted: Sequence[Any], today: date) -> Any:
@@ -37,6 +37,7 @@ def guessed_pay(db: Any, posted: Sequence[Any], today: date) -> Any:
         return None
     deposits = [(t.posted, t.amount) for t in posted if t.kind is TxnKind.INCOME and t.amount > 0]
     limit = None
+    limits: dict[int, Decimal] = {}
     try:
         from finance_core.tax import choose_year, k401_employee_limit
         from pyggy import reference
@@ -47,6 +48,9 @@ def guessed_pay(db: Any, posted: Sequence[Any], today: date) -> Any:
             birth = profile.get("birth_year")
             age = today.year - int(birth) if birth else 40
             limit = k401_employee_limit(ty, age)
+            for y in range(today.year - 2, today.year + 1):
+                ty_y = choose_year(years, y).tax_year
+                limits[y] = k401_employee_limit(ty_y, age - (today.year - y))
     except (ValueError, KeyError):
         limit = None
     return from_answers(
@@ -56,4 +60,6 @@ def guessed_pay(db: Any, posted: Sequence[Any], today: date) -> Any:
         days=paydays(deposits),
         year_limit=limit,
         today=today,
+        deposits=deposits,
+        limits_by_year=limits,
     )
