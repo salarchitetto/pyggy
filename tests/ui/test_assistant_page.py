@@ -158,3 +158,19 @@ def test_ask_about_this_starts_with_what_stands_out_and_opens_full_tab(qtbot, wi
     assert not panel.isVisible() and window.current_tab_id() == "assistant"
     window.go_to("settings")
     assert not window.ask_button.isVisible()  # no money on Settings
+
+
+def test_the_sample_household_shows_the_assistant_tab(qtbot, tmp_path):
+    ctx = open_demo_context(date(2026, 12, 21))
+    prefs = QSettings(str(tmp_path / "prefs.ini"), QSettings.Format.IniFormat)
+    win = MainWindow(ctx, settings=prefs)
+    qtbot.addWidget(win)
+    win.show()
+    win.refresh()
+    qtbot.waitUntil(lambda: win.snapshot is not None, timeout=20000)
+    assert "assistant" in [s.id for s in win.visible_specs()]
+    win.go_to("assistant")
+    page = win.hosts["assistant"].page
+    words = " ".join(w.text() for w in page.chat.column.findChildren(QLabel))
+    assert "Where should the assistant run?" in words
+    win.background.wait()

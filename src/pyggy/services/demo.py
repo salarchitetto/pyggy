@@ -88,6 +88,13 @@ def load_demo(db: Database, end: date | None = None) -> DemoHousehold:
         planning.set_setting(
             db, "home", {"price": "385000", "down_pct": "0.10", "monthly_limit": "3300"}
         )
+        # The assistant is on in the sample household, so its tab can be explored. No model is
+        # chosen: it opens on "Where should the assistant run?" (still local only).
+        planning.set_setting(
+            db,
+            "assistant",
+            {"enabled": True, "provider": "builtin", "model": "", "keep_chats": "until quit"},
+        )
         housing.upsert_listings(
             db,
             [

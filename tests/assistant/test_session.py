@@ -134,6 +134,7 @@ def test_unknown_lookups_and_too_many_rounds(demo):
 
 def test_off_until_turned_on_and_no_model_no_start(demo):
     db, snap = demo
+    session.save_settings(db, session.AssistantSettings(enabled=False))
     with pytest.raises(AssistantError, match="Turn the assistant on"):
         session.start(db, snap, client=ScriptedModel([]))
     session.save_settings(db, session.AssistantSettings(enabled=True, provider="ollama"))
