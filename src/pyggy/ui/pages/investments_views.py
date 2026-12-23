@@ -104,7 +104,7 @@ class BuysHoldingsView(ShortWhenHidden, HoldingsView):
             if inner is not None and inner.indexOf(self.hold_card) >= 0:
                 inner.removeWidget(self.hold_card)
                 inner.removeWidget(self.price_card)
-                pair = AdaptiveRow(1180)
+                pair = AdaptiveRow(1500)  # nine columns need the full width below this
                 pair.add(self.hold_card, 5)
                 pair.add(self.price_card, 2)
                 lay.insertWidget(i, pair)

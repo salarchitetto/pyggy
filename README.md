@@ -27,6 +27,30 @@ That's **Monty** up top, pyggy's mascot: a piggy-bank pig with a python's coiled
 up around the app too: asleep until you unlock pyggy, catching a coin for each finished setup
 page, and celebrating when you've sorted the last purchase waiting for review.
 
+## Screenshots
+
+All from the made-up sample household that ships with the app (**Explore the sample household**
+on first run, or `uv run pyggy --demo`).
+
+<p align="center">
+  <img src="docs/screenshots/today-light.png" width="900" alt="Today: net worth, what's left to spend this month, what changed lately, your holdings and what needs you">
+</p>
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/finances-dark.png" alt="Finances in dark mode: net worth over time, spending against the month's budget, and where your pay went"><br><b>Finances</b>, in dark mode: where your pay went</td>
+    <td><img src="docs/screenshots/this-month.png" alt="This month: spending by category against a usual month, and bills still to come"><br><b>This month</b>: on pace, by category, bills to come</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/where-it-went.png" alt="Where it went: a year of spending by category"><br><b>Where it went</b>: the year by category, every purchase</td>
+    <td><img src="docs/screenshots/retirement.png" alt="Retirement: invested so far against your plan, with a projection"><br><b>Retirement</b>: plan against actual, what goes in each month</td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/investments.png" alt="Investments: holdings, gains and what you own by fund"><br><b>Investments</b>: holdings and how they moved</td>
+    <td><img src="docs/screenshots/home-by-town.png" alt="Buy a home: towns compared by monthly cost, and homes for sale within your limit"><br><b>Buy a home</b>: towns compared, homes within your limit</td>
+  </tr>
+</table>
+
 ## Download and install
 
 Go to the [latest release](https://github.com/salarchitetto/pyggy/releases) and pick the

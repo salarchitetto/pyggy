@@ -249,8 +249,9 @@ class HoldingsView(QWidget):
                 if len(joined) <= 22
                 else f"{len(accounts)} accounts"  # each one is in the hover
             )
+            ticker = (h.first.security.ticker or "").upper()
             cells = [
-                _item(h.name, False),
+                _item(f"{ticker}  {h.name}" if ticker and ticker not in h.name else h.name, False),
                 _item(where, False, True),
                 _item("–" if h.is_balance else f"{h.shares:,.3f}"),
                 _item(
@@ -317,7 +318,12 @@ class HoldingsView(QWidget):
             font.setBold(True)
             item.setFont(font)
             self.hold.setItem(len(rows), c, item)
-        _fit(self.hold, len(rows) + 1, fixed={8: 120})
+        # The fund's name takes the room left; its full name is in the hover.
+        _fit(self.hold, len(rows) + 1, fixed={8: 110})
+        for r, h in enumerate(rows):
+            cell = self.hold.item(r, 0)
+            if cell is not None:
+                cell.setToolTip(h.name)
         self._loading = False
 
     def _prices(self, positions: list[Position], hide: bool) -> None:
