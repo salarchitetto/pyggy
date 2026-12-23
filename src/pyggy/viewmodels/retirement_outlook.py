@@ -437,9 +437,9 @@ def peers(net_worth: Decimal, age: int | None, data: ScfPeers | None) -> Peers |
         _p, text = percentile_rank(net_worth, g)
         title = f"Net worth vs. {_band_name(label)}" + (" (a decade older)" if i == 1 else "")
         ticks = (
-            PeerTick("25th pct", pct[25]),
+            PeerTick("25th percentile", pct[25]),
             PeerTick("Median", pct[50]),
-            PeerTick("75th pct", pct[75]),
+            PeerTick("75th percentile", pct[75]),
             PeerTick("Top 10%", pct[90]),
         )
         rows.append(

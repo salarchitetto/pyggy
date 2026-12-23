@@ -165,7 +165,12 @@ def test_peers_compare_net_worth_with_two_age_groups(demo):
     assert p is not None and len(p.rows) == 2
     first, older = p.rows
     assert "under 35" in first.title and "a decade older" in older.title
-    assert [t.label for t in first.ticks] == ["25th pct", "Median", "75th pct", "Top 10%"]
+    assert [t.label for t in first.ticks] == [
+        "25th percentile",
+        "Median",
+        "75th percentile",
+        "Top 10%",
+    ]
     assert first.value == r.actual_now
     assert p.times_median == r.actual_now / p.median
     assert ro.peers(r.actual_now, None, reference.scf_peers()) is None

@@ -114,3 +114,16 @@ def test_plan_chart_hover_explains_the_month(page):
     assert chart.hover == chart.data.today_index + 12
     future = dict(chart.tip_rows(chart.hover)[1])
     assert any(k.startswith("Projection at") for k in future)
+
+
+def test_without_a_birth_year_or_a_plan_it_says_so(page):
+    from dataclasses import replace
+
+    snap = page.snapshot
+    r = replace(snap.retirement, age=None, plan_now=None, plan_points=())
+    page.show_snapshot(replace(snap, retirement=r), page.ui)
+    assert page.t_plan.title.text() == "Reach “enough”"
+    assert "Add your birth year" in page.peer_note.text()
+    assert page.peer_rows.count() == 0
+    assert "age" not in page.s_years.property("figure").text()
+    assert all(v is None for v in page.plan_chart.data.plan)
