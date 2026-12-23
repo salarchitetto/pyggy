@@ -405,8 +405,8 @@ QUESTIONS: tuple[Question, ...] = (
         "k401",
         "pay",
         "pair",
-        "How much each paycheck, and what’s the match?",
-        "It’s on your pay stub or benefits page.",
+        "What share of each paycheck goes to your 401(k), and what’s the match?",
+        "It’s on your pay stub or benefits page, e.g. 10% with a match of 4%.",
         parent="match",
         when=lambda a: a.get("match") == "Yes",
     ),
@@ -756,7 +756,8 @@ def apply_answers(
         p["match"] = {
             "answer": a["match"],
             "pct": _num(k.get("match_pct")),
-            "per_paycheck": _num(k.get("per_paycheck")),
+            "pct_of_pay": _num(k.get("pct_of_pay")),
+            "per_paycheck": _num(k.get("per_paycheck")),  # older answers: dollars
         }
     if _num(a.get("pay_gross")):
         p["gross_income"] = _num(a.get("pay_gross"))  # yours alone: never the partner's
@@ -770,8 +771,9 @@ def apply_answers(
         if _num(pay.get("gross")):
             partner["gross_income"] = _num(pay.get("gross"))
         k = a.get("partner_k401") or {}
-        if _num(k.get("per_paycheck")) or _num(k.get("match_pct")):
+        if _num(k.get("pct_of_pay")) or _num(k.get("per_paycheck")) or _num(k.get("match_pct")):
             partner["k401"] = {
+                "pct_of_pay": _num(k.get("pct_of_pay")),
                 "per_paycheck": _num(k.get("per_paycheck")),
                 "match_pct": _num(k.get("match_pct")),
             }

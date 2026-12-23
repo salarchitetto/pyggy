@@ -130,6 +130,20 @@ def _biweekly(year, amount_before, amount_after, stop):
     return out
 
 
+def test_a_share_of_pay_becomes_dollars_per_paycheck():
+    """Setup asks "10% of each paycheck": with $130k a year paid every two weeks, $500."""
+    g = from_answers(
+        gross_income=Decimal(130000),
+        per_paycheck=None,
+        pct_of_pay=Decimal(10),
+        match_pct=Decimal(4),
+        days=[date(2026, 11, 27), date(2026, 12, 11)],
+        year_limit=Decimal(24500),
+        today=date(2026, 12, 23),
+    )
+    assert g is not None and g.config.employee_pretax == 500
+
+
 @pytest.mark.parametrize("rose", [False, True])
 def test_an_answer_past_the_limit_is_spread_unless_take_home_rose(rose):
     """1,200 a paycheck reaches 24,500 on the 21st paycheck (Oct 9). Take-home that stays flat

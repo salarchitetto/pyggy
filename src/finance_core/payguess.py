@@ -78,6 +78,7 @@ def from_answers(
     owner: Owner = Owner.PERSON_1,
     deposits: Sequence[tuple[date, Decimal]] = (),
     limits_by_year: Mapping[int, Decimal] | None = None,
+    pct_of_pay: Decimal | None = None,
 ) -> GuessedPay | None:
     """Paycheck settings from the setup answer ("How much each paycheck, and what's the match?").
     ``match_pct`` is the employer's match as a share of pay (6 means up to 6% of pay).
@@ -85,12 +86,15 @@ def from_answers(
     One setting per year from two years back: each year has its own limit, and whether an
     answer past the limit stops early or is spread is decided from that year's paychecks (a
     year with nothing to go on follows the latest year that has)."""
-    if not per_paycheck or per_paycheck <= 0:
-        return None
     freq = frequency(days)
     seen = freq is not None
     freq = freq or PayFrequency.BIWEEKLY
     n = PER_YEAR[freq]
+    if pct_of_pay and pct_of_pay > 0 and gross_income:
+        # "10% of each paycheck": a share of pay before tax, whatever the paycheck size.
+        per_paycheck = (gross_income / n * pct_of_pay / 100).quantize(Decimal("0.01"))
+    if not per_paycheck or per_paycheck <= 0:
+        return None
     gross = (gross_income / n) if gross_income else per_paycheck * 10
     anchor = max(days) if days else today
     cap = (match_pct / 100) if match_pct else ZERO

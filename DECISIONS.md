@@ -859,3 +859,10 @@ household's complete data. Fixes:
   contrib"), or when it's a regular transfer: the same place in 3+ different months, most for
   one amount, each $100 or more. Checks (a monthly check is usually rent), app payments to people
   and ATM cash never count as regular transfers. A person's tag or rule always wins.
+
+## Setup asks the 401(k) as a share of pay (2026-12-23)
+
+- "What share of each paycheck goes to your 401(k), and what's the match?": e.g. 10% with a
+  match of 4%. Most people know the percentage, and it's what the plan is set to. Pyggy turns it
+  into dollars a paycheck from yearly pay before tax and how often pay lands. Older answers in
+  dollars a paycheck still work.

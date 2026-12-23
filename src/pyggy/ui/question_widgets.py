@@ -230,12 +230,13 @@ TWO_NUMBERS: dict[str, tuple[tuple[str, str, str], tuple[str, str, str]]] = {
         ("take_home", "$", "a month take-home, and $"),
         ("gross", "", "a year before tax"),
     ),
+    # A share of pay is what most people know (and what their plan is set to).
     "k401": (
-        ("per_paycheck", "$", "each paycheck, with a match of"),
+        ("pct_of_pay", "", "% of each paycheck, with a match of"),
         ("match_pct", "", "% of pay"),
     ),
     "partner_k401": (
-        ("per_paycheck", "$", "each paycheck, with a match of"),
+        ("pct_of_pay", "", "% of each paycheck, with a match of"),
         ("match_pct", "", "% of pay"),
     ),
 }

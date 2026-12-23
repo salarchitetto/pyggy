@@ -56,6 +56,7 @@ def guessed_pay(db: Any, posted: Sequence[Any], today: date) -> Any:
     return from_answers(
         gross_income=_dec(profile.get("gross_income")),
         per_paycheck=_dec(match.get("per_paycheck")),
+        pct_of_pay=_dec(match.get("pct_of_pay")),
         match_pct=_dec(match.get("pct")),
         days=paydays(deposits),
         year_limit=limit,
