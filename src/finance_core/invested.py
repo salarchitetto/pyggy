@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from finance_core.dates import Month
-from finance_core.models import Account, AccountType, InvestmentTransaction, TaxTreatment
+from finance_core.models import Account, InvestmentTransaction
 
 ZERO = Decimal(0)
 MATCH_SUBTYPES = frozenset({"match", "employer contribution"})
@@ -92,12 +92,8 @@ def invested_by_month(
             by_acct[t.account_id].append(t)
     for acct_id, txns in by_acct.items():
         account = accounts[acct_id]
-        # a workplace plan: retirement account, not an IRA (IRAs aren't funded by payroll)
-        payroll_kind = (
-            account.type is AccountType.RETIREMENT
-            and "ira" not in account.name.lower()
-            and account.tax_treatment in (TaxTreatment.TAX_DEFERRED, TaxTreatment.ROTH)
-        )
+        # a workplace plan (the person's answer): IRAs aren't funded by payroll
+        payroll_kind = account.is_workplace_plan
         sales = dividends = ZERO
         has_deposits = any(t.subtype in CONTRIBUTION_SUBTYPES for t in txns)
         deposits = ZERO

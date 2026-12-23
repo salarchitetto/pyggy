@@ -16,7 +16,7 @@ from finance_core.investments.positions import (
     summary_sentence,
     totals,
 )
-from finance_core.models import Account, AccountType, Security, TaxTreatment
+from finance_core.models import Account, AccountKind, AccountType, Security, TaxTreatment
 from finance_core.retirement import (
     LumpSum,
     default_milestones,
@@ -92,8 +92,13 @@ def test_outlook_and_milestones():
     assert investing_rate(D(2000), D(1000), D(7000)) == D("0.375")
 
 
-def _pos(name, value, cost, account="Brokerage", sec_type="etf", cash=False):
-    acct = Account(account, account, AccountType.BROKERAGE, TaxTreatment.TAXABLE)
+def _pos(name, value, cost, account="Brokerage", sec_type="etf", cash=False, kind=None):
+    if kind is AccountKind.WORKPLACE:
+        acct = Account(
+            account, account, AccountType.RETIREMENT, TaxTreatment.TAX_DEFERRED, kind=kind
+        )
+    else:
+        acct = Account(account, account, AccountType.BROKERAGE, TaxTreatment.TAXABLE)
     return Position(
         Security(name, name, name, sec_type, cash),
         acct,
@@ -127,14 +132,15 @@ def test_market_what_if_keeps_stable_money():
         [
             _pos("EQ", 1000, None),
             _pos("BND", 500, None, sec_type="bond fund"),
-            _pos("K", 1000, None, account="Employer 401(k)"),
+            _pos("K", 1000, None, account="Plan at work", kind=AccountKind.WORKPLACE),
+            _pos("N", 1000, None, account="Old 401(k) at a brokerage"),  # the name isn't enough
         ],
         D("-0.2"),
     )
     by = {r.group: r for r in rows}
-    assert by["Main funds"].after == D(800) and by["401(k)"].after == D(800)
+    assert by["Main funds"].after == D(1600) and by["401(k)"].after == D(800)
     assert by["Bonds, stable value and cash"].change == 0
-    assert by["Total"].change == D(-400)
+    assert by["Total"].change == D(-600)
 
 
 def test_rsu_value():

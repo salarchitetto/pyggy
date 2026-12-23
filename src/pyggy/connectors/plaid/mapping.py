@@ -15,6 +15,7 @@ from typing import Any
 
 from finance_core.models import (
     Account,
+    AccountKind,
     AccountType,
     BalanceSnapshot,
     Holding,
@@ -22,33 +23,90 @@ from finance_core.models import (
     Security,
     TaxTreatment,
     Transaction,
+    types_for_kind,
 )
 from pyggy.connectors.base import AccountRecord
 
 SOURCE = "plaid"
 
-ROTH_SUBTYPES = {"roth", "roth 401k", "roth 403b"}
-PRETAX_SUBTYPES = {
-    "401k",
-    "403b",
-    "457b",
-    "401a",
-    "ira",
-    "sep ira",
-    "simple ira",
-    "sarsep",
-    "keogh",
-    "pension",
-    "profit sharing plan",
-    "retirement",
-    "rollover",
-    "lif",
-    "lira",
-    "rrsp",
-    "thrift savings plan",
-    "non-taxable brokerage account",
+# Plaid's (type, subtype) -> the one menu choice it means. THE table: nothing else in Pyggy
+# works out an account's type. A subtype that's missing, general ("loan", "other") or not in
+# here leaves the menu on "Choose a type". Never from the bank's name, the account's name or
+# the balance. Plaid's subtypes: https://plaid.com/docs/api/accounts/#account-type-schema
+PLAID_KINDS: dict[tuple[str, str], AccountKind] = {
+    ("depository", "checking"): AccountKind.CHECKING,
+    ("depository", "savings"): AccountKind.SAVINGS,
+    ("depository", "money market"): AccountKind.SAVINGS,
+    ("depository", "cd"): AccountKind.SAVINGS,
+    ("depository", "hsa"): AccountKind.HSA,
+    ("credit", "credit card"): AccountKind.CREDIT_CARD,
+    ("loan", "mortgage"): AccountKind.MORTGAGE,
+    ("loan", "home equity"): AccountKind.HOME_EQUITY,
+    ("loan", "auto"): AccountKind.CAR_LOAN,
+    ("loan", "student"): AccountKind.STUDENT_LOAN,
+    ("loan", "consumer"): AccountKind.OTHER_LOAN,  # a personal loan
+    ("investment", "brokerage"): AccountKind.BROKERAGE,
+    ("investment", "401k"): AccountKind.WORKPLACE,
+    ("investment", "403b"): AccountKind.WORKPLACE,
+    ("investment", "roth 401k"): AccountKind.WORKPLACE,
+    ("investment", "roth"): AccountKind.ROTH_IRA,
+    ("investment", "ira"): AccountKind.TRADITIONAL_IRA,
+    ("investment", "hsa"): AccountKind.HSA,
+    ("investment", "529"): AccountKind.COLLEGE_529,
 }
-SAVINGS_SUBTYPES = {"savings", "money market", "cd", "cash management", "prepaid"}
+# A Roth 401(k) is a workplace plan with Roth tax.
+ROTH_WORKPLACE = frozenset({"roth 401k"})
+# Plaid's own word that it's money owed: counted as owed while the person picks which kind.
+OWED_TYPES = frozenset({"loan", "credit"})
+
+
+def _norm(value: str | None) -> str:
+    return " ".join((value or "").lower().split())
+
+
+def suggest_kind(plaid_type: str | None, subtype: str | None) -> AccountKind | None:
+    """The menu choice to fill in, or None for "Choose a type"."""
+    return PLAID_KINDS.get((_norm(plaid_type), _norm(subtype)))
+
+
+def types_while_unanswered(plaid_type: str | None) -> tuple[AccountType, TaxTreatment]:
+    """How an account counts before anyone knows its kind: money owed when Plaid says it's a
+    loan or credit, otherwise a placeholder (it's left out of every total until answered)."""
+    if _norm(plaid_type) in OWED_TYPES:
+        return AccountType.OTHER_LIABILITY, TaxTreatment.NOT_APPLICABLE
+    return AccountType.OTHER_ASSET, TaxTreatment.NOT_APPLICABLE
+
+
+def map_account_type(
+    plaid_type: str | None, subtype: str | None
+) -> tuple[AccountKind | None, AccountType, TaxTreatment]:
+    """(prefilled kind or None, the type and tax treatment that follow from it)."""
+    kind = suggest_kind(plaid_type, subtype)
+    if kind is None:
+        return (None, *types_while_unanswered(plaid_type))
+    types = types_for_kind(kind, roth=_norm(subtype) in ROTH_WORKPLACE)
+    if types is None:  # never: every kind in PLAID_KINDS is countable
+        return (None, *types_while_unanswered(plaid_type))
+    return (kind, *types)
+
+
+def plaid_signature(plaid_type: str | None, subtype: str | None) -> str | None:
+    """What Plaid called it, to notice later when that changes."""
+    if not plaid_type and not subtype:
+        return None
+    return f"{_norm(plaid_type)}/{_norm(subtype)}"
+
+
+def ask_line(plaid_type: str | None, subtype: str | None, institution: str) -> str:
+    """The short line under an account whose type nobody knows yet (canvas wording)."""
+    bank = institution or "The bank"
+    sub = _norm(subtype)
+    if _norm(plaid_type) == "loan" and sub in ("", "loan", "other"):
+        return "What kind of loan is it?"
+    if not sub or sub == "other":
+        return f"{bank} didn’t say what this is"
+    return f"{bank} calls it “{sub}”. Which is it?"
+
 
 # Plaid personal-finance categories → user-facing categories (anything else: title-cased).
 CATEGORY_NAMES = {
@@ -141,33 +199,6 @@ def security_id(plaid_id: str) -> str:
     return f"plaid-sec-{plaid_id}"
 
 
-def map_account_type(kind: str, subtype: str | None) -> tuple[AccountType, TaxTreatment]:
-    sub = (subtype or "").lower()
-    if kind == "depository":
-        if sub == "hsa":
-            return AccountType.HSA, TaxTreatment.HSA
-        if sub in SAVINGS_SUBTYPES:
-            return AccountType.SAVINGS, TaxTreatment.NOT_APPLICABLE
-        return AccountType.CHECKING, TaxTreatment.NOT_APPLICABLE
-    if kind == "credit":
-        return AccountType.CREDIT_CARD, TaxTreatment.NOT_APPLICABLE
-    if kind == "loan":
-        if sub in {"mortgage", "home equity"}:
-            return AccountType.MORTGAGE, TaxTreatment.NOT_APPLICABLE
-        return AccountType.LOAN, TaxTreatment.NOT_APPLICABLE
-    if kind == "investment":
-        if sub in {"hsa", "health reimbursement arrangement"}:
-            return AccountType.HSA, TaxTreatment.HSA
-        if sub in {"529", "education savings account"}:
-            return AccountType.BROKERAGE, TaxTreatment.EDUCATION
-        if sub in ROTH_SUBTYPES:
-            return AccountType.RETIREMENT, TaxTreatment.ROTH
-        if sub in PRETAX_SUBTYPES:
-            return AccountType.RETIREMENT, TaxTreatment.TAX_DEFERRED
-        return AccountType.BROKERAGE, TaxTreatment.TAXABLE
-    return AccountType.OTHER_ASSET, TaxTreatment.NOT_APPLICABLE
-
-
 def _dec(value: Any) -> Decimal | None:
     # Plaid sends JSON numbers. str() first avoids binary-float artefacts in the Decimal.
     return None if value is None else Decimal(str(value))
@@ -190,17 +221,27 @@ def map_accounts(
     balances: list[BalanceSnapshot] = []
     warnings: list[str] = []
     for acct in accounts:
-        kind, tax = map_account_type(acct.get("type", ""), acct.get("subtype"))
+        plaid_type, subtype = acct.get("type"), acct.get("subtype")
+        kind, account_type, tax = map_account_type(plaid_type, subtype)
         name = acct.get("name") or acct.get("official_name") or "Account"
         mask = acct.get("mask")
         account = Account(
             id=account_id(acct["account_id"]),
             name=f"{name} ••{mask}" if mask else name,
-            type=kind,
+            type=account_type,
             tax_treatment=tax,
             institution=institution,
+            kind=kind,
         )
-        records.append(AccountRecord(account, acct["account_id"], mask))
+        records.append(
+            AccountRecord(
+                account,
+                acct["account_id"],
+                mask,
+                plaid_type=str(plaid_type) if plaid_type else None,
+                plaid_subtype=str(subtype) if subtype else None,
+            )
+        )
         bal = acct.get("balances") or {}
         currency = bal.get("iso_currency_code") or "USD"
         if currency != "USD":

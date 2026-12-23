@@ -5,11 +5,10 @@ from decimal import Decimal
 
 import pytest
 
-from finance_core.models import Account, AccountType, BalanceSnapshot
+from finance_core.models import BalanceSnapshot
 from pyggy.services import history
 from pyggy.storage import migrations
 from pyggy.storage.db import connect
-from pyggy.storage.repos import accounts as acc_repo
 from pyggy.storage.repos import planning, snapshots
 
 
@@ -23,7 +22,10 @@ def _v3(path, key):
 
         dbmod.LATEST_VERSION = 3
         db = connect(path, key)
-        acc_repo.upsert_account(db, Account("chk", "Checking", AccountType.CHECKING))
+        db.execute(  # the v3 columns, as that version wrote them
+            "INSERT INTO accounts (id, name, type, owner, created_at) "
+            "VALUES ('chk', 'Checking', 'checking', 'self', '2026-03-01T00:00:00+00:00')"
+        )
         snapshots.append_balances(
             db, [BalanceSnapshot("chk", datetime(2026, 3, 1, tzinfo=UTC), Decimal("42"))]
         )
@@ -34,7 +36,10 @@ def _v3(path, key):
         dbmod.LATEST_VERSION = real[-1].version
 
 
-def test_migration_keeps_rows_and_a_copy_until_the_next_launch(tmp_path, key):
+def test_migration_keeps_rows_and_a_copy_for_30_days(tmp_path, key):
+    import os
+    import time
+
     path = tmp_path / "pyggy.db"
     _v3(path, key)
     db = connect(path, key)
@@ -43,7 +48,11 @@ def test_migration_keeps_rows_and_a_copy_until_the_next_launch(tmp_path, key):
     copies = list(tmp_path.glob("pyggy.db.before-v*"))
     assert len(copies) == 1 and b"Checking" not in copies[0].read_bytes()  # still encrypted
     db.close()
-    connect(path, key).close()  # a launch that needs no migration removes the copy
+    connect(path, key).close()  # the next launch keeps it: things can show up later
+    assert copies[0].exists()
+    old = time.time() - 31 * 86400
+    os.utime(copies[0], (old, old))
+    connect(path, key).close()  # after 30 days it goes
     assert not list(tmp_path.glob("pyggy.db.before-v*"))
 
 

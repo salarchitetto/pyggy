@@ -81,6 +81,33 @@ def update_property(db: Database, prop_id: str, changes: dict[str, Any]) -> None
         _save(db, items)
 
 
+def match_mortgage(db: Database, account_id: str, prop_id: str | None) -> None:
+    """The person says a mortgage (or home equity loan) account is the loan on one of their
+    homes, or on none (``prop_id`` None). The home then shows that account's balance. A
+    by-hand mortgage the home had is archived (its history stays), so the loan counts once."""
+    with db.transaction():
+        items = list_properties(db)
+        for item in items:
+            had = item.get("loan_account_id")
+            if item.get("id") == prop_id:
+                if had and had != account_id:
+                    old = account_repo.get_account(db, str(had))
+                    if old is not None and old.is_manual:
+                        account_repo.set_archived(db, old.id, True)
+                item["loan_account_id"] = account_id
+            elif had == account_id:
+                item.pop("loan_account_id", None)
+        _save(db, items)
+
+
+def mortgage_home(db: Database, account_id: str) -> str | None:
+    """Which home a mortgage account is matched to, if any."""
+    return next(
+        (str(p["id"]) for p in list_properties(db) if p.get("loan_account_id") == account_id),
+        None,
+    )
+
+
 def remove_property(db: Database, prop_id: str) -> None:
     """Forget a property; its accounts are archived (their history stays)."""
     with db.transaction():

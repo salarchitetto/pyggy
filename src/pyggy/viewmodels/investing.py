@@ -413,9 +413,6 @@ def build_retirement(
 
 
 def _workplace_plan(account: Account) -> bool:
-    """A 401(k)-style plan at work (the dividend card leaves these out)."""
-    return (
-        account.type.value == "retirement"
-        and "ira" not in account.name.lower()
-        and account.tax_treatment.value in ("tax_deferred", "roth")
-    )
+    """A 401(k)-style plan at work (the dividend card leaves these out). Only from the
+    person's answer, never from the account's name."""
+    return account.is_workplace_plan

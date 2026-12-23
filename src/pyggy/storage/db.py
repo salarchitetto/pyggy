@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -11,6 +12,8 @@ from typing import Any
 import sqlcipher3
 
 from pyggy.storage.migrations import LATEST_VERSION, apply_migrations, current_version
+
+KEEP_COPY_DAYS = 30  # how long the copy made before a migration is kept
 
 
 class WrongKeyError(RuntimeError):
@@ -45,6 +48,9 @@ class Database:
 
     @contextmanager
     def transaction(self) -> Iterator[Database]:
+        if self.conn.in_transaction:  # inside one already: part of it, all or nothing
+            yield self
+            return
         self.conn.execute("BEGIN IMMEDIATE")
         try:
             yield self
@@ -88,22 +94,27 @@ def connect(path: Path | str, key_hex: str, *, migrate: bool = True) -> Database
 
 def _migrate_safely(db: Database, conn: Any) -> None:
     """Copy the (still encrypted) file before changing an existing database, restore the copy
-    if anything goes wrong, and remove old copies once a launch needs no migration."""
+    if anything goes wrong, and keep the copy for ``KEEP_COPY_DAYS`` in case something only
+    shows later (an account type it moved, say). Older copies are removed on a launch."""
     import shutil
+    import time
 
     path = db.path
     have = current_version(conn)
     pending = have < LATEST_VERSION
     if path is None or have == 0 or not pending:
         if path is not None and not pending:
+            cutoff = time.time() - KEEP_COPY_DAYS * 86400
             for old in path.parent.glob(f"{path.name}.before-v*"):
-                old.unlink(missing_ok=True)
+                if old.stat().st_mtime < cutoff:
+                    old.unlink(missing_ok=True)
         if pending:
             apply_migrations(conn, utcnow().isoformat())
         return
     conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     copy = path.with_name(f"{path.name}.before-v{LATEST_VERSION}")
     shutil.copy2(path, copy)
+    os.utime(copy)  # dated now, so it's kept for KEEP_COPY_DAYS from the migration
     from pyggy.paths import make_private
 
     make_private(copy)

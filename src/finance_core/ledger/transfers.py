@@ -29,7 +29,7 @@ def kinds_for_pair(source: Account, destination: Account) -> tuple[TxnKind, TxnK
     """(kind for the outflow side, kind for the inflow side)."""
     if source.type is AccountType.CREDIT_CARD or destination.type is AccountType.CREDIT_CARD:
         return TxnKind.CARD_PAYMENT, TxnKind.CARD_PAYMENT
-    if destination.type in (AccountType.LOAN, AccountType.MORTGAGE):
+    if destination.is_liability:
         # Cash side is a loan payment (counted as spending by default). The loan side only
         # reduces the amount owed, so it is internal.
         return TxnKind.LOAN_PAYMENT, TxnKind.INTERNAL_TRANSFER

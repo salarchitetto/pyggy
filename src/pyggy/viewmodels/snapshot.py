@@ -5,7 +5,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -16,7 +16,13 @@ from finance_core.dates import Month
 from finance_core.ledger.classify import classify
 from finance_core.ledger.real_spending import monthly_spending, payback_matches
 from finance_core.models import Account, KindSource, Provenance, Transaction, TxnKind
-from finance_core.networth import NetWorth, accounts_by_id, latest_snapshots, net_worth
+from finance_core.networth import (
+    NetWorth,
+    accounts_by_id,
+    latest_snapshots,
+    net_worth,
+    owed_as_positive,
+)
 from finance_core.profile import Profile
 from pyggy import reference
 from pyggy.services import history as history_service
@@ -29,6 +35,7 @@ from pyggy.storage.repos import accounts as account_repo
 from pyggy.storage.repos import ledger, planning, snapshots
 from pyggy.storage.repos.accounts import Connection
 from pyggy.viewmodels import format as fmt
+from pyggy.viewmodels.account_types import RowIn, needs_lines, type_label
 from pyggy.viewmodels.finances import FinancesView, build_finances
 from pyggy.viewmodels.home import HomeData, build_home
 from pyggy.viewmodels.investing import (
@@ -37,7 +44,7 @@ from pyggy.viewmodels.investing import (
     build_holdings,
     build_retirement,
 )
-from pyggy.viewmodels.labels import ACCOUNT_TYPE_LABELS, KIND_LABELS, SOURCE_LABELS
+from pyggy.viewmodels.labels import KIND_LABELS, SOURCE_LABELS
 from pyggy.viewmodels.money_profile import build_money_profile
 from pyggy.viewmodels.planner import PlannerData, build_planner
 from pyggy.viewmodels.property import PropertyData, build_property
@@ -125,6 +132,15 @@ class AppSnapshot:
     joint_share: Decimal = Decimal("0.5")  # this view's share of joint accounts
     assistant: dict[str, Any] = field(default_factory=dict)  # assistant settings (on/off, model)
     history_loading: tuple[str, ...] = ()  # banks whose history Plaid is still sending
+    # Every account with its two answers (what it is, whose), counted or not: setup, new
+    # accounts and the Accounts editor all use these. Rows to ask about have a reason.
+    answer_rows: tuple[RowIn, ...] = ()
+    properties: tuple[tuple[str, str], ...] = ()  # (id, name) of real homes, for mortgages
+    mortgage_homes: dict[str, str] = field(default_factory=dict)  # loan account id -> home id
+
+    @property
+    def account_questions(self) -> tuple[RowIn, ...]:
+        return tuple(r for r in self.answer_rows if r.reason)
 
     @property
     def category_names(self) -> list[str]:
@@ -139,7 +155,9 @@ class AppSnapshot:
     @property
     def two_people(self) -> bool:
         """Show whose each account is once a second person has accounts (or joint ones)."""
-        return any(r.account.owner.value != "person1" for r in self.accounts) or bool(self.left_out)
+        return any(r.account.owner.value in ("person2", "joint") for r in self.accounts) or any(
+            v in ("waiting", "joint") for v in self.left_out.values()
+        )
 
     def mark(self, account: Any) -> str:
         """An owner mark to put before an account's name ("" with one person)."""
@@ -157,26 +175,32 @@ def build_app_snapshot(
 ) -> AppSnapshot:
     """``person``: None for Together, or 1 / 2 for one person's view (their accounts plus
     their share of joint ones). Joint accounts linked by both people count once."""
-    from pyggy.services import joint
+    from pyggy.services import account_types, joint
     from pyggy.services import people as people_service
     from pyggy.viewmodels import people_scope
 
+    every_account = account_repo.list_accounts(db)
+    # Left out of every total: the second copy of a joint account, accounts nobody knows the
+    # type of (or "I'm not sure"), and someone else's accounts they haven't turned on.
+    left_out = {**account_types.not_counted(every_account), **joint.not_counted(db)}
     scope = people_scope.Scope(
         person,
         people_service.joint_share(db, person) if person else Decimal(1),
-        joint.not_counted(db),
+        left_out,
         people_service.moved_purchases(db),
     )
     # Classify with every account (Together), so a card payment or a transfer between the
     # two people is recognised as one; then keep and split this view's share.
-    all_accounts = [a for a in account_repo.list_accounts(db) if a.id not in scope.left_out]
+    all_accounts = [a for a in every_account if a.id not in scope.left_out]
+    # Money owed is positive everywhere, whatever sign the bank sent (from the type alone).
+    all_balances = owed_as_positive(accounts_by_id(every_account), snapshots.list_balances(db))
     full = classify(
         _named([t for t in ledger.list_transactions(db) if t.account_id not in scope.left_out]),
         accounts_by_id(all_accounts),
         ledger.list_rules(db),
     )
     accounts, balances, scoped_posted, factors = people_scope.apply(
-        scope, all_accounts, snapshots.list_balances(db), list(full.posted)
+        scope, all_accounts, all_balances, list(full.posted)
     )
     by_id = accounts_by_id(accounts)
     latest = latest_snapshots(balances, now)
@@ -287,9 +311,10 @@ def build_app_snapshot(
         assumptions=planning.get_setting(db, "assumptions", {}) or {},
         money=money,
     )
-    props_raw = [
-        p for p in (planning.get_setting(db, "properties", []) or []) if isinstance(p, dict)
-    ]
+    props_raw = _with_linked_mortgages(
+        [p for p in (planning.get_setting(db, "properties", []) or []) if isinstance(p, dict)],
+        latest_snapshots(all_balances, now),
+    )
     # One copy of holdings and prices: Retirement's invested money is the same rows as
     # Investments and Today (529s are for college, so they're left out here).
     import dataclasses as _dc
@@ -395,13 +420,14 @@ def build_app_snapshot(
         balances=balances,
         now_balances_at=now,
     )
+    answers = _answer_rows(db, every_account, all_balances, now)
     return AppSnapshot(
         generated_at=now,
         mode=mode,
         accounts=tuple(
             AccountRow(
                 a,
-                ACCOUNT_TYPE_LABELS[a.type],
+                type_label(a),
                 latest[a.id].current if a.id in latest else None,
                 latest[a.id].as_of if a.id in latest else None,
                 a.include_in_net_worth,
@@ -441,6 +467,17 @@ def build_app_snapshot(
         joint_share=scope.share if person else people_service.joint_share(db, 1),
         links_by_person=_links_by_person(db),
         joint_pairs=tuple(joint.pairs(db)),
+        answer_rows=answers,
+        properties=tuple(
+            (str(p.get("id")), str(p.get("name") or p.get("address") or "Home"))
+            for p in props_raw
+            if not p.get("example")
+        ),
+        mortgage_homes={
+            str(p["loan_account_id"]): str(p.get("id"))
+            for p in props_raw
+            if p.get("loan_account_id") and not p.get("example")
+        },
         recurring_owed=_recurring_owed(db, now, classification.posted, by_id, spending),
         goes_back_to={a: c.earliest for a, c in history_service.coverage(db).items()},
         assumptions=planning.get_setting(db, "assumptions", {}) or {},
@@ -477,6 +514,7 @@ def build_app_snapshot(
             connections_all,
             home_view,
             classification.posted,
+            needs_lines(answers),
         ),
     )
 
@@ -662,6 +700,7 @@ def _build_today(
     connections_all: Sequence[Any],
     home: Any,
     posted: Sequence[Transaction],
+    account_questions: Sequence[tuple[str, str]] = (),
 ) -> TodayView:
     """Inputs for Today: prices and dividends, market facts, and what's new since last open."""
     from pyggy.services.market_data import market_points
@@ -735,7 +774,50 @@ def _build_today(
         home_rate=home_rate,
         price_time=price_time,
         markets_time=markets_time,
+        account_questions=account_questions,
     )
+
+
+def _answer_rows(
+    db: Database, accounts: Sequence[Account], balances: Sequence[Any], now: datetime
+) -> tuple[RowIn, ...]:
+    """Every open account with its two answers, and why Pyggy asks about it, if it does."""
+    from pyggy.services import account_types
+
+    states = account_repo.type_states(db)
+    latest = latest_snapshots(balances, now)
+    out = []
+    for a in accounts:
+        if a.archived:
+            continue
+        state = states.get(a.id)
+        q = account_types.question_for(a, state)
+        snap = latest.get(a.id)
+        out.append(
+            RowIn(
+                a,
+                snap.current if snap else None,
+                q.ask if q else account_types.ask_line(a, state),
+                a.kind is None and a.is_liability,
+                q.reason if q else "",
+            )
+        )
+    out.sort(key=lambda r: (r.account.institution.lower(), r.account.name.lower()))
+    return tuple(out)
+
+
+def _with_linked_mortgages(
+    props: list[dict[str, Any]], latest: Mapping[str, Any]
+) -> list[dict[str, Any]]:
+    """A home whose mortgage is a linked account shows that account's balance."""
+    out = []
+    for p in props:
+        acct = str(p.get("loan_account_id") or "")
+        snap = latest.get(acct) if acct else None
+        if snap is not None:
+            p = {**p, "loan": {**(p.get("loan") or {}), "balance": str(abs(snap.current))}}
+        out.append(p)
+    return out
 
 
 def _market_status(db: Database, now: datetime) -> MarketStatus:

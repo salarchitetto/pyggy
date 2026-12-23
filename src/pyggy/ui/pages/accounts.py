@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from finance_core.models import Account
+from finance_core.models import Account, AccountType
 from pyggy.importers.networth_sheet import SheetFormatError, parse_file
 from pyggy.services.manual import create_manual_account, record_value
 from pyggy.storage.db import Database
@@ -32,11 +32,14 @@ from pyggy.ui.pages.investments import scroll_body
 from pyggy.ui.tab_host import TabPage, UiState
 from pyggy.ui.widgets import Card, Summary, Tile, button, label
 from pyggy.viewmodels import format as fmt
+from pyggy.viewmodels.account_types import type_label
 from pyggy.viewmodels.snapshot import AccountRow, AppSnapshot
 
 if TYPE_CHECKING:
     from pyggy.ui.main_window import MainWindow
 
+
+NEW_ACCOUNT = "__new__"  # the import menu's "A new account…"
 
 GROUPS = (
     ("Retirement", ("retirement", "hsa")),
@@ -72,6 +75,7 @@ class AccountsPage(TabPage):
         self.held.body.addWidget(self.held_table)
         self.list_card = Card("Accounts")
         for text, slot in [
+            ("What each one is…", self.edit_answers),
             ("Add by hand", self.add_manual),
             ("Import transactions…", self.import_transactions),
             ("Link an account", lambda: window.go_to("connections")),
@@ -89,7 +93,6 @@ class AccountsPage(TabPage):
         for text, slot in [
             ("Update value…", self.update_value),
             ("Add an older balance…", self.add_older_balance),
-            ("Whose is it…", self.change_owner),
             ("Count in net worth (on or off)", self.toggle_net_worth),
             ("Archive", self.archive),
             ("Import net-worth history…", self.import_history),
@@ -97,6 +100,20 @@ class AccountsPage(TabPage):
             menu.addAction(text, slot)
         more.setMenu(menu)
         self.list_card.add_header_widget(more)
+        from pyggy.ui.account_questions import AnswerTable
+
+        self.new_card = Card("What are these accounts, and whose?")
+        self.new_lead = label("", muted=True, wrap=True)
+        self.new_card.body.addWidget(self.new_lead)
+        self.new_table = AnswerTable(show_total=False)
+        self.new_card.body.addWidget(self.new_table)
+        save_row = QHBoxLayout()
+        save_row.addStretch()
+        self.new_save = button("Save", self.save_new, kind="primary")
+        save_row.addWidget(self.new_save)
+        self.new_card.body.addLayout(save_row)
+        self.new_table.changed.connect(self._new_changed)
+        self.new_card.hide()
         self.joint_card = Card("Is this the same account?")
         self.joint_rows = QVBoxLayout()
         self.joint_card.body.addWidget(
@@ -115,6 +132,7 @@ class AccountsPage(TabPage):
         self.list_card.body.addWidget(self.table)
         row.addWidget(self.held, 2)
         row.addWidget(self.list_card, 5)
+        lay.addWidget(self.new_card)
         lay.addWidget(self.joint_card)
         lay.addLayout(row)
         bottom = QHBoxLayout()
@@ -134,6 +152,7 @@ class AccountsPage(TabPage):
     def show_snapshot(self, snapshot: AppSnapshot, ui: UiState) -> None:
         self.snapshot_ref = snapshot
         self._render_joint(snapshot)
+        self._render_new(snapshot, ui.hide_amounts)
         hide = ui.hide_amounts
         now = snapshot.generated_at
         nw = snapshot.net_worth
@@ -206,6 +225,13 @@ class AccountsPage(TabPage):
                 self.held_table.setItem(r, c, item)
         _fit(self.held_table, len(held), fixed={2: 90})
         rows = list(snapshot.accounts)
+        counted_ids = {r.account.id for r in rows}
+        rows += [
+            AccountRow(r.account, type_label(r.account), r.balance, None, False)
+            for r in snapshot.answer_rows
+            if r.account.id not in counted_ids
+        ]
+        self.rows = {r.account.id: r for r in rows}
         self.table.setRowCount(len(rows))
         statuses = {c.connection.id: c.connection.status for c in snapshot.connections}
         for r, a in enumerate(rows):
@@ -221,11 +247,12 @@ class AccountsPage(TabPage):
             if balance is not None and acct.is_liability:
                 balance = -balance
             if acct.id in snapshot.left_out:
-                status = (
-                    "waiting: is this joint?"
-                    if snapshot.left_out[acct.id] == "waiting"
-                    else "joint, counted once"
-                )
+                status = {
+                    "waiting": "waiting: is this joint?",
+                    "joint": "joint, counted once",
+                    "type": "not counted: say what it is",
+                    "someone_else": "not counted: someone else’s",
+                }.get(snapshot.left_out[acct.id], "not counted")
             cells = [
                 _item(snapshot.mark(acct) + acct.name, False),
                 _item(acct.institution, False, True),
@@ -265,22 +292,140 @@ class AccountsPage(TabPage):
             return None
         return self.rows[key].account
 
+    def _new_account_dialog(self, for_import: bool = False) -> ManualAccountDialog:
+        snap = self.snapshot_ref
+        return ManualAccountDialog(
+            self,
+            profile=snap.profile if snap else {},
+            two=bool(snap and snap.two_people),
+            for_import=for_import,
+        )
+
     def add_manual(self) -> None:
-        dialog = ManualAccountDialog(self)
+        dialog = self._new_account_dialog()
         if not dialog.exec():
             return
-        name, kind = dialog.name.text(), dialog.type.currentData()
-        tax, owner = dialog.tax.currentData(), dialog.owner.currentData()
+        name, kind, owner = dialog.name.text(), dialog.kind, dialog.owner.currentData()
         value, include = dialog.amount(), dialog.include.isChecked()
-        if value is None:
+        if value is None or kind is None:
             return
 
         def work(db: Database) -> None:
             create_manual_account(
-                db, name, kind, value, tax_treatment=tax, owner=owner, include_in_net_worth=include
+                db,
+                name,
+                AccountType.OTHER_ASSET,
+                value,
+                kind=kind,
+                owner=owner,
+                include_in_net_worth=include,
             )
 
         self.window_ref.write(work, f"Added {name}.")
+
+    # -- what each account is, and whose ---------------------------------------------------
+    def _render_new(self, snapshot: AppSnapshot, hide: bool) -> None:
+        rows = list(snapshot.account_questions)
+        self.new_card.setVisible(bool(rows))
+        if not rows:
+            return
+        new = sum(1 for r in rows if r.reason == "new")
+        parts = []
+        if new:
+            parts.append(
+                f"{new} new account{'s' if new != 1 else ''} came in. Pyggy filled in what "
+                "the bank said: choose the rest, and say whose each one is."
+            )
+        if any(r.reason == "unsure" for r in rows):
+            parts.append("You weren’t sure about some: they aren’t counted until you choose.")
+        if any(r.reason == "changed" for r in rows):
+            parts.append(
+                "A bank now calls one something else. Your choice stays until you change it."
+            )
+        self.new_lead.setText(" ".join(parts))
+        self.new_table.set_rows(rows, snapshot.profile, snapshot.two_people, hidden=hide)
+        self._new_changed()
+
+    def _new_changed(self) -> None:
+        self.new_save.setEnabled(bool(self.new_table.answers()))
+
+    def save_new(self) -> None:
+        """Save the rows that have an answer; any still on "Choose a type" stay asked."""
+        from pyggy.services import account_types
+
+        answers = self.new_table.answers()
+        if not answers:
+            return
+        self.window_ref.write(
+            lambda db: account_types.answer_all(db, answers),
+            f"Saved {len(answers)} account{'s' if len(answers) != 1 else ''}.",
+        )
+
+    def edit_answers(self) -> None:
+        """Change what any account is, or whose, with the same menus as setup."""
+        from PySide6.QtWidgets import QDialog, QDialogButtonBox, QScrollArea
+
+        from pyggy.services import account_types
+        from pyggy.services import property as property_service
+        from pyggy.ui.account_questions import AnswerTable
+
+        snap = self.snapshot_ref
+        if snap is None or not snap.answer_rows:
+            self.window_ref.notify("No accounts yet.")
+            return
+        dlg = QDialog(self)
+        dlg.setObjectName("answersDialog")
+        dlg.setWindowTitle("What each account is, and whose")
+        dlg.resize(980, 620)
+        outer = QVBoxLayout(dlg)
+        outer.addWidget(
+            label(
+                "Your choice always wins: syncing never changes it. If a bank later calls an "
+                "account something else, Pyggy asks.",
+                muted=True,
+                wrap=True,
+            )
+        )
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.Shape.NoFrame)
+        table = AnswerTable(homes=True)
+        table.total_text = "Net worth with these answers"
+        table.set_rows(
+            snap.answer_rows,
+            snap.profile,
+            snap.two_people,
+            hidden=self.window_ref.ui_state.hide_amounts,
+            homes=snap.properties,
+            mortgage_homes=snap.mortgage_homes,
+        )
+        scroll.setWidget(table)
+        outer.addWidget(scroll, 1)
+        buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
+        )
+        buttons.accepted.connect(dlg.accept)
+        buttons.rejected.connect(dlg.reject)
+        outer.addWidget(buttons)
+        self.answers_dialog = dlg  # for screenshots and tests
+        self.answers_table = table
+        if dlg.exec() != QDialog.DialogCode.Accepted:
+            return
+        changed = table.changed_answers()
+        homes = {
+            aid: home
+            for aid, home in table.home_choice.items()
+            if home != snap.mortgage_homes.get(aid)
+        }
+
+        def work(db: Database) -> None:
+            with db.transaction():
+                for aid, (kind, owner, counted) in changed.items():
+                    account_types.answer(db, aid, kind, owner, counted)
+            for aid, home in homes.items():
+                property_service.match_mortgage(db, aid, home)
+
+        self.window_ref.write(work, "Saved what each account is.")
 
     def add_older_balance(self) -> None:
         """Type in a balance from before Pyggy's records, for any account."""
@@ -334,29 +479,6 @@ class AccountsPage(TabPage):
             return
         self.window_ref.notify(f"Added {account.name}’s balance for {d:%b} {d.day}, {d.year}.")
         self.window_ref.refresh(sync=False)
-
-    def change_owner(self) -> None:
-        """Whose an account is: either person, or joint (shown with both marks)."""
-        from PySide6.QtWidgets import QInputDialog
-
-        account = self._selected()
-        if account is None or self.snapshot_ref is None:
-            self.window_ref.notify("Pick an account first.")
-            return
-        names = fmt.first_names(self.snapshot_ref.profile)
-        options = [names[1], names[2], "Joint (both)"]
-        values = ["person1", "person2", "joint"]
-        current = values.index(account.owner.value) if account.owner.value in values else 0
-        chosen, ok = QInputDialog.getItem(
-            self, "Whose is it?", f"Whose is {account.name}?", options, current, False
-        )
-        if not ok:
-            return
-        owner = values[options.index(chosen)]
-        self.window_ref.write(
-            lambda db: account_repo.set_owner(db, account.id, owner),
-            f"{account.name}: {chosen}.",
-        )
 
     def _render_joint(self, snapshot: AppSnapshot) -> None:
         while self.joint_rows.count():
@@ -460,15 +582,13 @@ class AccountsPage(TabPage):
         if not path:
             return
         accounts = [r.account for r in self.rows.values() if not r.account.archived]
-        if not accounts:
-            self.window_ref.notify("Add the account first (Add by hand), then import into it.")
-            return
         dialog = QDialog(self)
         dialog.setWindowTitle("Import transactions")
         form = QFormLayout(dialog)
         combo = QComboBox()
         for acct in sorted(accounts, key=lambda a: a.name):
             combo.addItem(f"{acct.name} ({acct.institution})", acct.id)
+        combo.addItem("A new account…", NEW_ACCOUNT)
         flip = QCheckBox("Purchases show as positive amounts in this file (common for cards)")
         form.addRow("Into account", combo)
         form.addRow(flip)
@@ -481,6 +601,14 @@ class AccountsPage(TabPage):
         if dialog.exec() != QDialog.DialogCode.Accepted:
             return
         account_id = str(combo.currentData())
+        new: ManualAccountDialog | None = None
+        if account_id == NEW_ACCOUNT:
+            new = self._new_account_dialog(for_import=True)
+            if not new.exec() or new.kind is None:
+                return
+            import uuid
+
+            account_id = f"manual-{uuid.uuid4().hex[:12]}"
         try:
             parsed = parse_file(Path(path), account_id, flip=flip.isChecked())
         except (FileFormatError, OSError) as exc:
@@ -494,6 +622,17 @@ class AccountsPage(TabPage):
 
         def work(db: Database) -> None:
             with db.transaction():
+                if new is not None and new.kind is not None:  # its two answers, first
+                    create_manual_account(
+                        db,
+                        new.name.text(),
+                        AccountType.OTHER_ASSET,
+                        new.amount(),
+                        kind=new.kind,
+                        owner=new.owner.currentData(),
+                        include_in_net_worth=new.include.isChecked(),
+                        account_id=account_id,
+                    )
                 ledger.upsert_transactions(db, parsed.transactions, source="file")
                 if parsed.balance is not None:
                     snapshots.append_balances(db, [parsed.balance])

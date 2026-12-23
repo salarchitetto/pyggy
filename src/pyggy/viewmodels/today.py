@@ -422,6 +422,7 @@ def build_today(
     home_rate: Decimal | None,
     price_time: str,
     markets_time: str,
+    account_questions: Sequence[tuple[str, str]] = (),
 ) -> TodayView:
     last_close = max((c[-1][0] for c in closes.values() if c), default=None)
     last_trading = min(last_close, last_trading_day(today)) if last_close else None
@@ -430,6 +431,8 @@ def build_today(
     move = sum(moved, ZERO) if moved else None
     overdue = sum(1 for b in bills if b.next_due < today and not b.stopped)
     needs: list[NeedsYou] = []
+    # What an account is, or whose: (title, detail) each, already in plain words.
+    needs += [NeedsYou(title, detail, "accounts") for title, detail in account_questions]
     for bank in reauth_banks:
         needs.append(
             NeedsYou(f"Sign in to {bank} again", "Its balances are out of date.", "connections")

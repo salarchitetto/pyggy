@@ -6,12 +6,20 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
-from finance_core.models import Account, AccountType, Owner, TaxTreatment
+from finance_core.models import (
+    Account,
+    AccountKind,
+    AccountType,
+    Owner,
+    TaxTreatment,
+    kind_for_type,
+)
 from pyggy.storage.codec import to_ts, ts
 from pyggy.storage.db import Database, utcnow
 
 _COLUMNS = (
-    "id, name, type, tax_treatment, owner, institution, include_in_net_worth, is_manual, archived"
+    "id, name, type, tax_treatment, owner, institution, include_in_net_worth, is_manual, archived, "
+    "kind"
 )
 
 
@@ -40,6 +48,7 @@ def _account(row: tuple[Any, ...]) -> Account:
         include_in_net_worth=bool(row[6]),
         is_manual=bool(row[7]),
         archived=bool(row[8]),
+        kind=AccountKind(row[9]) if row[9] else None,
     )
 
 
@@ -51,26 +60,49 @@ def upsert_account(
     external_id: str | None = None,
     mask: str | None = None,
     keep_user_fields: bool = True,
+    plaid_type: str | None = None,
+    plaid_subtype: str | None = None,
+    stated: bool | None = None,
 ) -> None:
     """Insert or update an account.
 
     With ``keep_user_fields`` (the default for syncs), an existing account keeps the name,
-    owner, tax treatment, net-worth inclusion and archived flag the user may have changed.
+    owner, net-worth inclusion and archived flag the person may have changed, and once they
+    have answered "What it is", its kind, type and tax treatment too: a sync never changes
+    an answer. Until then a sync may refresh the prefill. Plaid's own type and subtype are
+    always stored as sent.
+
+    A new account counts as answered when its type is stated (``stated``, which defaults to
+    True outside syncs: typed in, the sample household, code that names the type) and says
+    exactly one kind. Otherwise Pyggy asks.
     """
-    user_cols = (
-        ""
-        if keep_user_fields
-        else (
+    if stated is None:
+        stated = not keep_user_fields
+    kind = account.kind
+    if kind is None and stated:
+        kind = kind_for_type(account.type, account.tax_treatment)
+    answered = ts(utcnow()) if stated and kind is not None else None
+    if keep_user_fields:
+        new = "CASE WHEN accounts.answered_at IS NULL THEN excluded.{0} ELSE accounts.{0} END"
+        user_cols = "".join(f", {c}={new.format(c)}" for c in ("kind", "type", "tax_treatment"))
+    else:
+        user_cols = (
             ", name=excluded.name, owner=excluded.owner, tax_treatment=excluded.tax_treatment, "
-            "include_in_net_worth=excluded.include_in_net_worth, archived=excluded.archived"
+            "include_in_net_worth=excluded.include_in_net_worth, archived=excluded.archived, "
+            "kind=?, type=excluded.type"  # the account's own kind: never worked out again
         )
+    plaid_cols = (
+        ", plaid_type=excluded.plaid_type, plaid_subtype=excluded.plaid_subtype"
+        if plaid_type or plaid_subtype
+        else ""
     )
     db.execute(
-        f"INSERT INTO accounts ({_COLUMNS}, connection_id, external_id, mask, created_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
-        "ON CONFLICT(id) DO UPDATE SET type=excluded.type, institution=excluded.institution, "
+        f"INSERT INTO accounts ({_COLUMNS}, connection_id, external_id, mask, created_at, "
+        "answered_at, plaid_type, plaid_subtype) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+        "ON CONFLICT(id) DO UPDATE SET institution=excluded.institution, "
         "connection_id=excluded.connection_id, external_id=excluded.external_id, "
-        f"mask=excluded.mask{user_cols}",
+        f"mask=excluded.mask{user_cols}{plaid_cols}",
         (
             account.id,
             account.name,
@@ -81,12 +113,66 @@ def upsert_account(
             int(account.include_in_net_worth),
             int(account.is_manual),
             int(account.archived),
+            kind.value if kind else None,
             connection_id,
             external_id,
             mask,
             ts(utcnow()),
+            answered,
+            plaid_type,
+            plaid_subtype,
+            *(() if keep_user_fields else (account.kind.value if account.kind else None,)),
         ),
     )
+
+
+@dataclass(frozen=True, slots=True)
+class TypeState:
+    """What Pyggy knows about an account's two questions (canvas "What each account is")."""
+
+    account_id: str
+    answered_at: datetime | None  # None: never answered, so ask
+    plaid_type: str | None  # as Plaid sent it (None for other sources)
+    plaid_subtype: str | None
+    answered_plaid: str | None  # what Plaid called it when they answered
+
+
+def type_states(db: Database) -> dict[str, TypeState]:
+    rows = db.execute(
+        "SELECT id, answered_at, plaid_type, plaid_subtype, answered_plaid FROM accounts"
+    ).fetchall()
+    return {str(r[0]): TypeState(str(r[0]), to_ts(r[1]), r[2], r[3], r[4]) for r in rows}
+
+
+def save_answer(
+    db: Database,
+    account_id: str,
+    kind: AccountKind,
+    account_type: AccountType,
+    tax: TaxTreatment,
+    owner: Owner,
+    counted: bool,
+    answered_plaid: str | None,
+) -> None:
+    """The person's answer to both questions. Nothing but another answer changes it."""
+    db.execute(
+        "UPDATE accounts SET kind = ?, type = ?, tax_treatment = ?, owner = ?, "
+        "include_in_net_worth = ?, answered_at = ?, answered_plaid = ? WHERE id = ?",
+        (
+            kind.value,
+            account_type.value,
+            tax.value,
+            owner.value,
+            int(counted),
+            ts(utcnow()),
+            answered_plaid,
+            account_id,
+        ),
+    )
+
+
+def set_answered_plaid(db: Database, account_id: str, signature: str | None) -> None:
+    db.execute("UPDATE accounts SET answered_plaid = ? WHERE id = ?", (signature, account_id))
 
 
 def list_accounts(db: Database, *, include_archived: bool = False) -> list[Account]:

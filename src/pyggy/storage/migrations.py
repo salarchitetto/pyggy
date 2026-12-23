@@ -426,6 +426,37 @@ CREATE INDEX chat_messages_chat ON chat_messages(chat_id, id);
     ),
 )
 
+MIGRATIONS += (
+    Migration(
+        7,
+        "what each account is, and whose",
+        """
+-- kind: the person's answer to "What it is" (canvas "What each account is, and whose"), or
+-- Pyggy's prefill from a specific bank subtype until they answer. NULL: nobody knows yet.
+-- answered_at: when the person answered both questions (NULL: ask). plaid_type and
+-- plaid_subtype: exactly what Plaid sent, refreshed by each sync. answered_plaid: what Plaid
+-- called it when they answered, so a later change is asked about, never applied.
+ALTER TABLE accounts ADD COLUMN kind TEXT;
+ALTER TABLE accounts ADD COLUMN answered_at TEXT;
+ALTER TABLE accounts ADD COLUMN plaid_type TEXT;
+ALTER TABLE accounts ADD COLUMN plaid_subtype TEXT;
+ALTER TABLE accounts ADD COLUMN answered_plaid TEXT;
+
+-- Accounts saved before Pyggy asked: keep a type that names one choice; ask about the rest.
+-- (Mirrors finance_core.models.kind_for_type; a test checks the two agree.) A plain loan or
+-- "retirement" doesn't say which kind, and a linked "other" was Pyggy's own guess.
+UPDATE accounts SET kind = CASE
+    WHEN type = 'brokerage' AND tax_treatment = 'taxable' THEN 'brokerage'
+    WHEN type = 'brokerage' AND tax_treatment = 'education' THEN '529'
+    WHEN type IN ('brokerage', 'loan', 'retirement') THEN NULL
+    WHEN type IN ('other_asset', 'other_liability') AND is_manual = 0 THEN NULL
+    ELSE type
+END;
+UPDATE accounts SET answered_at = created_at WHERE kind IS NOT NULL;
+""",
+    ),
+)
+
 LATEST_VERSION = MIGRATIONS[-1].version
 
 

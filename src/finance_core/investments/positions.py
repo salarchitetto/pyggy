@@ -217,7 +217,7 @@ def market_what_if(positions: Sequence[Position], change: Decimal) -> list[WhatI
             key = "Bonds, stable value and cash"
             after = p.value
         else:
-            key = "401(k)" if "401" in p.account.name else "Main funds"
+            key = "401(k)" if p.account.is_workplace_plan else "Main funds"
             after = p.value * (1 + change)
         groups[key][0] += p.value
         groups[key][1] += after

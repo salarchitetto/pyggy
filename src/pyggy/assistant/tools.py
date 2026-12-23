@@ -78,7 +78,9 @@ def _owner(snap: Any, account: Any) -> str:
         return ""
     value = account.owner.value
     names = fmt.first_names(snap.profile)
-    return "joint" if value == "joint" else names[2 if value == "person2" else 1]
+    if value in ("joint", "other"):
+        return {"joint": "joint", "other": "someone else"}[value]
+    return names[2 if value == "person2" else 1]
 
 
 # -- lookups --------------------------------------------------------------------------------

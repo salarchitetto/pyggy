@@ -17,7 +17,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from statistics import median
 
-from finance_core.models import Account, Transaction, TxnKind
+from finance_core.models import Account, AccountType, Transaction, TxnKind
 
 BILL_KINDS = frozenset(
     {TxnKind.SPENDING, TxnKind.LOAN_PAYMENT, TxnKind.RENT_BY_CHECK, TxnKind.CARD_PAYMENT}
@@ -45,6 +45,7 @@ class Bill:
     account_id: str
     last_paid: date
     stopped: bool  # a regular bill that has missed its usual date by a wide margin
+    card_payment: bool = False  # paying a credit card (from the payment's kind, not its name)
 
 
 def _display_name(txn: Transaction, accounts: Mapping[str, Account]) -> str:
@@ -53,7 +54,7 @@ def _display_name(txn: Transaction, accounts: Mapping[str, Account]) -> str:
             (
                 a
                 for a in accounts.values()
-                if a.type.value == "credit_card"
+                if a.type is AccountType.CREDIT_CARD
                 and a.institution
                 and a.institution.upper() in txn.description.upper()
             ),
@@ -145,7 +146,18 @@ def find_bills(
         while next_due <= today and not stopped:  # late or paid another way: roll forward
             next_due = _advance(next_due, cadence, round(typical))
         name = names.get(key) or _display_name(last, accounts)
-        bills.append(Bill(name, next_due, amount, cadence, last.account_id, last.posted, stopped))
+        bills.append(
+            Bill(
+                name,
+                next_due,
+                amount,
+                cadence,
+                last.account_id,
+                last.posted,
+                stopped,
+                last.kind is TxnKind.CARD_PAYMENT,
+            )
+        )
     return sorted(bills, key=lambda b: b.next_due)
 
 
