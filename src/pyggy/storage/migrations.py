@@ -396,6 +396,27 @@ CREATE TABLE joint_pairs (
     ),
 )
 
+MIGRATIONS += (
+    Migration(
+        6,
+        "assistant: a log of what was sent to cloud models",
+        """
+-- Every request sent to a cloud model, word for word after redaction, so the person can see
+-- exactly what left the computer. Never keys or tokens (they're cut out before sending).
+-- Deletable from Settings; nothing is logged for models on this computer.
+CREATE TABLE assistant_sent (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    provider TEXT NOT NULL,
+    model TEXT NOT NULL,
+    sent_at TEXT NOT NULL,
+    payload TEXT NOT NULL,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0
+);
+""",
+    ),
+)
+
 LATEST_VERSION = MIGRATIONS[-1].version
 
 

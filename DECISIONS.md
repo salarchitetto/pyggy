@@ -498,3 +498,42 @@ The user accepted recommendations 1–20 with the changes below, and added 21–
   with no tax on pay and North Carolina (deduction ended in 2014) are marked verified.
   California, Hawaii and Kentucky have 2025–2026 bills that would add a deduction, and
   whether they passed wasn't confirmed, so they stay unverified and Pyggy says "may".
+
+## Assistant: the engine (no screens yet)
+
+- **Package:** `pyggy.assistant`, no Qt. An import rule keeps it from importing the UI, or
+  services and connectors that write or sync. The screens wait for the design.
+- **Where the model runs:**
+  - Ollama and LM Studio on this computer (Pyggy is their client; it opens no server).
+  - Claude through the official `anthropic` SDK (adaptive thinking, strict tool schemas,
+    server-side refusal fallbacks turned on).
+  - OpenAI, Gemini and OpenRouter through the chat-completions shape over HTTPS.
+  - A built-in model (llama.cpp and a one-time download) isn't done: it needs a native
+    dependency and the design's download screens.
+- **Keys:** one per cloud provider in the OS password store (`assistant_<provider>_key`), listed
+  with the other API keys, so they're kept out of backups and deleted with everything else.
+- **Pyggy does the maths:** the model can only call read-only lookups over the snapshot the
+  window shows, so it follows the Together / person switch and matches the tabs:
+  - overview, spending, cash flow, accounts, holdings, goals and transactions;
+  - retirement with changes;
+  - a scenario: sell, buy and market moves, worked out in `finance_core/scenario.py`. It gives
+    tax on the sale (long-term rate stacked on pay when known, otherwise a flat 15%, est.),
+    holdings before and after, concentration, and the retirement date before and after.
+  - There's no tool that writes, moves money or trades.
+- **Local vs cloud:**
+  - Local models may predict and recommend, in a "My view:" paragraph kept apart from Pyggy's
+    figures.
+  - Cloud models explain and run what-ifs but don't predict or recommend, unless
+    `cloud_opinions` is turned on (off by default; the user hasn't decided yet).
+- **Cloud guardrails:**
+  - The first message of each conversation stops with the exact request for the person to
+    approve, unless they've said not to ask again for that provider.
+  - Everything sent is redacted: every value in the password store, 8+ digit numbers, emails,
+    phone numbers, and surnames (first names only). Amounts can be rounded to the nearest $100.
+  - Each request is logged word for word in the encrypted database (`assistant_sent`,
+    migration 6); the log can be deleted.
+  - Nothing is logged or redacted for local models.
+- **Limits:** at most 8 rounds of lookups per question; a lookup that fails returns an error
+  to the model instead of crashing.
+- **Not done yet:** cost estimates for each message (they need each provider's prices, shown
+  with a date) and streaming answers (for the screens).
