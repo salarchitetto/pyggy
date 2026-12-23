@@ -118,9 +118,9 @@ class RetirementPage(HoldingsTabs):
         tiles = QHBoxLayout()
         tiles.setSpacing(8)
         self.t_reach = Tile("hero", "Reach “enough”", lead=True)
-        self.t_prog = Tile("butter", "Invested now")
-        self.t_rate = Tile("sky", "Going in each month")
-        self.t_plan = Tile("mist", "This year’s limits")
+        self.t_prog = Tile("butter", "Invested")
+        self.t_rate = Tile("sky", "Each month")
+        self.t_plan = Tile("mist", "Limits this year")
         for t, s in ((self.t_reach, 13), (self.t_prog, 10), (self.t_rate, 10), (self.t_plan, 10)):
             tiles.addWidget(t, s)
         lay.addLayout(tiles)
@@ -346,19 +346,28 @@ class RetirementPage(HoldingsTabs):
             when,
             hidden=hide,
         )
-        split = " · ".join(
-            f"{k} {fmt.money(v, hidden=hide)}"
-            for k, v in sorted(ov.pace.by_kind.items(), key=lambda kv: -kv[1])
-            if v
+        ordered = [k for k, v in sorted(ov.pace.by_kind.items(), key=lambda kv: -kv[1]) if v]
+        names = (
+            ", ".join(ordered[:-1])
+            + (" and " if len(ordered) > 1 else "")
+            + (ordered[-1] if ordered else "")
         )
         gross = _gross(snap.profile)
-        share = f"{monthly * 12 / gross:.0%} of your pay before tax · " if gross else ""
+        line = (
+            f"{monthly * 12 / gross:.0%} of your pay before tax"
+            if gross
+            else f"into {len(ordered)} kinds of account"
+        )
         self.t_rate.set(
             fmt.money(monthly, hidden=hide),
-            share + (split or "nothing seen going in yet"),
+            line if ordered else "Nothing seen going in yet",
             when,
             estimate=True,
             hidden=hide,
+            tooltip=""
+            if hide
+            else f"Into {names}:<br>"
+            + "<br>".join(f"{k}: {fmt.money(v)} a month" for k, v in ov.pace.by_kind.items() if v),
         )
         trackers = list(snap.planner.trackers) if snap.planner else []
         if trackers:
