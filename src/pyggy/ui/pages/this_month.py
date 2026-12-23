@@ -120,14 +120,21 @@ class ThisMonthPage(TabPage):
         self.summary.setText(this_month_summary(view, hide))
         left = f.budget - f.spent
         per_day = view.per_day
-        self.t_left.set(
-            fmt.money(left, hidden=hide),
-            f"for the next {view.days_left} days, about {fmt.money(per_day, hidden=hide)} a day"
-            if per_day is not None
-            else "for the rest of the month",
-            when,
-            hidden=hide,
-        )
+        if f.budget_ready:
+            self.t_left.set(
+                fmt.money(left, hidden=hide),
+                f"for the next {view.days_left} days, about {fmt.money(per_day, hidden=hide)} a day"
+                if per_day is not None
+                else "for the rest of the month",
+                when,
+                hidden=hide,
+            )
+        else:
+            self.t_left.set(
+                "–",
+                "Your budget appears once Pyggy has a full month of your spending",
+                when,
+            )
         self.t_spent.set(
             fmt.money(f.spent, hidden=hide),
             f"of {fmt.money(f.budget, hidden=hide)} budget, after paybacks",

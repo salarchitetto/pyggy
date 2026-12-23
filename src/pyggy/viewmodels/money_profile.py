@@ -113,4 +113,24 @@ def build_money_profile(
         history=history,
         typed=typed,
         rejected=rejected,
+        complete_from=complete_from(posted, accounts),
     )
+
+
+def complete_from(posted: Sequence[Transaction], accounts: Sequence[Account]) -> Month | None:
+    """The first month every spending account (checking, savings, cards) has history for.
+    Before it, a month only has some accounts in it, so it can't say what's usual."""
+    spending = {
+        a.id for a in accounts if not a.archived and not a.is_investment and a.include_in_net_worth
+    }
+    first: dict[str, date] = {}
+    for t in posted:
+        if t.account_id in spending and (
+            t.account_id not in first or t.posted < first[t.account_id]
+        ):
+            first[t.account_id] = t.posted
+    if not first:
+        return None
+    latest = max(first.values())
+    m = Month.of(latest)
+    return m if latest.day <= 3 else m.shift(1)

@@ -361,8 +361,15 @@ class FinancesPage(TabPage):
         budget, spent = view.budget, view.spent
         left = budget - spent
         month = calendar.month_name[view.today.month]
-        self.left_fig.set_text(fmt.money(left, hidden=hide), hidden=hide)
-        self.left_of.setText(f"of {fmt.money(budget, hidden=hide)} for {month}")
+        if not getattr(view, "budget_ready", True):
+            self.left_fig.set_text("–", hidden=False)
+            self.left_of.setText(
+                f"Spent {fmt.money(spent, hidden=hide)} so far. Your budget appears once Pyggy "
+                "has a full month of your spending."
+            )
+        else:
+            self.left_fig.set_text(fmt.money(left, hidden=hide), hidden=hide)
+            self.left_of.setText(f"of {fmt.money(budget, hidden=hide)} for {month}")
         days = view.pace.days_left
         per_day = left / days if days > 0 else None
         self.left_day.setText(

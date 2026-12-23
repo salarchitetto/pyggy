@@ -118,6 +118,7 @@ class FinancesView:
     flow_year: FlowBreakdown | None = None
     flow_month: FlowBreakdown | None = None
     notes: tuple[str, ...] = field(default_factory=tuple)
+    budget_ready: bool = True  # False until there's a full month of every account's spending
 
     @property
     def budget(self) -> Decimal:
@@ -369,6 +370,7 @@ def build_finances(
         and by_id[t.account_id].is_cash
     )
     return FinancesView(
+        budget_ready=profile is None or profile.full_months >= 1,
         today=today,
         has_data=bool(nw.lines),
         net_worth=nw,

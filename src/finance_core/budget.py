@@ -74,8 +74,13 @@ def category_budgets(
     names = set(typical) | set(user) | set(spent_by)
     rows = []
     for name in names:
-        budget = user.get(name, typical.get(name, ZERO))
         spent = spent_by.get(name, ZERO)
+        if name in user:
+            budget = user[name]
+        elif name in typical:
+            budget = typical[name]
+        else:
+            budget = max(spent, ZERO)  # no usual month yet: not "over" anything
         if budget == 0 and spent == 0:
             continue
         rows.append(CategoryBudget(name, budget, spent, name not in user))

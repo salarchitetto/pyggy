@@ -305,6 +305,9 @@ def build_app_snapshot(
             Decimal(0),
         ),
     )
+    retirement_view = _with_pace(
+        retirement_view, money, accounts, planning.get_setting(db, "profile", {}) or {}, now
+    )
     retirement_view = _with_household(retirement_view, db)
     retirement_view = _with_property(
         retirement_view, props_raw, profile_raw := (planning.get_setting(db, "profile", {}) or {})
@@ -488,6 +491,47 @@ def _linked_529(db: Database) -> Decimal | None:
     return sum((latest[a.id].current for a in accts if a.id in latest), Decimal(0))
 
 
+def _with_pace(r: Any, money: Any, accounts: Sequence[Any], profile: Any, now: datetime) -> Any:
+    """Investing a month = this year's pace by account, never past the IRS limits, so
+    Retirement, When to quit and the year-by-year table all start from the same figure."""
+    import dataclasses
+
+    from pyggy.viewmodels.retirement_view import limits_for, monthly_pace
+
+    if r is None or money is None:
+        return r
+    today = now.astimezone().date()
+    limits = limits_for(profile or {}, reference.tax_years(), today)
+    by_id = {a.id: a for a in accounts}
+    pace = monthly_pace(list(money.invested.months), by_id, today, limits)
+    return dataclasses.replace(r, monthly_default=pace) if pace else r
+
+
+def _expected_paydays(
+    db: Database, posted: Sequence[Transaction], today: date, known: Sequence[tuple[Any, ...]]
+) -> list[tuple[date, str, Decimal]]:
+    """Paydays this week from the pay frequency Pyggy worked out, when the forecast didn't
+    already list them. The amount is the average of recent paychecks."""
+    from finance_core.dates import pay_dates
+    from finance_core.payguess import frequency, paydays
+
+    deposits = [(t.posted, t.amount) for t in posted if t.kind is TxnKind.INCOME and t.amount > 0]
+    days = paydays(deposits)
+    freq = frequency(days)
+    if freq is None or not days:
+        return []
+    amounts = [a for d, a in deposits if d in set(days)][-4:]
+    avg = (sum(amounts, Decimal(0)) / len(amounts)).quantize(Decimal("0.01"))
+    monday = today - timedelta(days=today.weekday())
+    sunday = monday + timedelta(days=6)
+    have = {k[0] for k in known}
+    return [
+        (d, "Paycheck, est.", avg)
+        for d in pay_dates(freq, max(days), monday, sunday)
+        if d not in have and d > max(days)
+    ]
+
+
 def _history_loading(db: Database) -> list[str]:
     from pyggy.services import plaid as plaid_service
 
@@ -633,6 +677,7 @@ def _build_today(
                 biggest[t.category] = (t.merchant or t.description, t.posted, -t.amount)
     events = list(this_month.events) if this_month else []
     money_in = [(e.day, e.item, e.amount) for e in events if e.amount > 0]
+    money_in += _expected_paydays(db, posted, today, money_in)
     you_pay = [
         (e.item, e.day, -e.amount)
         for e in events

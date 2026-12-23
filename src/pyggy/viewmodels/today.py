@@ -47,6 +47,7 @@ class HoldingRow:
     change: Decimal | None  # in dollars, for what you hold
     value: Decimal
     cash_like: bool = False
+    shares: Decimal | None = None  # across accounts; None for a balance with no holdings
 
 
 @dataclass(frozen=True)
@@ -216,7 +217,18 @@ def holding_rows(
             if prev:
                 pct = (now - prev) / prev * 100
                 change = (now - prev) * shares
-        rows.append(HoldingRow(sec.ticker or sec.name, sec.name, price, pct, change, value))
+        is_balance = sec.type == "balance"
+        rows.append(
+            HoldingRow(
+                sec.ticker or sec.name,
+                sec.name,
+                None if is_balance else price,
+                pct,
+                change,
+                value,
+                shares=None if is_balance else shares,
+            )
+        )
     rows.sort(key=lambda r: r.value, reverse=True)
     if cash_value:
         rows.append(

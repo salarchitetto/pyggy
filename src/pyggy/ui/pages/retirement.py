@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace as dc_replace
 from decimal import Decimal
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QCheckBox, QGridLayout, QHBoxLayout, QSlider, QVBoxLayout, QWidget
@@ -25,6 +25,38 @@ if TYPE_CHECKING:
     from pyggy.ui.main_window import MainWindow
 
 HORIZON_YEARS = 60
+
+
+def _gross(profile: Any) -> Decimal | None:
+    try:
+        g = Decimal(str((profile or {}).get("gross_income") or ""))
+    except ArithmeticError:
+        return None
+    return g if g > 0 else None
+
+
+def plain_summary(
+    r: RetirementData, o: Outlook, ov: Any, monthly: Decimal, growth: Decimal, hidden: bool
+) -> str:
+    """You have {invested} invested and put in about {monthly} a month. At {growth} a year
+    you'd reach "enough" ({enough}) in {year}, when you're {age}, est."""
+    first = (
+        f"You have {fmt.money(r.invested, hidden=hidden)} invested and put in about "
+        f"{fmt.money(monthly, hidden=hidden)} a month."
+    )
+    if o.reach_mid is None:
+        second = (
+            f"At {growth:.0%} a year you wouldn’t reach “enough” "
+            f"({fmt.money(o.enough, hidden=hidden)}) before {r.today.year + HORIZON_YEARS}."
+        )
+    else:
+        year = month_to_date(r.today, o.reach_mid).year
+        when = f" when you’re {ov.reach_age}" if ov.reach_age else ""
+        second = (
+            f"At {growth:.0%} a year you’d reach “enough” ({fmt.money(o.enough, hidden=hidden)}) "
+            f"in {year}{when}, est."
+        )
+    return f"{first} {second}"
 
 
 def retirement_summary(r: RetirementData, o: Outlook, hidden: bool) -> str:
@@ -86,23 +118,24 @@ class RetirementPage(HoldingsTabs):
         tiles = QHBoxLayout()
         tiles.setSpacing(8)
         self.t_reach = Tile("hero", "Reach “enough”", lead=True)
-        self.t_prog = Tile("butter", "Progress")
-        self.t_rate = Tile("sky", "Savings rate")
-        self.t_plan = Tile("mist", "Against plan")
+        self.t_prog = Tile("butter", "Invested now")
+        self.t_rate = Tile("sky", "Going in each month")
+        self.t_plan = Tile("mist", "This year’s limits")
         for t, s in ((self.t_reach, 13), (self.t_prog, 10), (self.t_rate, 10), (self.t_plan, 10)):
             tiles.addWidget(t, s)
         lay.addLayout(tiles)
 
         row = QHBoxLayout()
         row.setSpacing(8)
-        self.chart_card = Card("Plan and actual")
-        self.horizon = SegmentedSwitch(["To 2028", "To 2056"])
-        self.horizon.changed.connect(lambda _i: self._render())
-        self.chart_card.add_header_widget(self.horizon)
-        self.chart = TimeChart(230)
-        self.bars = BarStrip(60)
+        self.chart_card = Card("Where you’re heading")
+        self.horizon = SegmentedSwitch(["To 2028", "To 2056"])  # kept for older code paths
+        self.horizon.hide()
+        self.chart_card.add_header_widget(label("Invested, in today’s money, est.", muted=True))
+        self.chart = TimeChart(250)
+        self.bars = BarStrip(70)
+        self.bars.value_label = "Put in"
         self.chart_card.body.addWidget(self.chart)
-        self.chart_card.body.addWidget(label("Money in", "label"))
+        self.chart_card.body.addWidget(label("What you put in each year", name="cardTitle"))
         self.chart_card.body.addWidget(self.bars)
         self.chart_note = label("", muted=True, wrap=True)
         self.chart_card.body.addWidget(self.chart_note)
@@ -154,10 +187,14 @@ class RetirementPage(HoldingsTabs):
         self.miles.body.addWidget(
             label("Year you’d pass each amount, in today’s dollars.", muted=True, wrap=True)
         )
-        self.years = Card("Year by year")
-        self.years_table = make_table(["Year", "Invested", "Growth", "Year end"])
+        self.years = Card("What you put in, year by year")
+        self.years.add_header_widget(label("Future years at your current pace, est.", muted=True))
+        self.years_table = make_table(["Year"])
         self.years.body.addWidget(self.years_table)
-        for w in (self.peers, self.miles, self.years):
+        self.years_note = label("", muted=True, wrap=True)
+        self.years.body.addWidget(self.years_note)
+        lay.addWidget(self.years)
+        for w in (self.peers, self.miles):
             bottom.addWidget(w, 1)
         lay.addLayout(bottom)
         lay.addStretch()
@@ -273,8 +310,20 @@ class RetirementPage(HoldingsTabs):
             _title, change, more = self.assistant_whatif
             r = dc_replace(r, invested=r.invested + change)
             monthly += more
-        o = r.outlook(growth, monthly, spending, **plan_extras(self.window_ref))
-        self.summary.setText(retirement_summary(r, o, hide))
+        extras = plan_extras(self.window_ref)
+        o = r.outlook(growth, monthly, spending, **extras)
+        from pyggy.viewmodels.retirement_view import build_outlook
+        from pyggy.viewmodels.whatif import Plan
+
+        plan = Plan(growth, monthly, spending, extras["invest_freed"], extras["partner_monthly"])
+        accounts = {a.account.id: a.account for a in snap.accounts}
+        months = list(snap.money.invested.months) if snap.money else []
+        from pyggy import reference
+        from pyggy.viewmodels.retirement_view import limits_for
+
+        limits = limits_for(snap.profile or {}, reference.tax_years(), r.today)
+        self.view_outlook = ov = build_outlook(r, months, accounts, plan, r.today, limits=limits)
+        self.summary.setText(plain_summary(r, o, ov, monthly, growth, hide))
         when = fmt.when_short(r.invested_as_of, snap.generated_at, comma=True)
 
         def year(m: int | None) -> str:
@@ -286,46 +335,52 @@ class RetirementPage(HoldingsTabs):
 
         self.t_reach.set(
             year(o.reach_mid),
-            f"{year(o.reach_high)} to {year(o.reach_low)} at 9% to 5% growth",
+            (f"at age {ov.reach_age} · " if ov.reach_age else "")
+            + f"{year(o.reach_high)} to {year(o.reach_low)} at 9% to 5% growth",
             when,
             estimate=True,
         )
         self.t_prog.set(
-            f"{o.progress:.0%}",
-            f"{fmt.money(r.invested, hidden=hide)} of {fmt.money(o.enough, hidden=hide)}",
+            fmt.money(r.invested, hidden=hide),
+            f"{o.progress:.0%} of “enough”, {fmt.money(o.enough, hidden=hide)}",
             when,
-            hidden=False,
-            tooltip=""
-            if hide
-            else f"Invested {fmt.money(r.invested, cents=True)}<br>Enough, 25 times "
-            f"spending {fmt.money(o.enough)}",
+            hidden=hide,
         )
-        rate = "–" if r.rate is None else f"{r.rate:.0%}"
+        split = " · ".join(
+            f"{k} {fmt.money(v, hidden=hide)}"
+            for k, v in sorted(ov.pace.by_kind.items(), key=lambda kv: -kv[1])
+            if v
+        )
+        gross = _gross(snap.profile)
+        share = f"{monthly * 12 / gross:.0%} of your pay before tax · " if gross else ""
         self.t_rate.set(
-            rate,
-            "of your pay so far this year",
-            fmt.when_short(snap.generated_at, snap.generated_at, comma=True),
-            tooltip=""
-            if hide
-            else f"Invested and 401(k), {r.today.year}: "
-            f"{fmt.money(r.invested_this_year, cents=True)}"
-            f"<br>Take-home plus 401(k): {fmt.money(r.pay_this_year, cents=True)}",
+            fmt.money(monthly, hidden=hide),
+            share + (split or "nothing seen going in yet"),
+            when,
+            estimate=True,
+            hidden=hide,
         )
-        if r.plan_now is not None:
-            diff = r.actual_now - r.plan_now
+        trackers = list(snap.planner.trackers) if snap.planner else []
+        if trackers:
+            parts = []
+            for t in trackers[:2]:
+                used = t.used + t.planned
+                if t.limit and used >= t.limit:
+                    status = "reached ✓"
+                elif t.limit:
+                    status = f"{used / t.limit:.0%}"
+                else:
+                    status = "–"
+                parts.append(f"{t.name} {status}")
+            done = sum(1 for t in trackers[:2] if t.limit and t.used + t.planned >= t.limit)
             self.t_plan.set(
-                fmt.signed_money(diff, hidden=hide),
-                f"{'ahead of' if diff >= 0 else 'behind'} {r.plan_label}",
+                f"{done} of {len(parts)} full",
+                " · ".join(parts) + " (counting paychecks still to come)",
                 when,
-                hidden=hide,
-                tooltip=""
-                if hide
-                else f"Actual (net worth) {fmt.money(r.actual_now, cents=True)}<br>"
-                f"Plan {fmt.money(r.plan_now, cents=True)}",
             )
         else:
-            self.t_plan.set_empty(True, "Import your plan spreadsheet on Accounts")
-        self._chart(r, o, hide)
+            self.t_plan.set_empty(True, "Limits show once Pyggy knows your age and pay")
+        self._chart_outlook(ov, hide)
         reach = o.reach_mid
         self.out_text.setText(
             f"“Enough” is 25 times that: {fmt.money(o.enough, hidden=hide)}.\n"
@@ -335,7 +390,93 @@ class RetirementPage(HoldingsTabs):
         )
         self._peers(r, hide)
         self._milestones(r, o, hide)
-        self._years(r, hide)
+        self._years_outlook(ov, hide)
+
+    def _chart_outlook(self, ov: Any, hide: bool) -> None:
+        """Where you're heading: invested at the start of each year, today's money, with the
+        5% to 9% range and the "enough" line; under it, what goes in each year."""
+        ys = ov.path_years
+        n = len(ys)
+        mid = [float(v) for v in ov.path_mid]
+        labels: dict[int, str] = {}
+        step = max(1, n // 6)
+        for i, y in enumerate(ys):
+            if i % step == 0 and (n - 1 - i >= step // 2 or i == n - 1):
+                age = ov.years[0].age if ov.years else None
+                a = (age + (y - ys[0])) if age is not None else None
+                labels[i] = f"{y}" + (f" ({a})" if a is not None else "")
+        tips = []
+        for i, y in enumerate(ys):
+            tips.append(
+                (
+                    str(y),
+                    [
+                        ("Invested, est.", fmt.money(ov.path_mid[i], hidden=hide)),
+                        (
+                            "At 5% to 9%",
+                            f"{fmt.money(ov.path_low[i], hidden=hide)} to "
+                            f"{fmt.money(ov.path_high[i], hidden=hide)}",
+                        ),
+                    ],
+                )
+            )
+        self.chart.set_data(
+            n,
+            [Series(mid, "inv", width=2.5, label="Invested, est.", fill=False)],
+            [Band([float(v) for v in ov.path_low], [float(v) for v in ov.path_high], "sky")],
+            now_index=0,
+            target=(float(ov.enough), f"“Enough”, {fmt.money(ov.enough, hidden=hide)}"),
+            x_labels=labels,
+            tips=tips,
+            hidden=hide,
+        )
+        rows = list(ov.years)
+        self.bars.set_values(
+            [(float(r.total), r.kind == "future") for r in rows],
+            hide,
+            [f"’{str(r.year)[2:]}" for r in rows],
+        )
+        self.chart_note.setText(
+            "The line is what you’d have at each age if you keep investing at today’s pace, "
+            "growing at your chosen rate; the pale band is 5% to 9% growth. Bars: what you put "
+            "in each year. Solid bars happened, outlined bars are your current pace. "
+            + " ".join(ov.notes)
+        )
+
+    def _years_outlook(self, ov: Any, hide: bool) -> None:
+        from pyggy.viewmodels.retirement_view import kinds_in
+
+        rows = list(ov.years)
+        kinds = kinds_in(rows)
+        headers = ["Year", "Age", *kinds, "Total put in", "Invested at year end"]
+        self.years_table.setColumnCount(len(headers))
+        self.years_table.setHorizontalHeaderLabels(headers)
+        self.years_table.setRowCount(len(rows))
+        for i, row in enumerate(rows):
+            tag = {"past": "", "now": " so far + rest of year", "future": ""}[row.kind]
+            cells = [
+                f"{row.year}{' (now)' if row.kind == 'now' else ''}",
+                str(row.age) if row.age is not None else "–",
+                *[fmt.money(row.by_kind.get(k, Decimal(0)), hidden=hide) for k in kinds],
+                fmt.money(row.total, hidden=hide) + (" est." if row.kind != "past" else ""),
+                fmt.money(row.year_end, hidden=hide) + " est." if row.year_end is not None else "–",
+            ]
+            for c, text in enumerate(cells):
+                item = _item(text, c > 1)
+                if row.kind == "future":
+                    item.setForeground(self.palette().placeholderText())
+                if tag and c == 0:
+                    item.setToolTip(
+                        "What’s gone in so far this year, plus the rest of the year at your "
+                        "current pace"
+                    )
+                self.years_table.setItem(i, c, item)
+        _fit(self.years_table, len(rows))
+        self.years_note.setText(
+            "Past years are what actually went in: deposits and buys Plaid reports, and 401(k) "
+            "money from your pay. Future years keep today’s pace, split across accounts the same "
+            "way, in today’s money. “Invested at year end” includes growth."
+        )
 
     def _chart(self, r: RetirementData, o: Outlook, hide: bool) -> None:
         far = self.horizon.current() == 1

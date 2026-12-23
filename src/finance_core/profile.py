@@ -137,7 +137,10 @@ def build_profile(
     history: History,
     typed: Mapping[str, Decimal] | None = None,
     rejected: Sequence[str] = (),
+    complete_from: Month | None = None,
 ) -> Profile:
+    """``complete_from``: the first month every spending account has history for. Earlier months
+    are shown but never used for "usual" (a month with only the card in it has no rent)."""
     current = Month.of(today)
     months: list[ProfileMonth] = []
     for f in flows:
@@ -155,7 +158,13 @@ def build_profile(
                 f.invested_from_checking + f.payroll_employee + f.payroll_match,
             )
         )
-    full = [m for m in months if m.month < current and (m.spending or m.take_home)]
+    full = [
+        m
+        for m in months
+        if m.month < current
+        and (m.spending or m.take_home)
+        and (complete_from is None or m.month >= complete_from)
+    ]
     last = full[-RANGE_MONTHS:]
     # an unmatched payback waits for its purchase: never a "normal" category
     names = sorted({c for m in months for c in m.by_category if c != PAID_BACK_UNMATCHED})

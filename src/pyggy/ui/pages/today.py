@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import partial
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont
@@ -86,7 +86,7 @@ class TodayPage(TabPage):
         self.holdings = Card("Your holdings")
         self.hold_time = tag("")
         self.holdings.add_header_widget(self.hold_time)
-        self.hold_table = make_table(["Fund", "Price", "Last day", "In dollars", "Value"])
+        self.hold_table = make_table(["Fund", "Shares", "Price", "Last day", "In dollars", "Value"])
         self.holdings.body.addWidget(self.hold_table)
         self.chart_title = label("", "label")
         self.holdings.body.addWidget(self.chart_title)
@@ -107,6 +107,8 @@ class TodayPage(TabPage):
         self.week_grid = QGridLayout()
         self.week_grid.setHorizontalSpacing(10)
         self.week.body.addLayout(self.week_grid)
+        self.week_next = label("", muted=True, wrap=True)
+        self.week.body.addWidget(self.week_next)
         right.addWidget(self.week)
         self.needs = Card("Needs you")
         self.need_rows = QVBoxLayout()
@@ -138,6 +140,7 @@ class TodayPage(TabPage):
         self._holdings(v, hide)
         self._markets(v)
         self._week(v, hide)
+        self._coming_up(snapshot, v.today, hide)
         self._needs(v)
 
     def _tiles(self, snap: AppSnapshot, v: TodayView, hide: bool) -> None:
@@ -152,12 +155,21 @@ class TodayPage(TabPage):
                 estimate=f.net_worth.provenance.is_estimate,
             )
             month = f"{v.today:%B}"
-            self.t_left.set(
-                fmt.money(f.budget - f.spent, hidden=hide),
-                f"of {fmt.money(f.budget, hidden=hide)} for {month}",
-                when,
-                hidden=hide,
-            )
+            if f.budget_ready:
+                self.t_left.set(
+                    fmt.money(f.budget - f.spent, hidden=hide),
+                    f"of {fmt.money(f.budget, hidden=hide)} for {month}",
+                    when,
+                    hidden=hide,
+                )
+            else:
+                self.t_left.set(
+                    "–",
+                    f"Spent {fmt.money(f.spent, hidden=hide)} in {month} so far. "
+                    "Your budget appears once Pyggy has a full month of your spending.",
+                    when,
+                    hidden=hide,
+                )
         r = snap.retirement
         if r is not None:
             from pyggy.ui.pages.common import plan_extras
@@ -218,6 +230,7 @@ class TodayPage(TabPage):
             dollars = "" if h.change is None else fmt.signed_thousands(h.change, hidden=hide)
             cells = [
                 f"{h.key}  {h.name}" if h.key != h.name else h.name,
+                f"{h.shares:,.3f}".rstrip("0").rstrip(".") if h.shares else "",
                 fmt.money(h.price, cents=True) if h.price is not None else "",
                 day,
                 dollars,
@@ -278,6 +291,30 @@ class TodayPage(TabPage):
             holder = QWidget()
             holder.setLayout(grid)
             self.market_rows.addWidget(holder)
+
+    def _coming_up(self, snap: AppSnapshot, today: Any, hide: bool) -> None:
+        """After this week: the next few bills and subscriptions, whenever they fall."""
+        bills = sorted(
+            (b for b in (snap.finances.bills if snap.finances else ()) if not b.stopped),
+            key=lambda b: b.next_due,
+        )
+        sunday = today + timedelta(days=6 - today.weekday())
+        later = [b for b in bills if b.next_due > sunday][:4]
+        if later:
+            self.week_next.setText(
+                "Coming up next: "
+                + " · ".join(
+                    f"{b.name}, {b.next_due:%b} {b.next_due.day}, "
+                    f"{fmt.money(b.amount, hidden=hide)}"
+                    for b in later
+                )
+            )
+        elif not bills:
+            self.week_next.setText(
+                "Bills and subscriptions show here once Pyggy has seen each one paid a few times."
+            )
+        else:
+            self.week_next.setText("")
 
     def _week(self, v: TodayView, hide: bool) -> None:
         _clear(self.week_grid)
