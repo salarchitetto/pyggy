@@ -107,7 +107,7 @@ def memory_gb() -> float | None:
             status = _Status()
             status.length = ctypes.sizeof(_Status)
             ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status))  # type: ignore[attr-defined,unused-ignore]
-            return status.total / 1e9
+            return float(status.total) / 1e9
         return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 1e9
     except (OSError, ValueError, AttributeError):
         return None
