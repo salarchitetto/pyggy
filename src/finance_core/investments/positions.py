@@ -231,6 +231,16 @@ def market_what_if(positions: Sequence[Position], change: Decimal) -> list[WhatI
 # -- dividends, buys, history ---------------------------------------------------------
 
 
+def is_dividend(t: InvestmentTransaction) -> bool:
+    """Cash paid out by a fund. Plaid sends some as type "cash", subtype "dividend"."""
+    return t.type == "dividend" or (t.type != "buy" and t.subtype == "dividend")
+
+
+def is_reinvested(t: InvestmentTransaction) -> bool:
+    """A buy made with a fund's own dividend."""
+    return "reinvest" in t.subtype.lower() or "reinvest" in t.description.lower()
+
+
 @dataclass(frozen=True)
 class DividendRow:
     security_id: str
@@ -248,7 +258,7 @@ def dividends(
 ) -> list[DividendRow]:
     by_sec: dict[str, list[InvestmentTransaction]] = defaultdict(list)
     for t in txns:
-        if t.type == "dividend" and t.security_id:
+        if is_dividend(t) and t.security_id:
             by_sec[t.security_id].append(t)
     shares: dict[str, Decimal] = defaultdict(lambda: ZERO)
     taxable_shares: dict[str, Decimal] = defaultdict(lambda: ZERO)
@@ -288,6 +298,7 @@ class Buy:
     price_paid: Decimal
     price_now: Decimal | None
     reinvested: bool
+    ticker: str | None = None
 
     @property
     def gain(self) -> Decimal | None:
@@ -306,11 +317,21 @@ def recent_buys(
     txns: Sequence[InvestmentTransaction],
     positions: Sequence[Position],
     accounts: Mapping[str, Account],
-    limit: int = 8,
+    limit: int | None = 8,
+    since: date | None = None,
 ) -> list[Buy]:
+    """Newest first. ``since``: only buys on or after that day."""
     prices = {p.security.id: p.price for p in positions}
     names = {p.security.id: p.name for p in positions}
-    buys = [t for t in txns if t.type == "buy" and t.security_id and t.quantity > 0]
+    tickers = {p.security.id: p.security.ticker for p in positions}
+    buys = [
+        t
+        for t in txns
+        if t.type == "buy"
+        and t.security_id
+        and t.quantity > 0
+        and (since is None or t.date >= since)
+    ]
     buys.sort(key=lambda t: t.date, reverse=True)
     result = []
     for t in buys[:limit]:
@@ -326,7 +347,8 @@ def recent_buys(
                 paid,
                 price_paid,
                 prices.get(t.security_id or ""),
-                "reinvest" in t.description.lower(),
+                is_reinvested(t),
+                tickers.get(t.security_id or ""),
             )
         )
     return result

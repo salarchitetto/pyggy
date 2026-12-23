@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QScrollArea,
+    QSizePolicy,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -63,13 +64,15 @@ class HoldingsTabs(TabPage):
         self.switch.changed.connect(self._switch)
         self.stack = QStackedWidget()
         self.extra_views()
-        self.holdings = HoldingsView(window, self._test)
-        self.whatif = WhatIfView()
-        self.income = IncomeView()
+        self.holdings, self.whatif, self.income = self.make_views(window)
         for view in (self.holdings, self.whatif, self.income):
             self.stack.addWidget(view)
         lay.addWidget(self.stack)
         lay.addStretch()
+
+    def make_views(self, window: MainWindow) -> tuple[HoldingsView, Any, Any]:
+        """Holdings, What if, Income and history. Investments has its own versions."""
+        return HoldingsView(window, self._test), WhatIfView(), IncomeView()
 
     def extra_views(self) -> None:
         """Retirement adds its Outlook first."""
@@ -122,6 +125,38 @@ class HoldingsTabs(TabPage):
 
 
 class InvestmentsPage(HoldingsTabs):
+    def make_views(self, window: MainWindow) -> tuple[HoldingsView, Any, Any]:
+        from pyggy.ui.pages.investments_views import (
+            BuysHoldingsView,
+            GrowthView,
+            IncomeTrackingView,
+        )
+
+        return BuysHoldingsView(window, self._test), GrowthView(), IncomeTrackingView()
+
+    def __init__(self, window: MainWindow) -> None:
+        super().__init__(window)
+        self._fit_stack(self.stack.currentIndex())
+
+    def _fit_stack(self, index: int) -> None:
+        """The stack's height follows the view showing (see ShortWhenHidden)."""
+        for i in range(self.stack.count()):
+            view = self.stack.widget(i)
+            if view is not None:
+                vertical = (
+                    QSizePolicy.Policy.Preferred if i == index else QSizePolicy.Policy.Ignored
+                )
+                view.setSizePolicy(QSizePolicy.Policy.Preferred, vertical)
+        self.stack.updateGeometry()
+
+    def _switch(self, index: int) -> None:
+        self._fit_stack(index)
+        super()._switch(index)
+
+    def show_snapshot(self, snapshot: AppSnapshot, ui: UiState) -> None:
+        self.whatif.retirement = snapshot.retirement  # investing pace and age
+        super().show_snapshot(snapshot, ui)
+
     def add_links(self, lay: Any) -> None:
         row = QHBoxLayout()
         row.addWidget(button("Invested by month", lambda: self.window_ref.go_to("invested")))
