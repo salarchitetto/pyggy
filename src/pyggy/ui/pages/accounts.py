@@ -356,6 +356,7 @@ class AccountsPage(TabPage):
         answers = self.new_table.answers()
         if not answers:
             return
+        self.new_table.touched.clear()  # saved: the next refresh shows what's stored
         self.window_ref.write(
             lambda db: account_types.answer_all(db, answers),
             f"Saved {len(answers)} account{'s' if len(answers) != 1 else ''}.",

@@ -141,6 +141,7 @@ class RowIn:
     ask: str  # the line under the name when the type isn't known
     owed_while_unknown: bool  # Plaid says it's owed: counts as owed while they choose
     reason: str = ""  # why Pyggy asks: "new", "unsure", "changed", or "" (nothing to ask)
+    joint_copy: str = ""  # "waiting" or "joint": the second link of a joint account
 
     @property
     def choice(self) -> Choice:
@@ -247,7 +248,15 @@ def build_check(
             not_known.append(r.account.name)
         elif bal is not None:
             shown = signed(c.kind, bal, False)
-        if counts(c, r.owed_while_unknown) and bal is not None:
+        counted = counts(c, r.owed_while_unknown) and not r.joint_copy
+        ask = r.ask if needs or c.kind is K.UNSURE else ""
+        if r.joint_copy:  # one copy of a joint account counts, never both
+            ask = ask or (
+                "Not counted until you say whether it’s joint."
+                if r.joint_copy == "waiting"
+                else "Joint: counted once, from the other link."
+            )
+        if counted and bal is not None:
             v = signed(c.kind, bal, r.owed_while_unknown)
             total += v
             by_owner[c.owner] = by_owner.get(c.owner, Decimal(0)) + v
@@ -255,14 +264,14 @@ def build_check(
             RowView(
                 r.account.id,
                 r.account.name,
-                r.ask if needs or c.kind is K.UNSURE else "",
+                ask,
                 c.kind,
                 kind_name(c.kind),
                 needs,
                 c.owner,
                 shown,
-                counts(c, r.owed_while_unknown),
-                c.kind not in (None, K.UNSURE),
+                counted,
+                c.kind not in (None, K.UNSURE) and not r.joint_copy,
             )
         )
     out.sort(key=lambda v: not v.needs)  # the ones to choose first, as the canvas shows

@@ -365,6 +365,11 @@ def test_a_joint_account_linked_by_both_people_counts_once(tmp_path):
     # the owner starts as the person whose keys linked it
     assert owners == {"plaid-joint-1": Owner.PERSON_1, "plaid-joint-2": Owner.PERSON_2}
     assert snap.net_worth.total == Decimal("2000")  # one copy counts while waiting
+    choices = {r.account.id: r.choice for r in snap.answer_rows}
+    check = vm.build_check(snap.answer_rows, choices, snap.profile, two=True)
+    assert check.total == Decimal("2000")  # setup's "Together so far" too
+    waiting = next(v for v in check.rows if v.account_id == "plaid-joint-2")
+    assert not waiting.counted and "joint" in waiting.ask
     with ctx.open_db() as db:
         [pair] = [p for p in joint.pairs(db) if p.answer is None]
         joint.answer(db, pair.a, pair.b, True)

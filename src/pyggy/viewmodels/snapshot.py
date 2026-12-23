@@ -420,7 +420,7 @@ def build_app_snapshot(
         balances=balances,
         now_balances_at=now,
     )
-    answers = _answer_rows(db, every_account, all_balances, now)
+    answers = _answer_rows(db, every_account, all_balances, now, scope.left_out)
     return AppSnapshot(
         generated_at=now,
         mode=mode,
@@ -779,7 +779,11 @@ def _build_today(
 
 
 def _answer_rows(
-    db: Database, accounts: Sequence[Account], balances: Sequence[Any], now: datetime
+    db: Database,
+    accounts: Sequence[Account],
+    balances: Sequence[Any],
+    now: datetime,
+    left_out: Mapping[str, str],
 ) -> tuple[RowIn, ...]:
     """Every open account with its two answers, and why Pyggy asks about it, if it does."""
     from pyggy.services import account_types
@@ -800,6 +804,7 @@ def _answer_rows(
                 q.ask if q else account_types.ask_line(a, state),
                 a.kind is None and a.is_liability,
                 q.reason if q else "",
+                left_out.get(a.id, "") if left_out.get(a.id) in ("waiting", "joint") else "",
             )
         )
     out.sort(key=lambda r: (r.account.institution.lower(), r.account.name.lower()))

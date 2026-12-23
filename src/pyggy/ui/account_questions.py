@@ -95,6 +95,7 @@ class AnswerTable(QWidget):
         self.with_homes = homes
         self.rows: list[vm.RowIn] = []
         self.choices: dict[str, vm.Choice] = {}
+        self.touched: set[str] = set()  # rows changed on screen and not saved yet
         self.home_choice: dict[str, str | None] = {}
         self.profile: Mapping[str, object] | None = None
         self.two = False
@@ -130,7 +131,9 @@ class AnswerTable(QWidget):
         keep: bool = True,
     ) -> None:
         """Show these accounts. With ``keep``, choices already made on screen stay."""
-        old = dict(self.choices) if keep else {}
+        old = {k: v for k, v in self.choices.items() if k in self.touched} if keep else {}
+        if not keep:
+            self.touched = set()
         self.rows = list(rows)
         self.profile, self.two, self.hidden, self.homes = profile, two, hidden, homes
         self.choices = {r.account.id: old.get(r.account.id, r.choice) for r in rows}
@@ -232,6 +235,7 @@ class AnswerTable(QWidget):
         return vm.build_check(self.rows, self.choices, self.profile, self.two)
 
     def _set_kind(self, account_id: str, kind: AccountKind) -> None:
+        self.touched.add(account_id)
         c = self.choices[account_id]
         counted = c.counted if c.kind not in (None, AccountKind.UNSURE) else True
         if c.owner is Owner.SOMEONE_ELSE and c.kind is None:
@@ -248,6 +252,7 @@ class AnswerTable(QWidget):
     def _set_owner(self, account_id: str, owner: object) -> None:
         if not isinstance(owner, Owner):
             return
+        self.touched.add(account_id)
         c = self.choices[account_id]
         counted = c.counted
         if owner is Owner.SOMEONE_ELSE and c.owner is not Owner.SOMEONE_ELSE:
@@ -262,6 +267,7 @@ class AnswerTable(QWidget):
         c = self.choices[account_id]
         if c.counted == on:
             return
+        self.touched.add(account_id)
         self.choices[account_id] = vm.Choice(c.kind, c.owner, on)
         self._refresh(self.view())
         self.changed.emit()
