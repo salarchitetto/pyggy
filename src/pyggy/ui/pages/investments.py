@@ -9,8 +9,6 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QScrollArea,
-    QSizePolicy,
-    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -18,7 +16,7 @@ from PySide6.QtWidgets import (
 from finance_core.investments.positions import summary_sentence
 from pyggy.ui.pages.investing import HoldingsView, IncomeView, WhatIfView
 from pyggy.ui.tab_host import TabPage, UiState
-from pyggy.ui.widgets import SegmentedSwitch, Summary, button
+from pyggy.ui.widgets import FitStack, SegmentedSwitch, Summary, button
 from pyggy.viewmodels import format as fmt
 from pyggy.viewmodels.investing import HoldingsData
 from pyggy.viewmodels.snapshot import AppSnapshot
@@ -62,7 +60,7 @@ class HoldingsTabs(TabPage):
         self.add_links(lay)
         self.switch = SegmentedSwitch(self.VIEWS)
         self.switch.changed.connect(self._switch)
-        self.stack = QStackedWidget()
+        self.stack = FitStack()
         self.extra_views()
         self.holdings, self.whatif, self.income = self.make_views(window)
         for view in (self.holdings, self.whatif, self.income):
@@ -133,25 +131,6 @@ class InvestmentsPage(HoldingsTabs):
         )
 
         return BuysHoldingsView(window, self._test), GrowthView(), IncomeTrackingView()
-
-    def __init__(self, window: MainWindow) -> None:
-        super().__init__(window)
-        self._fit_stack(self.stack.currentIndex())
-
-    def _fit_stack(self, index: int) -> None:
-        """The stack's height follows the view showing (see ShortWhenHidden)."""
-        for i in range(self.stack.count()):
-            view = self.stack.widget(i)
-            if view is not None:
-                vertical = (
-                    QSizePolicy.Policy.Preferred if i == index else QSizePolicy.Policy.Ignored
-                )
-                view.setSizePolicy(QSizePolicy.Policy.Preferred, vertical)
-        self.stack.updateGeometry()
-
-    def _switch(self, index: int) -> None:
-        self._fit_stack(index)
-        super()._switch(index)
 
     def show_snapshot(self, snapshot: AppSnapshot, ui: UiState) -> None:
         self.whatif.retirement = snapshot.retirement  # investing pace and age

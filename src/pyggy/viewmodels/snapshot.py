@@ -700,7 +700,11 @@ def _build_today(
     new_total = sum((-t.amount for t in spends), Decimal(0)) + sum(
         (-r.txn.amount for r in pending), Decimal(0)
     )
-    over = [(c.category, -c.left) for c in finances.categories if c.left < 0]
+    over = (
+        [(c.category, -c.left) for c in finances.categories if c.left < 0]
+        if finances.budget_ready
+        else []  # no budget yet: nothing can be over it
+    )
     month_start = today.replace(day=1)
     biggest: dict[str, tuple[str, date, Decimal]] = {}
     for t in posted:

@@ -758,3 +758,27 @@ household's complete data. Fixes:
   bonds, cash); unplaced funds are "Other funds" and balance-only accounts "Not known".
 - **Kept:** contribution limits (now bars) and "What you put in, year by year". Milestones
   went: the outlook chart and its sentence cover them.
+
+## Second real-data pass (2026-12-23)
+
+- **One invested figure.** Money in by month and kind (401(k), employer match, IRA, brokerage)
+  is worked out once in the snapshot. Finances "This year", "By month", Retirement and the
+  contribution limits all read it, so they agree. Each month uses the larger of what the
+  accounts report and what left the bank for them.
+- **IRA from bank transfers.** A bank doesn't say which account at a brokerage a transfer went
+  to. A single transfer for exactly a year's IRA limit (or last year's, by April 15) counts as
+  an IRA contribution when the household has an IRA. The rest of the bank money is brokerage.
+  An IRA never takes more than its limit in a year.
+- **Year by year** shows past years, this year and five years ahead, with the columns named
+  by where the money comes from (pay or bank).
+- **Tables show $** on every amount (the earlier no-dollar-sign table style is dropped).
+- **Same fund, one row** on Investments: shares, value and cost add up across accounts; a
+  "$ paid" for several accounts is split by shares.
+- **Categories open their purchases** from Finances ("Where your pay went") and This month;
+  Where it went shows which category it's filtered to, with a way back to all.
+- **No usual month yet:** category bars compare categories with each other, with no marker.
+- **Tabs with views** are as tall as the view showing (FitStack), so tiles never stretch.
+- **Today's week** is a full-width strip of seven days with short money pills; a market note
+  shows only on unusual days.
+- **Search** waits for a short pause and redraws only the list; the tab's views are worked
+  out once per sync.

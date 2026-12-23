@@ -53,7 +53,7 @@ def test_outlook_shows_every_part(page):
     assert "25× your spending" in page.scenario_text.text()
     assert page.tax_view.bar.parts and page.mix_view.bar.parts
     assert page.limits.isVisible() and page.limits_grid.count() >= 8
-    assert page.years_table.rowCount() >= 11
+    assert page.years_table.rowCount() >= 6  # this year and the next five, at least
 
 
 def test_it_fits_at_1100_without_scrolling_sideways(page):

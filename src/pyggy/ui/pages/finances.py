@@ -200,6 +200,8 @@ class FinancesPage(TabPage):
         self.pay.add_header_widget(self.view_switch)
         self.flow = FlowChart(330)
         self.flow.money = lambda v: fmt.money(v)
+        self.flow.category_clicked.connect(self._show_category)
+        self.flow.setToolTip("Click a category to see its purchases")
         self.pay.body.addWidget(self.flow)
         self.figs = FigsTable(len(ROWS), 14, self._fit_columns)
         self.figs.verticalHeader().hide()
@@ -456,6 +458,14 @@ class FinancesPage(TabPage):
                 ),
                 hide,
             )
+
+    def _show_category(self, name: str) -> None:
+        """Where it went, this month's purchases in that category."""
+        self.window_ref.go_to("where-it-went")
+        page = self.window_ref.page_for("where-it-went")
+        show = getattr(page, "show_category", None)
+        if show is not None:
+            show(name)
 
     def _fill_table(self, view: FinancesView, hide: bool) -> None:
         today_month = Month.of(view.today)

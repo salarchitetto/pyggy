@@ -104,12 +104,13 @@ class TodayPage(TabPage):
         self.markets.body.addLayout(self.market_rows)
         right.addWidget(self.markets)
         self.week = Card("This week")
-        self.week_grid = QGridLayout()
-        self.week_grid.setHorizontalSpacing(10)
-        self.week.body.addLayout(self.week_grid)
+        from pyggy.ui.week_strip import WeekStrip
+
+        self.week_strip = WeekStrip()
+        self.week_strip.money = lambda v: fmt.money(v)
+        self.week.body.addWidget(self.week_strip)
         self.week_next = label("", muted=True, wrap=True)
         self.week.body.addWidget(self.week_next)
-        right.addWidget(self.week)
         self.needs = Card("Needs you")
         self.need_rows = QVBoxLayout()
         self.needs.body.addLayout(self.need_rows)
@@ -124,6 +125,7 @@ class TodayPage(TabPage):
         cols.addLayout(left, 3)
         cols.addLayout(right, 2)
         lay.addLayout(cols)
+        lay.addWidget(self.week)  # the whole width: seven days need the room
         lay.addStretch()
 
     def show_snapshot(self, snapshot: AppSnapshot, ui: UiState) -> None:
@@ -317,22 +319,9 @@ class TodayPage(TabPage):
             self.week_next.setText("")
 
     def _week(self, v: TodayView, hide: bool) -> None:
-        _clear(self.week_grid)
-        for r, title in enumerate(("Bills", "Money in", "Markets"), start=1):
-            self.week_grid.addWidget(label(title, "label"), r, 0, Qt.AlignmentFlag.AlignTop)
-        for c, d in enumerate(v.week, start=1):
-            head = label(f"{d.day:%a}\n{d.day.day}")
-            head.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            if d.day == v.today:
-                _bold(head)
-            self.week_grid.addWidget(head, 0, c)
-            bills = "\n".join(f"{n}, {fmt.money(a, hidden=hide)}" for n, a in d.bills)
-            money = "\n".join(f"{n}, {fmt.money(a, hidden=hide)}" for n, a in d.money_in)
-            for r, text in enumerate((bills, money, d.market), start=1):
-                cell = label(text, "label", wrap=True)
-                cell.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignHCenter)
-                self.week_grid.addWidget(cell, r, c)
-            self.week_grid.setColumnStretch(c, 1)
+        self.week_strip.set_days(
+            [(d.day, d.money_in, d.bills, d.market) for d in v.week], v.today, hide
+        )
 
     def _needs(self, v: TodayView) -> None:
         _clear(self.need_rows)

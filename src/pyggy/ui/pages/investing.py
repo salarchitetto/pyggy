@@ -235,37 +235,67 @@ class HoldingsView(QWidget):
             else ""
         )
         self.hold_note.setVisible(bool(missing))
-        self.hold.setRowCount(len(positions) + 1)
-        for r, p in enumerate(positions):
+        from pyggy.viewmodels.investing import merge_positions
+
+        rows = merge_positions(positions)
+        self.hold.setRowCount(len(rows) + 1)
+        for r, h in enumerate(rows):
+            accounts = h.positions
+            joined = " + ".join(p.account.name for p in accounts)
+            where = (
+                self.mark(accounts[0].account) + accounts[0].account.name
+                if len(accounts) == 1
+                else joined
+                if len(joined) <= 22
+                else f"{len(accounts)} accounts"  # each one is in the hover
+            )
             cells = [
-                _item(p.name, False),
-                _item(self.mark(p.account) + p.account.name, False, True),
-                _item("–" if p.security.type == "balance" else f"{p.shares:,.3f}"),
+                _item(h.name, False),
+                _item(where, False, True),
+                _item("–" if h.is_balance else f"{h.shares:,.3f}"),
                 _item(
                     "–"
-                    if p.security.type == "balance"
+                    if h.is_balance
                     else (
                         "$ paid"
-                        if p.average_cost is None
-                        else fmt.money(p.average_cost, hidden=hide, cents=True)
+                        if h.average_cost is None
+                        else fmt.money(h.average_cost, hidden=hide, cents=True)
                     )
                 ),
-                _item(fmt.money(p.price, cents=True)),
-                _item(fmt.money(p.value, hidden=hide)),
-                _item(fmt.signed_money(p.gain, hidden=hide) if p.gain is not None else "–"),
-                _item(_pct(p.gain_pct)),
+                _item(fmt.money(h.price, cents=True)),
+                _item(fmt.money(h.value, hidden=hide)),
+                _item(fmt.signed_money(h.gain, hidden=hide) if h.gain is not None else "–"),
+                _item(_pct(h.gain_pct)),
                 _item(""),
             ]
-            if p.cost is None and p.security.type != "balance":
+            if len(accounts) > 1:
+                cells[1].setToolTip(
+                    "<br>".join(
+                        f"{p.account.name}: {p.shares:,.3f} shares, "
+                        f"{fmt.money(p.value, hidden=hide)}"
+                        for p in accounts
+                    )
+                )
+            unpriced = h.missing
+            if h.cost is None and unpriced:
                 cells[3].setFlags(cells[3].flags() | Qt.ItemFlag.ItemIsEditable)
                 cells[3].setForeground(theme.manager().color("inv"))
-                cells[3].setData(Qt.ItemDataRole.UserRole, f"{p.account.id}|{p.security.id}")
-            if p.cushion is not None:
+                cells[3].setData(
+                    Qt.ItemDataRole.UserRole,
+                    ";".join(f"{p.account.id}|{p.security.id}" for p in unpriced),
+                )
+                if len(unpriced) > 1:
+                    cells[3].setToolTip(
+                        "Type the total you paid across "
+                        + ", ".join(p.account.name for p in unpriced)
+                        + ". Pyggy splits it by shares."
+                    )
+            if h.cushion is not None:
                 cells[8].setData(
                     CUSHION_ROLE,
                     (
-                        float(p.cushion),
-                        float(p.below_cost) if p.below_cost is not None else None,
+                        float(h.cushion),
+                        float(h.below_cost) if h.below_cost is not None else None,
                         hide,
                     ),
                 )
@@ -286,8 +316,8 @@ class HoldingsView(QWidget):
             font = item.font()
             font.setBold(True)
             item.setFont(font)
-            self.hold.setItem(len(positions), c, item)
-        _fit(self.hold, len(positions) + 1, fixed={8: 120})
+            self.hold.setItem(len(rows), c, item)
+        _fit(self.hold, len(rows) + 1, fixed={8: 120})
         self._loading = False
 
     def _prices(self, positions: list[Position], hide: bool) -> None:
@@ -301,13 +331,13 @@ class HoldingsView(QWidget):
             name = p.security.ticker or p.name
             first = _item(name, False)
             first.setData(Qt.ItemDataRole.UserRole, sid)
-            now = QTableWidgetItem(f"{p.price:,.2f}")
+            now = QTableWidgetItem(f"${p.price:,.2f}")
             now.setTextAlignment(RIGHT)
             if p.test_price:
                 now.setBackground(theme.manager().color("sel"))
             self.prices.setItem(r, 0, first)
             self.prices.setItem(r, 1, now)
-            self.prices.setItem(r, 2, _item(f"{p.price:,.2f}", muted=True))
+            self.prices.setItem(r, 2, _item(f"${p.price:,.2f}", muted=True))
             when = p.price_as_of.strftime("%b %d").replace(" 0", " ") if p.price_as_of else "–"
             self.prices.setItem(r, 3, _item(when, muted=True))
         _fit(self.prices, len(seen))
@@ -363,9 +393,20 @@ class HoldingsView(QWidget):
         except InvalidOperation:
             return
 
+        keys = str(key).split(";")
+        if len(keys) == 1:
+            split = {keys[0]: paid}
+        else:  # one fund in several accounts: the total, split by shares
+            from pyggy.viewmodels.investing import split_paid
+
+            positions = self.data.positions if self.data is not None else ()
+            missing = [p for p in positions if f"{p.account.id}|{p.security.id}" in keys]
+            split = split_paid(paid, missing)
+
         def save(db: Database) -> None:
             costs = planning.get_setting(db, "entered_costs", {}) or {}
-            costs[str(key)] = str(paid)
+            for k, v in split.items():
+                costs[k] = str(v)
             planning.set_setting(db, "entered_costs", costs)
 
         self.window_ref.write(save, "Saved what you paid. It's used on Retirement and Investments.")

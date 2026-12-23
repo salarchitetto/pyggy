@@ -10,14 +10,13 @@ import calendar
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QPoint, Qt, QTimer
 from PySide6.QtWidgets import (
     QBoxLayout,
     QGridLayout,
     QHBoxLayout,
     QLineEdit,
     QScrollArea,
-    QStackedWidget,
     QTableWidgetItem,
     QVBoxLayout,
     QWidget,
@@ -42,6 +41,7 @@ from pyggy.ui.pages.investments import scroll_body
 from pyggy.ui.tab_host import TabPage, UiState
 from pyggy.ui.widgets import (
     Card,
+    FitStack,
     SegmentedSwitch,
     Summary,
     Tile,
@@ -76,7 +76,7 @@ class WhereItWentPage(TabPage):
         lay = scroll_body(self)
         self.summary = Summary()
         lay.addWidget(self.summary)
-        self.stack = QStackedWidget()
+        self.stack = FitStack()
         self.switch = SegmentedSwitch(
             ["This year", "Against last year", "Real spending", "This month"]
         )
@@ -175,8 +175,9 @@ class WhereItWentPage(TabPage):
         self.cat_card.body.addWidget(self.cats)
         self.trend_title = label("", name="cardTitle")
         self.cat_card.body.addWidget(self.trend_title)
-        self.trend = BarStrip(110)
-        self.trend.margins = (8, 4, 8, 4)
+        self.trend = BarStrip(150)
+        self.trend.margins = (52, 8, 8, 4)
+        self.trend.axis = True
         self.cat_card.body.addWidget(self.trend)
         self.tx_card = Card("Transactions")
         self.show_all = ToggleSwitch(False, "Show transfers and income")
@@ -187,10 +188,20 @@ class WhereItWentPage(TabPage):
         self.whose_button.setToolTip("Move a purchase from a joint account to one person")
         self.whose_button.setVisible(False)
         self.tx_card.add_header_widget(self.whose_button)
+        self.cat_filter = button("", self._clear_category)
+        self.cat_filter.setToolTip("Show every category again")
+        self.cat_filter.setVisible(False)
+        self.tx_card.add_header_widget(self.cat_filter)
         self.search_box = QLineEdit()
         self.search_box.setPlaceholderText("Find a merchant, category or account")
         self.search_box.setClearButtonEnabled(True)
-        self.search_box.textChanged.connect(lambda _t: self._render())
+        # Search after a short pause, and redraw only the list: the tab's charts and cards
+        # don't change while typing
+        self._search_timer = QTimer(self)
+        self._search_timer.setSingleShot(True)
+        self._search_timer.setInterval(150)
+        self._search_timer.timeout.connect(lambda: self._transactions(self.ui.hide_amounts))
+        self.search_box.textChanged.connect(lambda _t: self._search_timer.start())
         self.tx_card.body.addWidget(self.search_box)
         self.tx = make_table(["Date ▾", "Merchant", "Category", "Account", "Status", "Amount"])
         self.tx.doubleClicked.connect(lambda _i: self._tag())
@@ -238,11 +249,26 @@ class WhereItWentPage(TabPage):
         return page
 
     def show_snapshot(self, snapshot: AppSnapshot, ui: UiState) -> None:
+        if snapshot is not getattr(self, "snapshot", None) or ui.hide_amounts != getattr(
+            getattr(self, "ui", None), "hide_amounts", None
+        ):
+            self._cache: dict[str, Any] = {}  # views and search text, worked out once a sync
         self.snapshot, self.ui = snapshot, ui
         self.whose_button.setVisible(snapshot.two_people)
         self._render()
 
+    def _cached(self, key: str, make: Any) -> Any:
+        cache = getattr(self, "_cache", None)
+        if cache is None:
+            cache = self._cache = {}
+        if key not in cache:
+            cache[key] = make()
+        return cache[key]
+
     def _view(self) -> WhereView | None:
+        return self._cached("where", self._build_view)  # type: ignore[no-any-return]
+
+    def _build_view(self) -> WhereView | None:
         snap = self.snapshot
         if snap is None or snap.finances is None:
             return None
@@ -258,6 +284,9 @@ class WhereItWentPage(TabPage):
         )
 
     def _year(self) -> YearView | None:
+        return self._cached("year", self._build_year)  # type: ignore[no-any-return]
+
+    def _build_year(self) -> YearView | None:
         snap = self.snapshot
         if snap is None or snap.finances is None:
             return None
@@ -468,9 +497,13 @@ class WhereItWentPage(TabPage):
         else:
             self.cat_note.setText(f"Line marks your usual month, {v.usual_label}")
         self.cats.setRowCount(len(v.categories))
+        biggest = max((c.spent for c in v.categories), default=Decimal(0))
         for r, c in enumerate(v.categories):
             meter = QTableWidgetItem()
-            meter.setData(METER_ROLE, (float(c.spent / c.usual) if c.usual else 1.0, hide))
+            if c.usual:  # against the usual month: the line marks it
+                meter.setData(METER_ROLE, (float(c.spent / c.usual), hide))
+            elif c.spent > 0 and biggest > 0:  # no usual month yet: against the biggest
+                meter.setData(METER_ROLE, (float(c.spent / biggest), hide, False))
             cells = [
                 _item(c.name, False),
                 meter,
@@ -478,10 +511,14 @@ class WhereItWentPage(TabPage):
                 _item(
                     fmt.thousands(c.usual, hidden=hide) if c.usual is not None else "not sure yet"
                 ),
-                _item(f"{c.share:.0%}"),
+                _item(f"{c.share:.0%}" if c.spent > 0 else "–"),
             ]
             for col, item in enumerate(cells):
                 self.cats.setItem(r, col, item)
+            if c.name == self.selected_cat:
+                self.cats.selectRow(r)
+        if self.selected_cat is None:
+            self.cats.clearSelection()
         _fit(self.cats, len(v.categories), fixed={1: 120})
         chosen = next((c for c in v.categories if c.name == self.selected_cat), None)
         series = (
@@ -500,6 +537,18 @@ class WhereItWentPage(TabPage):
         )
         self._transactions(hide)
 
+    def _clear_category(self) -> None:
+        self.selected_cat = None
+        self._render()
+
+    def show_category(self, name: str) -> None:
+        """From another tab: this month's purchases in one category."""
+        self.selected_cat = name
+        self.search_box.clear()
+        self.switch.set_current(3)
+        self.stack.setCurrentIndex(3)
+        self._render()
+
     def _pick_category(self, row: int, _col: int) -> None:
         item = self.cats.item(row, 0)
         name = item.text() if item else None
@@ -512,6 +561,14 @@ class WhereItWentPage(TabPage):
             return
         needle = self.search_box.text().casefold().strip()
         spending = {"Spending", "Refund", "Rent paid by check", "Loan / mortgage payment"}
+        texts: dict[str, str] = self._cached(
+            "search",
+            lambda: {
+                r.txn.id: f"{r.txn.merchant} {r.txn.description} {r.txn.category} "
+                f"{r.account_name}".casefold()
+                for r in snap.transactions
+            },
+        )
         rows = []
         for r in snap.transactions:
             if (
@@ -522,14 +579,14 @@ class WhereItWentPage(TabPage):
                 continue
             if self.selected_cat and (r.txn.category or "Uncategorized") != self.selected_cat:
                 continue
-            text = f"{r.txn.merchant} {r.txn.description} {r.txn.category} {r.account_name}"
-            if needle and needle not in text.casefold():
+            if needle and needle not in texts.get(r.txn.id, ""):
                 continue
             rows.append(r)
             if len(rows) >= 300:
                 break
         rows.sort(key=lambda r: not r.needs_review)  # things to answer come first
         self.rows = {r.txn.id: r for r in rows}
+        self.tx.setUpdatesEnabled(False)  # one repaint for the whole list, not one per cell
         self.tx.setRowCount(len(rows))
         for i, r in enumerate(rows):
             status = (
@@ -557,6 +614,7 @@ class WhereItWentPage(TabPage):
         wide = 150 if snap.two_people else 110  # room for the owner marks
         _fit(self.tx, min(len(rows), 18), stretch=1, fixed={2: 120, 3: wide, 4: 70})
         self.tx.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        self.tx.setUpdatesEnabled(True)
 
     def _tag(self) -> None:
         key = selected_key(self.tx)

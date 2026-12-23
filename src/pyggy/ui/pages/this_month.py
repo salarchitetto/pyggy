@@ -14,7 +14,6 @@ from typing import TYPE_CHECKING, Any
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QSizePolicy,
-    QStackedWidget,
     QTableWidgetItem,
     QVBoxLayout,
     QWidget,
@@ -27,7 +26,7 @@ from pyggy.ui.pages.common import METER_ROLE, PILL_ROLE, MeterDelegate, PillDele
 from pyggy.ui.pages.investing import _fit, _item
 from pyggy.ui.pages.investments import scroll_body
 from pyggy.ui.tab_host import TabPage, UiState
-from pyggy.ui.widgets import Card, SegmentedSwitch, Summary, Tile, label, tag
+from pyggy.ui.widgets import Card, FitStack, SegmentedSwitch, Summary, Tile, label, tag
 from pyggy.viewmodels import format as fmt
 from pyggy.viewmodels.snapshot import AppSnapshot
 from pyggy.viewmodels.this_month import ThisMonthView, this_month_summary
@@ -48,7 +47,7 @@ class ThisMonthPage(TabPage):
         outer = scroll_body(self)
         self.summary = Summary()
         outer.addWidget(self.summary)
-        self.views = QStackedWidget()
+        self.views = FitStack()
         budget_page = QWidget()
         lay = QVBoxLayout(budget_page)
         lay.setContentsMargins(0, 0, 0, 0)
@@ -72,7 +71,7 @@ class ThisMonthPage(TabPage):
         self.t_low = Tile("sky", "Lowest checking balance ahead")
         for t in (self.t_spent, self.t_pace, self.t_low):
             t.when.hide()  # the header says when Pyggy last synced; the titles need the room
-            t.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+            t.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
             tiles.addWidget(t, 1)
         lay.addLayout(tiles)
 
@@ -112,6 +111,8 @@ class ThisMonthPage(TabPage):
         self.cats = make_table(["Category", "Used", "Spent", "Budget", "Left"])
         self.cats.setItemDelegateForColumn(1, MeterDelegate(self.cats))
         self.cats.setItemDelegateForColumn(4, PillDelegate(self.cats))
+        self.cats.cellClicked.connect(self._show_category)
+        self.cats.setToolTip("Click a category to see its purchases")
         self.cat_card.body.addWidget(self.cats)
         self.cat_card.body.addWidget(label("After money paid back to you.", muted=True, wrap=True))
         self.cat_card.body.addStretch()
@@ -121,6 +122,16 @@ class ThisMonthPage(TabPage):
 
     def header_widget(self) -> Any:
         return self.switch
+
+    def _show_category(self, row: int, _col: int) -> None:
+        item = self.cats.item(row, 0)
+        if item is None:
+            return
+        self.window_ref.go_to("where-it-went")
+        page = self.window_ref.page_for("where-it-went")
+        show = getattr(page, "show_category", None)
+        if show is not None:
+            show(item.text())
 
     def _switch(self, index: int) -> None:
         self.views.setCurrentIndex(index)
@@ -335,13 +346,19 @@ class ThisMonthPage(TabPage):
         f = view.finances
         rows = list(f.categories)
         self.cats.setRowCount(len(rows) + 1)
+        biggest = max((c.spent for c in rows), default=Decimal(0))
         for r, c in enumerate(rows):
             used = QTableWidgetItem()
-            used.setData(METER_ROLE, (float(c.spent / c.budget) if c.budget else 0.0, hide))
+            if f.budget_ready and c.budget:  # against the budget: the line marks it
+                used.setData(METER_ROLE, (float(c.spent / c.budget), hide))
+            elif c.spent > 0 and biggest > 0:  # no budget yet: against the biggest category
+                used.setData(METER_ROLE, (float(c.spent / biggest), hide, False))
             self.cats.setItem(r, 0, _item(c.category, False))
             self.cats.setItem(r, 1, used)
             self.cats.setItem(r, 2, _item(fmt.thousands(c.spent, hidden=hide)))
-            self.cats.setItem(r, 3, _item(fmt.thousands(c.budget, hidden=hide)))
+            self.cats.setItem(
+                r, 3, _item(fmt.thousands(c.budget, hidden=hide) if f.budget_ready else "–")
+            )
             if c.category == "Uncategorized" and not c.budget:
                 cell = _item("to sort")
                 cell.setToolTip("Sort these in Where it went to put them in a category.")
@@ -355,7 +372,7 @@ class ThisMonthPage(TabPage):
             _item("Total", False),
             _item(""),
             _item(fmt.thousands(f.spent, hidden=hide)),
-            _item(fmt.thousands(f.budget, hidden=hide)),
+            _item(fmt.thousands(f.budget, hidden=hide) if f.budget_ready else "–"),
             _item(fmt.thousands(f.budget - f.spent, hidden=hide) if f.budget_ready else "–"),
         ]
         for col, item in enumerate(total):

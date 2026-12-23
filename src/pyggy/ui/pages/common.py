@@ -100,7 +100,9 @@ class PillDelegate(QStyledItemDelegate):
         painter.restore()
 
 
-METER_ROLE = int(Qt.ItemDataRole.UserRole) + 3  # (share of budget used, hidden)
+# (share of budget used, hidden) or (share of the biggest, hidden, False): no budget or usual
+# month yet, so the bar compares categories with each other and has no marker
+METER_ROLE = int(Qt.ItemDataRole.UserRole) + 3
 
 
 class MeterDelegate(QStyledItemDelegate):
@@ -120,12 +122,18 @@ class MeterDelegate(QStyledItemDelegate):
 
         from pyggy.ui import theme
 
-        share, hidden = data
+        share, hidden = data[0], data[1]
+        marked = data[2] if len(data) > 2 else True
         c = theme.manager().colors
         rect = option.rect.adjusted(4, 0, -4, 0)
         bar = QRectF(rect.left(), rect.center().y() - 4, rect.width() * 0.8, 8)
         painter.save()
         painter.fillRect(bar, QColor(c["soft"]))
+        if not hidden and not marked:
+            fill = QRectF(bar.left(), bar.top(), bar.width() * max(0.0, min(share, 1.0)), 8)
+            painter.fillRect(fill, QColor(c["inv"]))
+            painter.restore()
+            return
         if not hidden:
             used = min(share, 1.25) / 1.25
             fill = QRectF(bar.left(), bar.top(), bar.width() * used, bar.height())

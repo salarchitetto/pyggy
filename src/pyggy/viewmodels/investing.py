@@ -437,3 +437,97 @@ def build_retirement(
 
 
 _workplace_plan = workplace_plan  # the dividend card leaves these out
+
+
+@dataclass(frozen=True)
+class HoldingRow:
+    """One fund, with every account that holds it added together (Investments, Holdings)."""
+
+    positions: tuple[Any, ...]  # finance_core Position, biggest first
+
+    @property
+    def first(self) -> Any:
+        return self.positions[0]
+
+    @property
+    def name(self) -> str:
+        return str(self.first.name)
+
+    @property
+    def is_balance(self) -> bool:
+        return bool(self.first.security.type == "balance")
+
+    @property
+    def shares(self) -> Decimal:
+        return sum((p.shares for p in self.positions), Decimal(0))
+
+    @property
+    def price(self) -> Decimal:
+        return Decimal(self.first.price)
+
+    @property
+    def value(self) -> Decimal:
+        return sum((p.value for p in self.positions), Decimal(0))
+
+    @property
+    def cost(self) -> Decimal | None:
+        """What was paid, when it's known for every account holding it."""
+        if any(p.cost is None for p in self.positions):
+            return None
+        return sum((p.cost for p in self.positions), Decimal(0))
+
+    @property
+    def average_cost(self) -> Decimal | None:
+        cost = self.cost
+        return None if cost is None or self.shares == 0 else cost / self.shares
+
+    @property
+    def gain(self) -> Decimal | None:
+        cost = self.cost
+        return None if cost is None else self.value - cost
+
+    @property
+    def gain_pct(self) -> Decimal | None:
+        cost = self.cost
+        return None if not cost else (self.value - cost) / cost
+
+    @property
+    def cushion(self) -> Decimal | None:
+        avg = self.average_cost
+        return None if avg is None or self.price == 0 else 1 - avg / self.price
+
+    @property
+    def below_cost(self) -> Decimal | None:
+        avg = self.average_cost
+        return None if avg is None or avg == 0 or self.price >= avg else 1 - self.price / avg
+
+    @property
+    def missing(self) -> tuple[Any, ...]:
+        """Accounts holding it with no cost yet (the "$ paid" to enter)."""
+        return tuple(p for p in self.positions if p.cost is None and p.security.type != "balance")
+
+
+def merge_positions(positions: Sequence[Any]) -> list[HoldingRow]:
+    """The same fund in several accounts is one row, biggest value first."""
+    groups: dict[str, list[Any]] = {}
+    for p in positions:
+        key = p.security.id if p.security.type != "balance" else f"{p.account.id}|balance"
+        groups.setdefault(key, []).append(p)
+    rows = [
+        HoldingRow(tuple(sorted(g, key=lambda p: p.value, reverse=True))) for g in groups.values()
+    ]
+    return sorted(rows, key=lambda r: r.value, reverse=True)
+
+
+def split_paid(paid: Decimal, missing: Sequence[Any]) -> dict[str, Decimal]:
+    """What was paid for a fund held in several accounts, split by shares: the "$ paid" to save
+    for each "<account id>|<security id>"."""
+    shares = sum((p.shares for p in missing), Decimal(0))
+    if not missing:
+        return {}
+    if shares == 0:
+        return {f"{missing[0].account.id}|{missing[0].security.id}": paid}
+    return {
+        f"{p.account.id}|{p.security.id}": (paid * p.shares / shares).quantize(Decimal("0.01"))
+        for p in missing
+    }

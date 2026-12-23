@@ -825,9 +825,18 @@ class RetirementPage(HoldingsTabs):
     def _years_outlook(self, ov: Any, hide: bool) -> None:
         from pyggy.viewmodels.retirement_view import kinds_in
 
-        rows = list(ov.years)
+        # Past years, this year and the next five: further out, every row is the same
+        future = [y for y in ov.years if y.kind == "future"][:5]
+        rows = [y for y in ov.years if y.kind != "future"] + future
         kinds = kinds_in(rows)
-        headers = ["Year", "Age", *kinds, "Total put in", "Invested at year end"]
+        names = {
+            "401(k)": "401(k), from pay",
+            "Employer match": "Employer match",
+            "IRA": "IRA, from bank",
+            "Brokerage": "Brokerage, from bank",
+            "Other": "Other",
+        }
+        headers = ["Year", "Age", *[names.get(k, k) for k in kinds], "Total", "At year end"]
         self.years_table.setColumnCount(len(headers))
         self.years_table.setHorizontalHeaderLabels(headers)
         self.years_table.setRowCount(len(rows))
@@ -852,7 +861,11 @@ class RetirementPage(HoldingsTabs):
                 self.years_table.setItem(i, c, item)
         _fit(self.years_table, len(rows))
         self.years_note.setText(
-            "Past years are what actually went in: deposits and buys your accounts report, and "
-            "401(k) money from your pay. Future years keep today’s pace, split across accounts "
-            "the same way, in today’s money. “Invested at year end” includes growth."
+            "Past years are what went in. The 401(k) and match come out of your pay before it "
+            "reaches the bank. IRA and brokerage money comes from your bank: a transfer for "
+            "exactly that year’s IRA limit counts as your IRA, and the rest of what went to "
+            "brokerages counts as brokerage. When an account reports its own deposits, Pyggy "
+            "uses whichever figure is larger, so nothing counts twice. Future years keep this "
+            "year’s pace in today’s money, never past the IRS limits. “At year end” includes "
+            "growth."
         )

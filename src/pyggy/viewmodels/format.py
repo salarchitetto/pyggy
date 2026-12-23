@@ -100,17 +100,17 @@ def date_range_text(oldest: datetime | None, newest: datetime | None, now: datet
 
 
 def thousands(value: Decimal | None, *, hidden: bool = False) -> str:
-    """Table figure without a dollar sign: 8,940 / −816."""
+    """Table figure: $8,940 / −$816."""
     if value is None:
         return ""
     if hidden:
         return HIDDEN
     rounded = value.quantize(Decimal(1), rounding=ROUND_HALF_UP)
-    return f"−{abs(rounded):,}" if rounded < 0 else f"{rounded:,}"
+    return f"−${abs(rounded):,}" if rounded < 0 else f"${rounded:,}"
 
 
 def signed_thousands(value: Decimal | None, *, hidden: bool = False, cents: bool = True) -> str:
-    """'+612.40' / '−816.10'."""
+    """'+$612.40' / '−$816.10'."""
     if value is None:
         return "–"
     if hidden:
@@ -118,17 +118,17 @@ def signed_thousands(value: Decimal | None, *, hidden: bool = False, cents: bool
     q = Decimal("0.01") if cents else Decimal(1)
     rounded = value.quantize(q, rounding=ROUND_HALF_UP)
     body = f"{abs(rounded):,.2f}" if cents else f"{abs(rounded):,}"
-    return ("+" if rounded >= 0 else "−") + body
+    return ("+$" if rounded >= 0 else "−$") + body
 
 
 def thousands_cents(value: Decimal | None, *, hidden: bool = False) -> str:
-    """Table balance with cents and no dollar sign: 8,412.36 / −2,184.73."""
+    """Table balance with cents: $8,412.36 / −$2,184.73."""
     if value is None:
         return ""
     if hidden:
         return HIDDEN
     rounded = value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    return f"−{abs(rounded):,.2f}" if rounded < 0 else f"{rounded:,.2f}"
+    return f"−${abs(rounded):,.2f}" if rounded < 0 else f"${rounded:,.2f}"
 
 
 def _circled(letter: str) -> str:

@@ -308,6 +308,8 @@ def build_changes(
     for category, by in over:
         if category == "Uncategorized":
             continue  # money still to sort is never "over budget"
+        if by < 1:
+            continue  # "over by $0": no budget yet, or only cents over
         info = biggest_in.get(category)
         changes.append(
             Change(

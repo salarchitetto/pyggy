@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QSizePolicy,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -455,3 +456,29 @@ def Mascot(size: int, head: bool = False, parent: QWidget | None = None) -> QWid
     from pyggy.ui.monty import Monty
 
     return Monty(size, head=head, parent=parent)
+
+
+class FitStack(QStackedWidget):
+    """Views on top of each other, as tall as the one showing. A plain stack is as tall as its
+    tallest view, so a short view stretches (tiles and cards grow to fill the gap)."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.currentChanged.connect(self._fit)
+
+    def addWidget(self, widget: QWidget) -> int:  # noqa: N802 - Qt API
+        index = super().addWidget(widget)
+        self._fit()
+        return index
+
+    def _fit(self, *_args: object) -> None:
+        for i in range(self.count()):
+            view = self.widget(i)
+            if view is not None:
+                vertical = (
+                    QSizePolicy.Policy.Preferred
+                    if i == self.currentIndex()
+                    else QSizePolicy.Policy.Ignored
+                )
+                view.setSizePolicy(QSizePolicy.Policy.Preferred, vertical)
+        self.updateGeometry()

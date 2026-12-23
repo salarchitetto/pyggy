@@ -11,7 +11,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QMessageBox,
     QSlider,
-    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -31,7 +30,16 @@ from pyggy.ui.pages.common import make_table
 from pyggy.ui.pages.investing import _fit, _item
 from pyggy.ui.pages.investments import scroll_body
 from pyggy.ui.tab_host import TabPage, UiState
-from pyggy.ui.widgets import Card, SegmentedSwitch, Summary, Tile, ToggleSwitch, button, label
+from pyggy.ui.widgets import (
+    Card,
+    FitStack,
+    SegmentedSwitch,
+    Summary,
+    Tile,
+    ToggleSwitch,
+    button,
+    label,
+)
 from pyggy.viewmodels import format as fmt
 from pyggy.viewmodels.home import HomeData, home_summary, town_summary
 from pyggy.viewmodels.snapshot import AppSnapshot
@@ -88,7 +96,7 @@ class HomePage(TabPage):
         lay.addWidget(self.summary)
         self.switch = SegmentedSwitch(["Calculator", "By town"])
         self.switch.changed.connect(self._switch)
-        self.stack = QStackedWidget()
+        self.stack = FitStack()
         self.stack.addWidget(self._calculator())
         self.stack.addWidget(self._by_town())
         lay.addWidget(self.stack)

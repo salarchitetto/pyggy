@@ -9,6 +9,7 @@ turned into floats here, for drawing.
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -784,6 +785,7 @@ class BarStrip(QWidget):
         self.value_label = "Spent"
         self.hidden = False
         self.margins = (64, 4, 18, 4)
+        self.axis = False  # money gridlines and labels on the left
         self.setFixedHeight(height)
         self.setMouseTracking(True)
         self.reveal = Reveal(self, f"bars:{id(self)}")  # bars grow once; Reduce motion: off
@@ -829,6 +831,23 @@ class BarStrip(QWidget):
         col = width / len(self.values)
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if self.axis:
+            step = nice_step(peak, 3)
+            peak = max(peak, step * math.ceil(peak / step))
+            mgr = theme.manager()
+            painter.setFont(theme.make_font("label", mgr.small, mgr.family))
+            v = 0.0
+            while v <= peak + 1e-9:
+                y = top + height - v / peak * height
+                painter.setPen(QPen(QColor(c["rule"]), 1))
+                painter.drawLine(QPointF(left, y), QPointF(left + width, y))
+                painter.setPen(QColor(c["muted"]))
+                painter.drawText(
+                    QRectF(0, y - 8, left - 8, 16),
+                    int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter),
+                    axis_label(v),
+                )
+                v += step
         for i, (v, planned) in enumerate(self.values):
             h = v / peak * height * self.reveal.progress  # grows once when the tab opens
             rect = QRectF(left + i * col + col * 0.18, top + height - h, col * 0.64, h)
@@ -892,7 +911,10 @@ class FlowData:
 class FlowChart(QWidget):
     """Where your pay went: take-home flows into spending, investing and what was left, and
     spending flows on into its categories (ported from the canvas drawing). Opens with the
-    ribbons growing left to right; switching period reshapes it in 0.55 s."""
+    ribbons growing left to right; switching period reshapes it in 0.55 s. Clicking a
+    category says which (``category_clicked``), to show its purchases."""
+
+    category_clicked = Signal(str)
 
     def __init__(self, height: int = 330) -> None:
         super().__init__()
@@ -983,6 +1005,21 @@ class FlowChart(QWidget):
         if hot != self.hot:
             self.hot = hot
             self.update()
+        pickable = self._category_at(hot) is not None
+        self.setCursor(
+            Qt.CursorShape.PointingHandCursor if pickable else Qt.CursorShape.ArrowCursor
+        )
+
+    def _category_at(self, hot: int) -> str | None:
+        names = self.data.names if self.data else ()
+        if 0 <= hot < len(names) and names[hot] != "Everything else":
+            return names[hot]
+        return None
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:  # noqa: N802 - Qt API
+        name = self._category_at(self.hot)
+        if name is not None and not self.hidden:
+            self.category_clicked.emit(name)
 
     def leaveEvent(self, event: object) -> None:  # noqa: N802 - Qt API
         self.hot = -1
