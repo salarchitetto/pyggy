@@ -605,3 +605,38 @@ The user accepted recommendations 1–20 with the changes below, and added 21–
   their keys are checked with Production before saving.
 - Keys and access tokens stay only in the OS password store; tests check nothing reaches the
   database. Tests use a fake Plaid server and made-up keys ("prod-…", "sbx-…").
+
+## First real sync: everything worked out automatically
+
+The first run on real accounts showed the app leaned on manual setup and on the sample
+household's complete data. Fixes:
+- **History keeps coming.** Plaid sends older transactions over minutes to hours after
+  linking. Pyggy stores each bank's `transactions_update_status`. While any bank isn't at
+  HISTORICAL_UPDATE_COMPLETE, a banner says so plainly and Pyggy syncs again every 5 minutes.
+- **401(k) without a form.** When no paycheck settings are saved, they're worked out from
+  the setup answer: amount per paycheck and match as a share of pay. How often you're paid
+  comes from the gaps between paychecks in checking (every two weeks until two are seen).
+  Contributions stop at the IRS limit. Every tab uses the same settings (`viewmodels/pay.py`).
+- **IRA limit** counts deposits Plaid reports inside IRA accounts.
+- **Paybacks count straight away.** Money in through Venmo, Zelle, Cash App or PayPal is a
+  payback and lowers spending without asking, replacing round 10's "only after you choose".
+  It can still be marked as something else.
+- **Budgets only from complete months.** A month counts as "usual" only once every spending
+  account has history for all of it. A category with no usual month isn't "over" a $0
+  budget, and until a full month is in, the budget tiles and summaries say so.
+- **Where your pay went** only uses months where pay has been seen.
+- **Retirement, rebuilt for reading:**
+  - a plain summary (invested, a month, when you'd reach "enough" and at what age);
+  - tiles for invested, each month (share of pay before tax, split by account in the
+    tooltip) and this year's limits;
+  - "Where you're heading": invested by year with ages, the 5% to 9% band and the "enough"
+    line;
+  - "What you put in, year by year": by account (401(k), employer match, IRA, brokerage),
+    with year-end balances.
+
+  The monthly pace is this year's, annualised and capped at the IRS limits, so someone who
+  maxes out their accounts is shown doing so. Retirement and When to quit start from it.
+- **Today:** holdings show shares; This week predicts paydays and lists the next bills after
+  this week.
+- **Testing:** `tests/fixtures/sparse_household.py` is a made-up household shaped like a
+  first real sync. Screens are checked on it as well as on the sample household.
