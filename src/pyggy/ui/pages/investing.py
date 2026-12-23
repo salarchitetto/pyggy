@@ -435,7 +435,7 @@ class WhatIfView(QWidget):
         self.mkt_label = label("", "cardFigure")
         self.slider = QSlider(Qt.Orientation.Horizontal)
         self.slider.setRange(-40, 40)
-        self.slider.setValue(-20)
+        self.slider.setValue(0)  # today's market: move it to try a drop or a rise
         self.slider.setAccessibleName("Market changes by")
         self.slider.valueChanged.connect(self._render)
         self.mkt.body.addWidget(label("Market changes by", muted=True))

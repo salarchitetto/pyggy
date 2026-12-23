@@ -832,3 +832,11 @@ household's complete data. Fixes:
   property records, one request each), so there's no filter for them; the card says so and
   points to lot size for a yard.
 - The card lives on Buy a home, next to the towns and results; Connections lists what's sent.
+
+## Any month on Where it went's year screen; market what-if starts at 0% (2026-12-23)
+
+- The "This year" screen has a "Showing" picker: the year so far, or any month this year or last
+  that has spending. A month uses the same layout (mix bar, fun facts, a card per category); each
+  card keeps the whole year's twelve bars with the picked month standing out, so the month sits
+  in its year. Per-month pace is left off for a single month.
+- The market what-if (Retirement and Investments) starts at 0%, today's market, instead of −20%.

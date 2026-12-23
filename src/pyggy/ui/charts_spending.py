@@ -324,15 +324,23 @@ class MonthBars(QWidget):
         self.values: list[float] = []
         self.current = 11
         self.year = 0
+        self.focus: int | None = None  # one month picked: it stands out, the rest fade
         self.hidden = False
         self.setFixedHeight(height)
         self.setMouseTracking(True)
         self.reveal = Reveal(self, f"monthbars:{id(self)}")
         theme.manager().changed.connect(self.update)
 
-    def set_values(self, values: Sequence[Decimal], current: int, year: int, hidden: bool) -> None:
+    def set_values(
+        self,
+        values: Sequence[Decimal],
+        current: int,
+        year: int,
+        hidden: bool,
+        focus: int | None = None,
+    ) -> None:
         self.values = [max(0.0, float(v)) for v in values]
-        self.current, self.year, self.hidden = current, year, hidden
+        self.current, self.year, self.hidden, self.focus = current, year, hidden, focus
         self.reveal.maybe_start()
         self.update()
 
@@ -377,7 +385,9 @@ class MonthBars(QWidget):
                 if v > 0:
                     h = max(h, 2.0)
                 bar = QColor(color)
-                if i == self.current:
+                if self.focus is not None:
+                    bar.setAlphaF(1.0 if i == self.focus else 0.28)
+                elif i == self.current:
                     bar.setAlphaF(0.5)
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(bar)
@@ -687,10 +697,11 @@ class CategoryCard(Card):
         insight: str,
         rows: Sequence[MerchantRow],
         hidden: bool,
+        focus: int | None = None,
     ) -> None:
         self.total.setText(total)
         self.sub.setText(sub)
-        self.months.set_values(months, current, year, hidden)
+        self.months.set_values(months, current, year, hidden, focus)
         self.insight.setText(insight)
         self.insight.setVisible(bool(insight))
         self.places.set_rows(rows, hidden)

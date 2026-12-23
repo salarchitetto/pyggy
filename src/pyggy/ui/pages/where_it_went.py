@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 from PySide6.QtCore import QPoint, Qt, QTimer
 from PySide6.QtWidgets import (
     QBoxLayout,
+    QComboBox,
     QGridLayout,
     QHBoxLayout,
     QLineEdit,
@@ -59,6 +60,7 @@ from pyggy.viewmodels.spending_year import (
     compare_summary,
     short_money,
     signed_share,
+    spending_months,
     year_summary,
 )
 from pyggy.viewmodels.where_it_went import WhereView, build_where, where_summary
@@ -117,6 +119,13 @@ class WhereItWentPage(TabPage):
         self.mix_card = Card("Where your money went")
         self.mix_total = tag("")
         self.mix_card.header.insertWidget(1, self.mix_total)
+        # The year so far, or any month this year or last, in the same layout.
+        self.period: Month | None = None
+        self.period_box = QComboBox()
+        self.period_box.setToolTip("Show the year so far, or one month")
+        self.period_box.currentIndexChanged.connect(self._pick_period)
+        self.mix_card.add_header_widget(label("Showing", muted=True))
+        self.mix_card.add_header_widget(self.period_box)
         self.mix_card.header.setStretch(0, 0)
         self.mix_card.header.addStretch(1)
         self.mix_bar = StackedBar()
@@ -297,6 +306,65 @@ class WhereItWentPage(TabPage):
             hidden=self.ui.hide_amounts,
         )
 
+    def _shown(self) -> YearView | None:
+        """The year so far, or the month picked beside it."""
+        month = self.period
+        if month is None:
+            return self._year()
+        snap = self.snapshot
+        if snap is None or snap.finances is None:
+            return None
+        today = snap.finances.today
+        return self._cached(  # type: ignore[no-any-return]
+            f"month:{month}",
+            lambda: build_year(
+                today=today,
+                posted=[r.txn for r in snap.transactions],
+                accounts={r.account.id: r.account for r in snap.accounts},
+                hidden=self.ui.hide_amounts,
+                month=month,
+            ),
+        )
+
+    def _fill_periods(self) -> None:
+        snap = self.snapshot
+        if snap is None or snap.finances is None:
+            return
+        today = snap.finances.today
+        months = self._cached(
+            "months",
+            lambda: spending_months(
+                [r.txn for r in snap.transactions],
+                {r.account.id: r.account for r in snap.accounts},
+                today,
+            ),
+        )
+        choices: list[tuple[str, Month | None]] = [(f"{today.year} so far", None)]
+        for m in months:
+            name = calendar.month_name[m.month]
+            if m == Month.of(today):
+                name += " so far"
+            elif m.year != today.year:
+                name += f" {m.year}"
+            choices.append((name, m))
+        if [self.period_box.itemData(i) for i in range(self.period_box.count())] == [
+            c[1] for c in choices
+        ]:
+            return
+        self.period_box.blockSignals(True)
+        self.period_box.clear()
+        for text, value in choices:
+            self.period_box.addItem(text, value)
+        keep = next((i for i, (_t, v) in enumerate(choices) if v == self.period), 0)
+        self.period = choices[keep][1]
+        self.period_box.setCurrentIndex(keep)
+        self.period_box.blockSignals(False)
+
+    def _pick_period(self, index: int) -> None:
+        value = self.period_box.itemData(index)
+        self.period = value if isinstance(value, Month) else None
+        self._render()
+
     def _render(self) -> None:
         v = self._view()
         if v is None or self.snapshot is None:
@@ -322,15 +390,17 @@ class WhereItWentPage(TabPage):
         if y is None:
             return
         if index == 0:
-            self.summary.setText(year_summary(y, hide))
-            self._render_this_year(y, hide)
+            self._fill_periods()
+            shown = self._shown() or y
+            self.summary.setText(year_summary(shown, hide))
+            self._render_this_year(shown, hide)
         else:
             self.summary.setText(compare_summary(y, hide))
             self._render_compare(y, hide)
             self._render_large(v, hide)
 
     def _render_this_year(self, y: YearView, hide: bool) -> None:
-        self.mix_card.title.setText(f"Where your money went, {y.year}")
+        self.mix_card.title.setText(f"Where your money went, {y.name}")
         self.mix_total.setText(fmt.money(y.total, hidden=hide, cents=True))
         self.mix_bar.set_segments(
             [Segment(g.name, g.total, i) for i, g in enumerate(y.groups)], hide
@@ -342,15 +412,20 @@ class WhereItWentPage(TabPage):
             if i < len(facts):
                 box.set(facts[i].title, facts[i].figure, facts[i].detail)
         self.facts_card.setVisible(bool(facts))
-        key = (y.groups, hide)
+        key = (y.groups, y.month, hide)
         if key == self._cards_key:
             return
         self._cards_key = key
         for card in self.cards.values():
             self.cards_grid.removeWidget(card)
+            card.hide()  # gone at once, not when Qt gets round to deleting it
+            card.setParent(None)
             card.deleteLater()
         self.cards = {}
-        current = y.end.month - 1
+        today = self.snapshot.finances.today if self.snapshot and self.snapshot.finances else y.end
+        # Months to show: to this one in the current year, all twelve in a past year.
+        current = today.month - 1 if y.year == today.year else 11
+        focus = y.month.month - 1 if y.month else None
         for i, g in enumerate(y.groups):
             card = CategoryCard(g.name, i)
             card.picked.connect(self._show_merchant)
@@ -372,6 +447,7 @@ class WhereItWentPage(TabPage):
                 g.insight,
                 rows,
                 hide,
+                focus,
             )
             self.cards[g.name] = card
             self.cards_grid.addWidget(card, i // 2, i % 2)

@@ -3,6 +3,7 @@
 from datetime import date, timedelta
 from decimal import Decimal as D  # noqa: N817
 
+from finance_core.dates import Month
 from finance_core.models import Account, AccountType, Transaction, TxnKind
 from pyggy.viewmodels.spending_year import (
     basis_note,
@@ -11,6 +12,7 @@ from pyggy.viewmodels.spending_year import (
     group_of,
     short_money,
     signed_share,
+    spending_months,
     year_summary,
 )
 
@@ -157,6 +159,35 @@ def test_hidden_amounts_never_show_figures():
         + [f.detail for f in v.facts]
     )
     assert "$" not in text
+
+
+def test_one_month_in_the_same_layout_with_its_year_beside_it():
+    rows = household()
+    year = build_year(today=TODAY, posted=rows, accounts=ACCOUNTS)
+    sept = build_year(today=TODAY, posted=rows, accounts=ACCOUNTS, month=Month(2026, 9))
+    assert (sept.start, sept.end) == (date(2026, 9, 1), date(2026, 9, 30)) and not sept.so_far
+    assert sept.name == "September 2026" and sept.compare is None
+    home = sept.group("Home")
+    assert home is not None and home.total == 1800 and home.per_month is None
+    # The card's twelve months are the whole year's, so the month sits in context.
+    groceries = sept.group("Food & drink")
+    whole = year.group("Food & drink")
+    assert groceries is not None and whole is not None and groceries.months == whole.months
+    assert groceries.total == groceries.months[8]
+    assert sum(g.total for g in sept.groups) == sept.total
+    assert year_summary(sept, False).startswith("You spent $") and "September 2026" in (
+        year_summary(sept, False)
+    )
+    dec = build_year(today=TODAY, posted=rows, accounts=ACCOUNTS, month=Month(2026, 12))
+    assert dec.so_far and dec.end == TODAY and "so far" in year_summary(dec, False)
+    last_june = build_year(today=TODAY, posted=rows, accounts=ACCOUNTS, month=Month(2025, 6))
+    travel = last_june.group("Travel")
+    assert travel is not None and travel.total == 600 and last_june.year == 2025
+
+
+def test_months_to_pick_are_this_year_and_last_newest_first():
+    months = spending_months(household(), ACCOUNTS, TODAY)
+    assert months[0] == Month(2026, 12) and months[-1] == Month(2025, 1) and len(months) == 24
 
 
 def test_nothing_spent_yet():

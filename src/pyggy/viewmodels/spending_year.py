@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
 
+from finance_core.dates import Month
 from finance_core.models import Account, Transaction, TxnKind
 from pyggy.viewmodels import format as fmt
 from pyggy.viewmodels.where_it_went import spend_amount
@@ -153,6 +154,8 @@ class YearCompare:
 
 @dataclass(frozen=True)
 class YearView:
+    """A year so far, or one month of it (``month``) laid out the same way."""
+
     year: int
     start: date
     end: date
@@ -165,10 +168,19 @@ class YearView:
     accounts: tuple[str, ...]  # where the spending was, most first
     compare: YearCompare | None
     compare_note: str  # why there's no comparison, when there isn't one
+    month: Month | None = None  # one month, rather than the year so far
+    so_far: bool = True  # the period runs to today
 
     @property
     def period(self) -> str:
         return period_text(self.start, self.end)
+
+    @property
+    def name(self) -> str:
+        """'2026', 'November 2026'."""
+        if self.month is None:
+            return str(self.year)
+        return f"{calendar.month_name[self.month.month]} {self.month.year}"
 
     def group(self, name: str) -> GroupCard | None:
         return next((g for g in self.groups if g.name == name), None)
@@ -290,16 +302,26 @@ def _insight(
 
 
 def _group_cards(
-    items: Sequence[Purchase], total: Decimal, year: int, period_days: int, hidden: bool
+    items: Sequence[Purchase],
+    total: Decimal,
+    year: int,
+    period_days: int,
+    hidden: bool,
+    year_items: Sequence[Purchase] | None = None,
 ) -> list[GroupCard]:
+    """``year_items``: the whole year's purchases, for the twelve months beside a single
+    month's card (the month in its year)."""
     by_group: dict[str, list[Purchase]] = defaultdict(list)
     for p in items:
         by_group[p.group].append(p)
+    whole: dict[str, list[Purchase]] = defaultdict(list)
+    for p in year_items if year_items is not None else items:
+        whole[p.group].append(p)
     cards = []
     for name, group_items in by_group.items():
         g_total = sum((p.amount for p in group_items), ZERO)
         months = [ZERO] * 12
-        for p in group_items:
+        for p in whole[name]:
             if p.txn.posted.year == year:
                 months[p.txn.posted.month - 1] += p.amount
         merchants = _merchants(group_items)
@@ -313,7 +335,9 @@ def _group_cards(
                 share=g_total / total if total > 0 else ZERO,
                 purchases=count,
                 per_month=(
-                    g_total / (Decimal(period_days) / DAYS_PER_MONTH) if period_days >= 28 else None
+                    g_total / (Decimal(period_days) / DAYS_PER_MONTH)
+                    if period_days >= 28 and year_items is None
+                    else None
                 ),
                 months=tuple(months),
                 insight=_insight(
@@ -343,8 +367,11 @@ def _often(days: int, count: int) -> str:
     return ""
 
 
-def fun_facts(items: Sequence[Purchase], period_days: int, hidden: bool) -> list[FunFact]:
-    """Facts from the person's own purchases. Each shows only when the data holds it."""
+def fun_facts(
+    items: Sequence[Purchase], period_days: int, hidden: bool, span: str = "so far this year"
+) -> list[FunFact]:
+    """Facts from the person's own purchases. Each shows only when the data holds it.
+    ``span``: how the period reads after a total ("so far this year", "in October")."""
 
     def m(v: Decimal) -> str:
         return fmt.money(v, hidden=hidden)
@@ -415,7 +442,7 @@ def fun_facts(items: Sequence[Purchase], period_days: int, hidden: bool) -> list
             FunFact(
                 "Subscriptions",
                 str(len(subs)),
-                f"{m(sum((s.spent for s in subs), ZERO))} so far this year",
+                f"{m(sum((s.spent for s in subs), ZERO))} {span}",
             )
         )
     biggest = max((p for p in everyday if p.amount > 0), key=lambda p: p.amount, default=None)
@@ -505,35 +532,71 @@ def build_year(
     posted: Sequence[Transaction],
     accounts: Mapping[str, Account],
     hidden: bool = False,
+    month: Month | None = None,
 ) -> YearView:
+    """The year so far, or with ``month`` one month of any year (to today, if it's this one)."""
     posted = [t for t in posted if not t.pending]
-    year = today.year
+    year = month.year if month else today.year
     every = purchases(posted, accounts, date(1900, 1, 1), today)
     first = min((p.txn.posted for p in every), default=None)
-    start = max(date(year, 1, 1), first) if first else date(year, 1, 1)
-    items = [p for p in every if start <= p.txn.posted]
+    if month is None:
+        start = max(date(year, 1, 1), first) if first else date(year, 1, 1)
+        end = today
+    else:
+        start = max(month.first_day, first) if first else month.first_day
+        end = min(month.last_day, today)
+    items = [p for p in every if start <= p.txn.posted <= end]
     total = sum((p.amount for p in items), ZERO)
-    days = (today - start).days + 1
+    days = max(1, (end - start).days + 1)
     by_account: dict[str, Decimal] = defaultdict(lambda: ZERO)
     for p in items:
         account = accounts.get(p.txn.account_id)
         if account is not None and p.amount > 0:
             by_account[account.name] += p.amount
-    compare, note = _compare(posted, accounts, today, first)
+    if month is None:
+        compare, note = _compare(posted, accounts, today, first)
+        year_items = None
+    else:
+        compare, note = None, ""
+        year_items = [p for p in every if p.txn.posted.year == year]
+    period_start = month.first_day if month else date(year, 1, 1)
     return YearView(
         year=year,
         start=start,
-        end=today,
-        records_start=start if first and first > date(year, 1, 1) else None,
+        end=end,
+        records_start=start if first and first > period_start else None,
         total=total,
-        groups=tuple(_group_cards(items, total, year, days, hidden)),
-        facts=tuple(fun_facts(items, days, hidden)),
-        paid_back=_paid_back(posted, start, today),
+        groups=tuple(_group_cards(items, total, year, days, hidden, year_items)),
+        facts=tuple(
+            fun_facts(
+                items,
+                days,
+                hidden,
+                f"in {calendar.month_name[month.month]}" if month else "so far this year",
+            )
+        ),
+        paid_back=_paid_back(posted, start, end),
         refunds=-sum((p.amount for p in items if p.amount < 0), ZERO),
         accounts=tuple(sorted(by_account, key=lambda a: -by_account[a])),
         compare=compare,
         compare_note=note,
+        month=month,
+        so_far=end == today,
     )
+
+
+def spending_months(
+    posted: Sequence[Transaction], accounts: Mapping[str, Account], today: date
+) -> list[Month]:
+    """Months with spending this year and last, newest first: the choices beside the year."""
+    seen = {
+        Month.of(p.txn.posted)
+        for p in purchases(
+            [t for t in posted if not t.pending], accounts, date(today.year - 1, 1, 1), today
+        )
+        if p.amount > 0
+    }
+    return sorted(seen, reverse=True)
 
 
 def basis_note(v: YearView, hidden: bool) -> str:
@@ -554,13 +617,15 @@ def basis_note(v: YearView, hidden: bool) -> str:
 
 
 def year_summary(v: YearView, hidden: bool) -> str:
+    where = f"in {v.name}"
     if v.total <= 0 or not v.groups:
-        return f"No spending recorded in {v.year} yet."
+        return f"No spending recorded {where} yet." if v.so_far else f"No spending {where}."
     top = v.groups[0]
     text = (
-        f"You’ve spent {fmt.money(v.total, hidden=hidden)} in {v.year} so far. "
-        f"{top.name} is the biggest share, at {top.share:.0%}"
-    )
+        f"You’ve spent {fmt.money(v.total, hidden=hidden)} {where} so far. "
+        if v.so_far
+        else f"You spent {fmt.money(v.total, hidden=hidden)} {where}. "
+    ) + f"{top.name} is the biggest share, at {top.share:.0%}"
     if len(v.groups) > 1:
         second = v.groups[1]
         text += f", then {second.name.lower()} at {second.share:.0%}"
