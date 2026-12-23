@@ -45,6 +45,12 @@ _CHECK_SUGGESTIONS = (TxnKind.RENT_BY_CHECK, TxnKind.SPENDING, TxnKind.INVESTMEN
 
 
 P2P = re.compile(r"venmo|zelle|cash ?app|square cash|paypal", re.IGNORECASE)
+# Money sent to a brokerage or retirement provider is investing, linked or not.
+BROKERS = re.compile(
+    r"vanguard|fidelity|schwab|wealthfront|betterment|robinhood|e\*?trade|merrill|"
+    r"ameritrade|tiaa|empower|m1 finance|acorns|stash|sofi invest",
+    re.IGNORECASE,
+)
 
 
 def _provider_kind(txn: Transaction, account: Account) -> TxnKind | None:
@@ -59,6 +65,15 @@ def _provider_kind(txn: Transaction, account: Account) -> TxnKind | None:
         # Money from a person through Venmo, Zelle, Cash App or PayPal: someone paying you
         # back. (Moves between your own accounts were matched as transfers before this.)
         return TxnKind.FRIEND_REPAYMENT
+    if (
+        txn.amount < 0
+        and not account.is_investment
+        and (
+            cat.startswith("TRANSFER_OUT_INVESTMENT_AND_RETIREMENT_FUNDS")
+            or BROKERS.search(f"{txn.merchant} {txn.description}")
+        )
+    ):
+        return TxnKind.INVESTMENT_CONTRIBUTION  # e.g. checking to Vanguard: investing, not spending
     if not cat:
         return None
     if cat.startswith("INCOME"):

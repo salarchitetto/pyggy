@@ -171,7 +171,7 @@ def build_app_snapshot(
     # two people is recognised as one; then keep and split this view's share.
     all_accounts = [a for a in account_repo.list_accounts(db) if a.id not in scope.left_out]
     full = classify(
-        [t for t in ledger.list_transactions(db) if t.account_id not in scope.left_out],
+        _named([t for t in ledger.list_transactions(db) if t.account_id not in scope.left_out]),
         accounts_by_id(all_accounts),
         ledger.list_rules(db),
     )
@@ -496,14 +496,16 @@ def _with_pace(r: Any, money: Any, accounts: Sequence[Any], profile: Any, now: d
     Retirement, When to quit and the year-by-year table all start from the same figure."""
     import dataclasses
 
-    from pyggy.viewmodels.retirement_view import limits_for, monthly_pace
+    from pyggy.viewmodels.retirement_view import checking_to_investments, limits_for, monthly_pace
 
     if r is None or money is None:
         return r
     today = now.astimezone().date()
     limits = limits_for(profile or {}, reference.tax_years(), today)
     by_id = {a.id: a for a in accounts}
-    pace = monthly_pace(list(money.invested.months), by_id, today, limits)
+    pace = monthly_pace(
+        list(money.invested.months), by_id, today, limits, checking_to_investments(money)
+    )
     return dataclasses.replace(r, monthly_default=pace) if pace else r
 
 
@@ -530,6 +532,23 @@ def _expected_paydays(
         for d in pay_dates(freq, max(days), monday, sunday)
         if d not in have and d > max(days)
     ]
+
+
+def _named(txns: Sequence[Transaction]) -> list[Transaction]:
+    """Fill in a category from Plaid's stored code where none was saved (older imports, and
+    transfer codes that now have names), so nothing is "Uncategorized" that Plaid named."""
+    import dataclasses
+
+    from pyggy.connectors.plaid.mapping import category_from_code
+
+    out = []
+    for t in txns:
+        if not t.category and t.provider_category:
+            name = category_from_code(t.provider_category)
+            if name:
+                t = dataclasses.replace(t, category=name)
+        out.append(t)
+    return out
 
 
 def _history_loading(db: Database) -> list[str]:

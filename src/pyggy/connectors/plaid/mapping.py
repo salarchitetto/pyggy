@@ -76,7 +76,46 @@ CATEGORY_NAMES = {
     "GENERAL_MERCHANDISE_ONLINE_MARKETPLACES": "Shopping",
     "GENERAL_MERCHANDISE_CLOTHING_AND_ACCESSORIES": "Shopping",
     "GENERAL_MERCHANDISE_GIFTS_AND_NOVELTIES": "Gifts",
+    # Money out that Plaid calls a transfer but is usually spending, named so it isn't left
+    # "Uncategorized". Moves between your own accounts and investing are kinds, not these.
+    "TRANSFER_OUT_TRANSFER_OUT_FROM_APPS": "Sent to people",
+    "TRANSFER_OUT_WITHDRAWAL": "Cash",
+    "TRANSFER_OUT_TRANSFER_OUT_WITHDRAWAL": "Cash",
+    "TRANSFER_OUT_OTHER_TRANSFER_OUT": "Other money out",
+    "TRANSFER_OUT_TRANSFER_OUT_OTHER_TRANSFER_OUT": "Other money out",
+    "TRANSFER_OUT_WIRE": "Other money out",
+    "TRANSFER_OUT_TRANSFER_OUT_WIRE": "Other money out",
 }
+PRIMARIES = (
+    "FOOD_AND_DRINK",
+    "GENERAL_MERCHANDISE",
+    "HOME_IMPROVEMENT",
+    "MEDICAL",
+    "PERSONAL_CARE",
+    "GENERAL_SERVICES",
+    "GOVERNMENT_AND_NON_PROFIT",
+    "TRANSPORTATION",
+    "TRAVEL",
+    "RENT_AND_UTILITIES",
+    "ENTERTAINMENT",
+    "BANK_FEES",
+    "LOAN_PAYMENTS",
+    "TRANSFER_IN",
+    "TRANSFER_OUT",
+    "INCOME",
+)
+
+
+def category_from_code(code: str) -> str:
+    """A category name from a stored Plaid code (for transactions saved before a name
+    existed). "" when it's a kind (income, transfers between accounts), not a category."""
+    if not code:
+        return ""
+    primary = next((p for p in PRIMARIES if code.startswith(p)), "")
+    name, _ = category_name({"detailed": code, "primary": primary})
+    return name
+
+
 PRIMARY_NAMES = {
     "FOOD_AND_DRINK": "Dining",
     "GENERAL_MERCHANDISE": "Shopping",
@@ -186,6 +225,8 @@ def category_name(pfc: dict[str, Any] | None) -> tuple[str, str]:
     code = detailed or primary
     if detailed in CATEGORY_NAMES:
         return CATEGORY_NAMES[detailed], code
+    if detailed.startswith("TRANSFER_OUT_INVESTMENT"):
+        return "", code  # investing: a kind, not a spending category
     if primary in {"INCOME", "TRANSFER_IN", "TRANSFER_OUT"}:
         return "", code  # these are kinds, not spending categories
     if primary in PRIMARY_NAMES:

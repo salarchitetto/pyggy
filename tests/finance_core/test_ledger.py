@@ -233,3 +233,31 @@ def test_partner_share_capped_at_rent(accounts):
     m = monthly_spending(classify(data, accounts).posted, accounts)[Month(2026, 3)]
     assert m.partner_rent_share_applied == Decimal(1000)
     assert m.real == 0
+
+
+def test_money_to_a_brokerage_is_investing_not_spending(accounts):
+    result = classify(
+        [
+            txn(
+                "chk",
+                D,
+                "-500",
+                "VANGUARD BUY INVESTMENT",
+                id="van",
+                provider_category="TRANSFER_OUT_INVESTMENT_AND_RETIREMENT_FUNDS",
+            ),
+            txn("chk", D, "-250", "FIDELITY TRANSFER", id="fid"),
+        ],
+        accounts,
+    )
+    assert kinds(result)["van"] is TxnKind.INVESTMENT_CONTRIBUTION
+    assert kinds(result)["fid"] is TxnKind.INVESTMENT_CONTRIBUTION
+
+
+def test_plaid_transfer_codes_have_names():
+    from pyggy.connectors.plaid.mapping import category_from_code
+
+    assert category_from_code("TRANSFER_OUT_TRANSFER_OUT_FROM_APPS") == "Sent to people"
+    assert category_from_code("TRANSFER_OUT_WITHDRAWAL") == "Cash"
+    assert category_from_code("TRANSFER_OUT_INVESTMENT_AND_RETIREMENT_FUNDS") == ""
+    assert category_from_code("FOOD_AND_DRINK_GROCERIES") == "Groceries"

@@ -319,10 +319,18 @@ class RetirementPage(HoldingsTabs):
         accounts = {a.account.id: a.account for a in snap.accounts}
         months = list(snap.money.invested.months) if snap.money else []
         from pyggy import reference
-        from pyggy.viewmodels.retirement_view import limits_for
+        from pyggy.viewmodels.retirement_view import checking_to_investments, limits_for
 
         limits = limits_for(snap.profile or {}, reference.tax_years(), r.today)
-        self.view_outlook = ov = build_outlook(r, months, accounts, plan, r.today, limits=limits)
+        self.view_outlook = ov = build_outlook(
+            r,
+            months,
+            accounts,
+            plan,
+            r.today,
+            limits=limits,
+            from_checking=checking_to_investments(snap.money),
+        )
         self.summary.setText(plain_summary(r, o, ov, monthly, growth, hide))
         when = fmt.when_short(r.invested_as_of, snap.generated_at, comma=True)
 

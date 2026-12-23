@@ -19,7 +19,7 @@ from typing import Any
 from finance_core.dates import Month
 
 ZERO = Decimal(0)
-KINDS = ("401(k)", "Employer match", "IRA", "Brokerage", "Other")
+KINDS = ("401(k)", "Employer match", "IRA & brokerage", "Other")
 
 
 @dataclass(frozen=True)
@@ -69,12 +69,20 @@ def _kind_of(acct_id: str, accounts: Mapping[str, Any]) -> str:
     a = accounts.get(acct_id)
     if a is None:
         return "Other"
-    return {"workplace": "401(k)", "ira": "IRA", "taxable": "Brokerage"}.get(account_of(a), "Other")
+    return {"workplace": "401(k)", "ira": "IRA & brokerage", "taxable": "IRA & brokerage"}.get(
+        account_of(a), "Other"
+    )
 
 
 def by_month_and_kind(
-    invested_months: Sequence[Any], accounts: Mapping[str, Any]
+    invested_months: Sequence[Any],
+    accounts: Mapping[str, Any],
+    from_checking: Mapping[Month, Decimal] | None = None,
 ) -> dict[Month, dict[str, Decimal]]:
+    """Money in by month and kind. ``from_checking``: money moved from checking or savings to
+    a brokerage or IRA that month (Vanguard, Fidelity...). A brokerage often shares only a few
+    months of its own history, so each month uses the larger of what it reports and what left
+    the bank for it."""
     out: dict[Month, dict[str, Decimal]] = defaultdict(lambda: defaultdict(lambda: ZERO))
     for m in invested_months:
         for acct, am in m.by_account.items():
@@ -83,6 +91,9 @@ def by_month_and_kind(
                 out[m.month][kind] += am.from_you
             if am.match:
                 out[m.month]["Employer match"] += am.match
+    for month, amount in (from_checking or {}).items():
+        if amount > out[month]["IRA & brokerage"]:
+            out[month]["IRA & brokerage"] = amount
     return out
 
 
@@ -137,10 +148,11 @@ def build_outlook(
     today: date,
     years_ahead: int = 10,
     limits: Mapping[str, Decimal] | None = None,
+    from_checking: Mapping[Month, Decimal] | None = None,
 ) -> Outlook:
     """``plan``: a ``viewmodels.whatif.Plan`` (the sliders and ticks Retirement shows)."""
     r = retirement
-    per_month = by_month_and_kind(invested_months, accounts)
+    per_month = by_month_and_kind(invested_months, accounts, from_checking)
     yearly = annual_pace(per_month, today, limits)
     per_m = {k: (v / 12).quantize(Decimal(1)) for k, v in yearly.items()}
     p = Pace(per_m, len([m for m in per_month if m < Month.of(today)]))
@@ -237,14 +249,27 @@ def limits_for(
     return {"401(k)": k401_employee_limit(ty, age), "IRA": ira}
 
 
+def checking_to_investments(money: Any) -> dict[Month, Decimal]:
+    """Money moved from the bank into brokerages and IRAs, by month (net, never below 0):
+    what went in beyond the 401(k) and match that came out of pay."""
+    out: dict[Month, Decimal] = {}
+    for m in getattr(money, "months", ()):
+        from_pay = m.invested - m.invested_outside_payroll
+        moved = m.into_investments - from_pay
+        if moved > 0:
+            out[m.month] = moved
+    return out
+
+
 def monthly_pace(
     invested_months: Sequence[Any],
     accounts: Mapping[str, Any],
     today: date,
     limits: Mapping[str, Decimal],
+    from_checking: Mapping[Month, Decimal] | None = None,
 ) -> Decimal | None:
     """Investing a month at this year's pace (the figure Retirement and When to quit start at)."""
-    yearly = annual_pace(by_month_and_kind(invested_months, accounts), today, limits)
+    yearly = annual_pace(by_month_and_kind(invested_months, accounts, from_checking), today, limits)
     total = sum(yearly.values(), ZERO)
     return (total / 12).quantize(Decimal(1)) if total > 0 else None
 
