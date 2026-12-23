@@ -10,6 +10,7 @@ Precedence (first one wins):
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 
@@ -43,9 +44,21 @@ _INFLOW_SUGGESTIONS = (
 _CHECK_SUGGESTIONS = (TxnKind.RENT_BY_CHECK, TxnKind.SPENDING, TxnKind.INVESTMENT_CONTRIBUTION)
 
 
+P2P = re.compile(r"venmo|zelle|cash ?app|square cash|paypal", re.IGNORECASE)
+
+
 def _provider_kind(txn: Transaction, account: Account) -> TxnKind | None:
     """Map a Plaid-style category (``PRIMARY`` or ``PRIMARY_DETAILED``) to a kind."""
     cat = txn.provider_category.upper()
+    if (
+        txn.amount > 0
+        and not account.is_investment
+        and P2P.search(f"{txn.merchant} {txn.description}")
+        and not cat.startswith("INCOME")
+    ):
+        # Money from a person through Venmo, Zelle, Cash App or PayPal: someone paying you
+        # back. (Moves between your own accounts were matched as transfers before this.)
+        return TxnKind.FRIEND_REPAYMENT
     if not cat:
         return None
     if cat.startswith("INCOME"):

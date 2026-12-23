@@ -47,6 +47,7 @@ from pyggy.viewmodels.snapshot import AppSnapshot
 log = logging.getLogger(__name__)
 T = TypeVar("T")
 SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000  # decision 1: every 6 hours while open
+HISTORY_CHECK_MS = 5 * 60 * 1000  # while Plaid is still sending a bank's history
 
 
 class MainWindow(QMainWindow):
@@ -195,6 +196,15 @@ class MainWindow(QMainWindow):
         self.sync_banner.setContentsMargins(16, 6, 16, 6)
         self.sync_banner.hide()
         main_lay.addWidget(self.sync_banner)
+        self.history_banner = QLabel("")
+        self.history_banner.setProperty("banner", "info")
+        self.history_banner.setWordWrap(True)
+        self.history_banner.setContentsMargins(16, 6, 16, 6)
+        self.history_banner.hide()
+        main_lay.addWidget(self.history_banner)
+        self.history_timer = QTimer(self)
+        self.history_timer.setSingleShot(True)
+        self.history_timer.timeout.connect(lambda: self.refresh(sync=True))
         from pyggy.ui.ask_panel import AskPanel
 
         self.content_row = QHBoxLayout()
@@ -694,6 +704,7 @@ class MainWindow(QMainWindow):
         if self.homes() != homes_before or assistant_now != assistant_before:
             self._rebuild_sidebar()
         self.sync_banner.hide()
+        self._show_history(result.snapshot)
         self._show_signin(result.snapshot)
         if first:
             QTimer.singleShot(0, self._maybe_first_run)
@@ -720,6 +731,24 @@ class MainWindow(QMainWindow):
         if self._pending_refresh:
             self._pending_refresh = False
             QTimer.singleShot(0, lambda: self.refresh(sync=False))
+
+    def _show_history(self, snapshot: AppSnapshot) -> None:
+        """Plaid sends older history over minutes to hours after a bank is linked. Until it's
+        in, say so plainly (the figures are thin) and check again every few minutes."""
+        banks = list(snapshot.history_loading)
+        if not banks or self.ctx.is_demo:
+            self.history_banner.hide()
+            self.history_timer.stop()
+            return
+        who = banks[0] if len(banks) == 1 else ", ".join(banks[:-1]) + " and " + banks[-1]
+        self.history_banner.setText(
+            f"Plaid is still sending your history from {who}. Until it arrives, budgets, bills "
+            "and Where it went only cover recent weeks. Pyggy checks again every few minutes, "
+            "so you don’t need to do anything."
+        )
+        self.history_banner.show()
+        if not self.history_timer.isActive():
+            self.history_timer.start(HISTORY_CHECK_MS)
 
     def _on_refresh_error(self, message: str, details: str) -> None:
         self._refreshing = False

@@ -111,6 +111,7 @@ class PlaidConnector:
             holdings=tuple(mapping.map_holdings(holdings, fetched_at)),
             investment_transactions=tuple(mapping.map_investment_transactions(inv_txns)),
             warnings=tuple(warnings),
+            history=str(status or ""),
         )
 
     @staticmethod

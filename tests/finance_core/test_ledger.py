@@ -182,9 +182,10 @@ def test_unexplained_inflow_and_checks_need_review(accounts):
         accounts,
     )
     reviewed = {r.transaction_id for r in result.review}
-    assert reviewed == {"v", "ck"}
+    assert reviewed == {"ck"}
     assert kinds(result)["pay"] is TxnKind.INCOME
-    assert kinds(result)["v"] is TxnKind.OTHER_INFLOW
+    # Money in through Venmo is someone paying you back, and counts without asking.
+    assert kinds(result)["v"] is TxnKind.FRIEND_REPAYMENT
 
 
 # --- real spending -----------------------------------------------------------

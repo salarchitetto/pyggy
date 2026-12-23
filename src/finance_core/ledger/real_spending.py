@@ -82,11 +82,13 @@ def monthly_spending(
             continue
         month = Month.of(txn.posted)
         if (
-            txn.kind in (TxnKind.FRIEND_REPAYMENT, TxnKind.PARTNER_RENT_SHARE)
+            txn.kind is TxnKind.PARTNER_RENT_SHARE
             and txn.kind_source is not None
             and txn.kind_source not in (KindSource.USER, KindSource.RULE)
         ):
-            continue  # Pyggy's guess only: nothing counts until the person chooses
+            continue  # a partner's rent share counts once the person says so
+        # Paybacks (Venmo, Zelle and the like) count straight away, guessed or chosen: they
+        # lower spending without anyone having to confirm each one.
         if txn.kind is TxnKind.FRIEND_REPAYMENT:
             friends[month] += txn.amount
             purchase = by_id.get((payback_matches or {}).get(txn.id, ""))

@@ -43,7 +43,7 @@ def test_snapshot_contents(demo_snapshot):
     assert len(s.accounts) == 11
     assert all(r.balance_as_of is not None for r in s.accounts)
     assert len(s.cash_flow) == 12 and str(s.cash_flow[-1].month) == "2026-12"
-    assert len(s.review) == 2 and all(r.needs_review for r in s.review)
+    assert len(s.review) == 1 and all(r.needs_review for r in s.review)
     assert s.transactions[0].txn.posted >= s.transactions[-1].txn.posted  # newest first
     assert any(r.kind_label == "Pending" for r in s.transactions)
     assert s.profile["demo"] is True and s.last_sync is not None

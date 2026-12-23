@@ -36,6 +36,7 @@ class ConnectorResult:
     holdings: tuple[Holding, ...] = ()
     investment_transactions: tuple[InvestmentTransaction, ...] = ()
     warnings: tuple[str, ...] = field(default_factory=tuple)
+    history: str = ""  # Plaid's transactions_update_status: "" when the source doesn't say
 
 
 class Connector(Protocol):

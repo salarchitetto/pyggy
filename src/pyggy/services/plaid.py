@@ -433,7 +433,33 @@ def sync_connection(
         planning.finish_sync_run(db, run, "error", str(exc))
         return SyncOutcome(connection, error=str(exc))
     planning.finish_sync_run(db, run, "ok", f"{summary.transactions} transactions")
+    record_history(db, connection.id, result.history)
     return SyncOutcome(connection, summary)
+
+
+HISTORY_SETTING = "plaid_history"
+HISTORY_DONE = "HISTORICAL_UPDATE_COMPLETE"
+
+
+def record_history(db: Database, connection_id: str, status: str) -> None:
+    """How far Plaid has got sending a bank's history (it arrives over minutes to hours)."""
+    if not status:
+        return
+    seen = dict(planning.get_setting(db, HISTORY_SETTING, {}) or {})
+    seen[connection_id] = status
+    planning.set_setting(db, HISTORY_SETTING, seen)
+
+
+def history_loading(db: Database) -> list[str]:
+    """Banks whose history Plaid is still sending: Pyggy checks again every few minutes."""
+    seen = planning.get_setting(db, HISTORY_SETTING, {}) or {}
+    return sorted(
+        {
+            c.institution or "A bank"
+            for c in account_repo.list_connections(db)
+            if c.connector == "plaid" and seen.get(c.id) and seen[c.id] != HISTORY_DONE
+        }
+    )
 
 
 def sync_all(

@@ -57,7 +57,7 @@ def test_review_queue_has_only_the_intended_items(classified):
     _, result = classified
     by_id = {t.id: t for t in result.posted}
     reasons = sorted(by_id[r.transaction_id].description for r in result.review)
-    assert reasons == ["CHECK 1063", "VENMO CASHOUT"]  # latest check (month 23) untagged
+    assert reasons == ["CHECK 1063"]  # latest check untagged; Venmo counts as a payback
 
 
 def test_card_payments_all_matched(classified):

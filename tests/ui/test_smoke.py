@@ -58,7 +58,7 @@ def test_every_tab_renders_and_errors_are_contained(window):
 def test_demo_title_and_review_badge(window):
     assert "DEMO" in window.windowTitle()
     titles = [window.sidebar.item(r).text() for r in range(window.sidebar.count())]
-    assert "Where it went (2)" in titles
+    assert "Where it went (1)" in titles
 
 
 def test_hide_amounts(window):

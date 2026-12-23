@@ -124,6 +124,7 @@ class AppSnapshot:
     moved: dict[str, int] = field(default_factory=dict)  # joint purchases moved to 1 or 2
     joint_share: Decimal = Decimal("0.5")  # this view's share of joint accounts
     assistant: dict[str, Any] = field(default_factory=dict)  # assistant settings (on/off, model)
+    history_loading: tuple[str, ...] = ()  # banks whose history Plaid is still sending
 
     @property
     def category_names(self) -> list[str]:
@@ -182,6 +183,9 @@ def build_app_snapshot(
     nw = net_worth(accounts, balances, now)
     classification = people_scope.classification(full, scoped_posted, factors, scope)
     end = Month.of(now.date())
+    from pyggy.viewmodels.pay import payroll_configs
+
+    payroll = payroll_configs(db, full.posted, now.astimezone().date())
     matches = payback_matches(
         classification.posted, planning.get_setting(db, "payback_matches", {}) or {}
     )
@@ -190,7 +194,7 @@ def build_app_snapshot(
         by_id,
         end.shift(-(CASH_FLOW_MONTHS - 1)),
         end,
-        planning.list_payroll(db).values(),
+        payroll,
         payback_matches=matches,
     )
     runway = cash_runway(accounts, balances, flows, now)
@@ -207,7 +211,6 @@ def build_app_snapshot(
         property_share=scope.property_share,
     )
     year = now.astimezone().year
-    payroll = list(planning.list_payroll(db).values())
     year_flows = monthly_cash_flow(
         classification.posted,
         by_id,
@@ -431,6 +434,7 @@ def build_app_snapshot(
         left_out=dict(scope.left_out),
         moved=dict(scope.moved),
         assistant=planning.get_setting(db, "assistant", {}) or {},
+        history_loading=tuple(_history_loading(db)),
         joint_share=scope.share if person else people_service.joint_share(db, 1),
         links_by_person=_links_by_person(db),
         joint_pairs=tuple(joint.pairs(db)),
@@ -456,6 +460,7 @@ def build_app_snapshot(
             monthly_spending=runway.monthly_spending,
             savings_apy=Decimal(str(planning.get_setting(db, "savings_apy", "0.04"))),
             now=now,
+            investment_txns=inv_scoped,
         ),
         this_month=this_month,
         owned=property_view,
@@ -481,6 +486,12 @@ def _linked_529(db: Database) -> Decimal | None:
 
     latest = latest_snapshots(snapshots.list_balances(db), utcnow())
     return sum((latest[a.id].current for a in accts if a.id in latest), Decimal(0))
+
+
+def _history_loading(db: Database) -> list[str]:
+    from pyggy.services import plaid as plaid_service
+
+    return plaid_service.history_loading(db)
 
 
 def _goals_with_529(db: Database, person: int | None = None) -> list[dict[str, Any]]:

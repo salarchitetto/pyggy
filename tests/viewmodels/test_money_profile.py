@@ -75,10 +75,11 @@ def test_marking_a_payback_changes_the_same_total_everywhere():
                 ledger.delete_rule(db, rule.id)
         before = _snap(db)
         row = next(r for r in before.recurring_owed.money_in if "SAM" in r.txn.description)
-        assert row.chosen is None  # only a guess so far: nothing counts yet
-        answer_money_in(db, row.txn, TxnKind.FRIEND_REPAYMENT)
+        assert row.chosen is None  # only a guess so far, but a payback counts straight away
+        # Saying it wasn't a payback puts the amount back into spending, on every tab.
+        answer_money_in(db, row.txn, TxnKind.INCOME)
         after = _snap(db)
-        drop = row.txn.amount
+        drop = -row.txn.amount
         m0, m1 = before.money.months[-1], after.money.months[-1]
         assert m0.spending - m1.spending == drop
         assert before.finances.spent - after.finances.spent == drop

@@ -60,7 +60,9 @@ def build_money_profile(
     today = now.astimezone().date()
     end = Month.of(today)
     months = [end.shift(-i) for i in range(PROFILE_MONTHS - 1, -1, -1)]
-    payroll = list(planning.list_payroll(db).values())
+    from pyggy.viewmodels.pay import payroll_configs
+
+    payroll = payroll_configs(db, posted, today)
     flows = monthly_cash_flow(posted, by_id, months[0], end, payroll, payback_matches=matches)
     k401_acct = next(
         (

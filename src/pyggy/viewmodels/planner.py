@@ -70,6 +70,7 @@ def build_planner(
     monthly_spending: Decimal,
     savings_apy: Decimal,
     now: Any,
+    investment_txns: Sequence[Any] = (),
 ) -> PlannerData:
     month = Month.of(today)
     latest = latest_snapshots(balances, now)
@@ -108,6 +109,23 @@ def build_planner(
             and by_id.get(t.account_id) is not None
             and by_id[t.account_id].type is AccountType.RETIREMENT
             and "401" not in by_id[t.account_id].name
+        ),
+        ZERO,
+    )
+    # IRA contributions as Plaid reports them: deposits inside the IRA account itself.
+    from finance_core.invested import CONTRIBUTION_SUBTYPES
+    from pyggy.viewmodels.whatif import account_of
+
+    ira += sum(
+        (
+            abs(t.amount)
+            for t in investment_txns
+            if t.date.year == today.year
+            and (t.subtype or "").lower() in CONTRIBUTION_SUBTYPES
+            and by_id.get(t.account_id) is not None
+            and by_id[t.account_id].type is AccountType.RETIREMENT
+            and account_of(by_id[t.account_id]) == "ira"
+            and by_id[t.account_id].tax_treatment.value in ("roth", "tax_deferred")
         ),
         ZERO,
     )
