@@ -60,14 +60,11 @@ class AssistantSettingsPage(TabPage):
         self.found = QVBoxLayout()
         where.body.addLayout(self.found)
         where.body.addWidget(button("Look for models again", self._look))
-        where.body.addWidget(
-            label(
-                "Built in: Pyggy downloads one model and runs it itself. Not available in this "
-                "version yet; use Ollama or LM Studio.",
-                muted=True,
-                wrap=True,
-            )
-        )
+        from pyggy.ui.assistant_download import BuiltinChoice
+
+        where.body.addWidget(BuiltinChoice(window))
+        where.body.addWidget(button("Use the built-in model", self._use_builtin))
+        where.body.addWidget(button("Remove the download", self._remove_download))
         lay.addWidget(where)
 
         reads = Card("What it can read")
@@ -180,6 +177,29 @@ class AssistantSettingsPage(TabPage):
                     )
                 )
                 self.found.addLayout(row)
+
+    def _use_builtin(self) -> None:
+        from pyggy.assistant import download as dl
+
+        if not dl.is_ready():
+            self.window_ref.notify("Download the built-in model first.")
+            return
+        self._save(provider="builtin", model=dl.BUILTIN_MODEL.name, enabled=True)
+
+    def _remove_download(self) -> None:
+        from pyggy.assistant import download as dl
+        from pyggy.ui.assistant_download import controller
+
+        ok = QMessageBox.question(
+            self, "Remove the download?", "The built-in model is deleted from this computer."
+        )
+        if ok != QMessageBox.StandardButton.Yes:
+            return
+        controller(self.window_ref).cancel()
+        dl.remove()
+        if self.settings.provider == "builtin":
+            self._save(model="")
+        self.window_ref.notify("The built-in model was removed.")
 
     def _delete_all(self) -> None:
         ok = QMessageBox.question(

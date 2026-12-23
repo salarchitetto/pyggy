@@ -553,3 +553,17 @@ The user accepted recommendations 1–20 with the changes below, and added 21–
 - **Settings, Assistant:** on/off, where it runs (Ollama and LM Studio found, "Use this one"),
   single purchases on or off, how long to keep chats, delete all chats, and what it can't do.
   The main Settings has one switch and a link.
+- **Built-in model:** Qwen 3, 4 billion, Q8 (4.28 GB, Apache 2.0), pinned to commit bc640142
+  with its SHA-256. It's run by llama.cpp (`llama-cpp-python`, the optional `builtin` extra).
+  - That package is published only as source, so it's compiled in the release builds. Ordinary
+    development doesn't need a compiler: `uv sync --extra builtin` to try it.
+  - The download resumes with HTTP range requests on a `.part` file, so it survives quitting,
+    and the file is checked before use. It's the only network use the assistant makes, and it
+    sends nothing about the person.
+  - The model is loaded with its own chat template (`chat_format="chat_template.default"`).
+    llama-cpp-python otherwise guesses "chatml", which drops the lookups. Qwen's
+    `<tool_call>` output is read back into lookups.
+  - Tested on a real Qwen3-4B (Q4) on this laptop's CPU: it asked for the what-if with the
+    right inputs and answered with Pyggy's figures, in about 43 seconds for two rounds.
+  - The self-test checks llama.cpp loads in the frozen app; the PyInstaller spec copies its
+    shared libraries to `llama_cpp/lib`.

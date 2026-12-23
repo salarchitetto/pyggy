@@ -79,7 +79,8 @@ def messages_for(system: str, turns: Sequence[Turn]) -> list[dict[str, Any]]:
         if t.role == "user":
             messages.append({"role": "user", "content": t.text})
         elif t.role == "assistant":
-            m: dict[str, Any] = {"role": "assistant", "content": t.text or None}
+            # "" not None: some chat templates (Qwen 3) can't handle an empty content.
+            m: dict[str, Any] = {"role": "assistant", "content": t.text or ""}
             if t.calls:
                 m["tool_calls"] = [
                     {

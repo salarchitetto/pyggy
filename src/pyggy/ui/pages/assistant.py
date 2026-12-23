@@ -246,14 +246,9 @@ class ChatView(QWidget):
     def _setup_card(self) -> None:
         card = Card("Where should the assistant run?")
         card.body.addWidget(label("You can change this any time in Settings.", muted=True))
-        card.body.addWidget(
-            label(
-                "Built in: Pyggy downloads one model (about 4 GB) and runs it itself. Not "
-                "available in this version yet.",
-                wrap=True,
-                muted=True,
-            )
-        )
+        from pyggy.ui.assistant_download import BuiltinChoice
+
+        card.body.addWidget(BuiltinChoice(self.window_ref))
         self.found = QVBoxLayout()
         card.body.addLayout(self.found)
         self.found.addWidget(label("Looking for Ollama and LM Studio…", muted=True))

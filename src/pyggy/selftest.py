@@ -115,12 +115,23 @@ def check_assets() -> str:
     return f"{len(needed)} files, {len(fonts)} fonts"
 
 
+def check_builtin_model() -> str:
+    """llama.cpp (the built-in assistant model) loads. Its shared libraries must be in the
+    build; the model itself is downloaded later, so it isn't needed here."""
+    import llama_cpp
+
+    info = llama_cpp.llama_print_system_info()
+    text = info.decode() if isinstance(info, bytes) else str(info)
+    return f"llama.cpp {llama_cpp.__version__} ({text.split('|')[0].strip() or 'cpu'})"
+
+
 CHECKS: dict[str, Callable[[], str]] = {
     "qt": check_qt,
     "sqlcipher": check_sqlcipher,
     "keyring": check_keyring,
     "imports": check_imports,
     "assets": check_assets,
+    "builtin-model": check_builtin_model,
 }
 
 

@@ -16,6 +16,11 @@ dependencies = [
     "httpx>=0.27",
 ]
 
+[project.optional-dependencies]
+# The built-in assistant model (llama.cpp). Compiled from source, so it's only in the
+# downloadable apps and for developers who want it: uv sync --extra builtin
+builtin = ["llama-cpp-python>=0.3.16"]
+
 [project.gui-scripts]
 pyggy = "pyggy.__main__:main"
 
@@ -75,7 +80,7 @@ module = "finance_core.*"
 strict = true
 
 [[tool.mypy.overrides]]
-module = ["pyqtgraph.*", "sqlcipher3.*", "keyring.*"]
+module = ["pyqtgraph.*", "sqlcipher3.*", "keyring.*", "llama_cpp.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

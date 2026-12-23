@@ -3,7 +3,12 @@
 # ruff: noqa
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_submodules, copy_metadata
+from PyInstaller.utils.hooks import (
+    collect_data_files,
+    collect_dynamic_libs,
+    collect_submodules,
+    copy_metadata,
+)
 
 ROOT = Path(SPECPATH).parent
 
@@ -14,6 +19,18 @@ datas = [
     (str(ROOT / "src/pyggy/ui/design"), "pyggy/ui/design"),
 ]
 datas += copy_metadata("keyring")  # keyring discovers backends via entry points
+
+# The built-in assistant model (the optional "builtin" extra): llama.cpp loads its shared
+# libraries from llama_cpp/lib by path, so they go there; jinja2 renders the chat template.
+binaries = []
+try:
+    import llama_cpp  # noqa: F401
+
+    binaries += collect_dynamic_libs("llama_cpp")
+    datas += collect_data_files("llama_cpp", include_py_files=False)
+    hiddenimports += collect_submodules("llama_cpp") + ["jinja2"]
+except ImportError:
+    pass  # a build without the extra: Built in says it isn't included
 
 # Qt modules we never use: keeps the bundle small and avoids any web engine.
 excludes = [
@@ -28,6 +45,7 @@ a = Analysis(
     pathex=[str(ROOT / "src")],
     hiddenimports=hiddenimports,
     datas=datas,
+    binaries=binaries,
     excludes=excludes,
     noarchive=False,
 )

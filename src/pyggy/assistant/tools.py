@@ -473,7 +473,10 @@ TOOLS: tuple[Tool, ...] = (
             "the sale is before or after a market move, ask once; use 'after' until told.",
             _schema(
                 {
-                    "market_move_pct": _opt("number", "Stocks move this much, e.g. -20."),
+                    "market_move_pct": _opt(
+                        "number",
+                        "Stocks move this much: negative for a fall (-20), positive for a rise.",
+                    ),
                     "sell": _opt("string", "Ticker of the fund to sell, e.g. VTI."),
                     "sell_share_pct": _opt("number", "How much of it to sell, 0 to 100."),
                     "buy": _opt("string", "Ticker to buy with the money; null keeps it as cash."),

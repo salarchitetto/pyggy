@@ -25,3 +25,9 @@ def test_keyring_roundtrip():
 
 def test_imports():
     assert "tax years 2025-" in selftest.check_imports()
+
+
+def test_builtin_model_check_is_part_of_the_self_test():
+    assert "builtin-model" in selftest.CHECKS
+    pytest.importorskip("llama_cpp")
+    assert selftest.check_builtin_model().startswith("llama.cpp")
