@@ -238,6 +238,9 @@ class MainWindow(QMainWindow):
         self._rebuild_sidebar()
         self.set_auto_sync(self.pref_bool("auto_sync", True))
         self.set_tray(self.pref_bool("tray", False))
+        from pyggy.ui.updates import UpdateController
+
+        self.updates = UpdateController(self)  # app updates: the corner card and Settings
 
     # -- actions --------------------------------------------------------------
     def _build_actions(self) -> None:
@@ -302,6 +305,8 @@ class MainWindow(QMainWindow):
         theme.manager().set_small(self.width() < tokens.size("small_below_width"))
         if hasattr(self, "ask_panel"):
             self.place_ask_panel()
+        if hasattr(self, "updates"):
+            self.updates.place()
 
     # -- Ask about this ----------------------------------------------------------
     def assistant_on(self) -> bool:
@@ -675,6 +680,8 @@ class MainWindow(QMainWindow):
         if self._refreshing:
             self._pending_refresh = True
             return
+        if self.updates.installing:
+            return  # an update is backing up and closing Pyggy: no new sync now
         self._refreshing = True
         self.refresh_action.setEnabled(False)
         if sync and not self.ctx.is_demo:
@@ -731,6 +738,8 @@ class MainWindow(QMainWindow):
         if self._pending_refresh:
             self._pending_refresh = False
             QTimer.singleShot(0, lambda: self.refresh(sync=False))
+        else:
+            self.updates.after_refresh()  # once a day at most, after the morning sync
 
     def _show_history(self, snapshot: AppSnapshot) -> None:
         """Plaid sends older history over minutes to hours after a bank is linked. Until it's
@@ -881,6 +890,7 @@ class MainWindow(QMainWindow):
             return
         self.sync_timer.stop()
         self.background.wait(10_000)
+        self.updates.on_quit()  # "When I close Pyggy": back up and hand over to the helper
         self._remember_last_seen()
         self._tidy_chats(quitting=True)
         self.ctx.close()

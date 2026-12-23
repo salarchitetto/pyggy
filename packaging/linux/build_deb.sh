@@ -14,6 +14,9 @@ rm -rf "$PKG"
 mkdir -p "$PKG/DEBIAN" "$PKG/opt" "$PKG/usr/bin" "$PKG/usr/share/applications" \
   "$PKG/usr/share/icons/hicolor/256x256/apps" "$PKG/usr/share/doc/pyggy"
 cp -a "$SRC" "$PKG/opt/pyggy"
+# A .deb can't update itself: Pyggy shows "Open the download page" (pyggy.updates).
+MARK="$PKG/opt/pyggy/_internal"; [ -d "$MARK" ] || MARK="$PKG/opt/pyggy"
+echo '{"kind": "deb"}' > "$MARK/pyggy-install.json"
 ln -s /opt/pyggy/pyggy "$PKG/usr/bin/pyggy"
 sed 's|^Exec=pyggy$|Exec=/opt/pyggy/pyggy|' packaging/linux/pyggy.desktop \
   > "$PKG/usr/share/applications/pyggy.desktop"

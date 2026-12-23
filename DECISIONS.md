@@ -640,3 +640,88 @@ household's complete data. Fixes:
   this week.
 - **Testing:** `tests/fixtures/sparse_household.py` is a made-up household shaped like a
   first real sync. Screens are checked on it as well as on the sample household.
+
+## App updates (Part 2: free only, no paid signing)
+
+The user approved "whatever option exists where I don't have to pay. This is open source."
+The design is the canvas page "First run and states", note "App updates" and Settings > App
+updates. How to release and sign is in `docs/releasing.md`.
+
+- **Signed manifest, free:** each GitHub release carries `latest.json`, with the version, up
+  to three "What's new" lines (release-note lines starting New or Fixed), a security flag,
+  and each system's download URL, size and SHA-256. Next to it is `latest.json.sig`, an
+  Ed25519 signature of the exact bytes. The app checks it against a public key built into
+  the app (`src/pyggy/updates/keys.py`), so a checksum from the same server never vouches
+  for itself. A version that isn't newer is never offered, and the check is repeated just
+  before installing.
+- **New dependency: `cryptography`** (Apache-2.0/BSD, free and widely used). It was already
+  in the lock file through `keyring` on Linux, and is now a direct dependency for every
+  system.
+- **Two public keys, primary and backup,** so the key can be replaced later. Both are
+  **placeholders** until the maintainer runs `scripts/sign_release.py new-key`. Until then
+  no update verifies, and the daily check logs that and stays quiet. Tests make their own
+  key pair at test time.
+- **The private key** is never in the repo, the app or CI. The maintainer keeps it offline:
+  in a password manager with an offline backup (or in the computer's own password store
+  with `--keyring`). They sign on their own computer after the script has rechecked every
+  download against CI's `SHA256SUMS.txt` and `latest.unsigned.json`. CI only builds the
+  unsigned manifest. Installed copies look only at the latest *published* release, so
+  nothing is offered until it's signed and the pre-release is published.
+- **One version source:** `src/pyggy/__init__.py`. `pyproject.toml` reads it
+  (`dynamic = ["version"]`), and CI stops if the tag doesn't match it.
+- **Privacy:** the check sends only `Pyggy/<version> (<Windows|macOS|Linux>)` in the
+  User-Agent, with a fresh connection and no cookies. A test checks the exact headers.
+  Settings says that GitHub sees the computer's IP address. Checks run only with your own
+  data open, not in the sample household.
+- **Timing:** at most once a calendar day, after a refresh finishes (the morning sync), plus
+  Check now. The Settings switch turns the daily check off. A failed check is logged and
+  nothing is shown; only Check now adds one muted line in Settings. Later = 3 days.
+  Skip = until the next version (offered under "What's new", as in the design). A security
+  fix = "Remind me tomorrow" (1 day), with no Skip. A version skipped earlier is offered
+  again if it's re-released as a security fix.
+- **Never during a sync, import, setup or backup:** the card waits while a refresh is
+  running, any background work is running (imports and backups use it), setup fills the
+  window, or a dialog is open. If one starts while the card is up, the card steps aside.
+- **"Download updates ahead of time"** (from the design, off by default) downloads after
+  the daily check and goes straight to "Ready to restart". It still asks before installing.
+- **How Pyggy was installed:** each build writes `pyggy-install.json`: `windows` and
+  `macos` through the PyInstaller spec (`PYGGY_INSTALL_KIND`), `appimage` and `deb` by
+  their Linux scripts, since both use one PyInstaller folder. No marker means source or
+  unknown. Only Windows, macOS and AppImage update themselves, and only when their folder
+  is writable. Everything else shows "Open the download page".
+- **The backup before installing** goes through the backup module
+  (`storage/backup.snapshot_database`): a full `sqlcipher_export` encrypted with the *same*
+  key, then opened and compared table by table. It isn't a passphrase backup, so a failed
+  update can put it back with a plain file copy, without asking for anything and without
+  writing a new secret anywhere. It lives in the data folder (`updates/backups`), and the
+  latest one is kept.
+- **The helper is the kept copy of the old version** (`updates/previous/<version>`), run as
+  `--apply-update`. It isn't in the way of the install. On Windows it runs from outside the
+  install folder, so the installer can overwrite it. It waits for Pyggy to close, installs,
+  then runs the new version once as `--verify-update`, with no window. The new version must
+  import its screens, pass the SQLCipher self-test, open the database (which runs its
+  database changes), and read every key the old version could (names noted beforehand,
+  never values). Any failure, crash or timeout means the old app and the backup go back,
+  and the old version opens with "The update didn't work".
+- **Locked with a password:** the new version's check can't open the data without the
+  password. It checks the rest, then finishes after unlocking. If its database changes fail
+  then, or it can't read the keys, the kept old copy is started with `--rollback-update`.
+- **Helper stopped part way** (power cut): the next start sees the unfinished plan. On the
+  old version it puts the backup back and says the update didn't work. On the new version
+  it finishes the check after opening. A start while the helper is still working says
+  "Pyggy is updating" and closes.
+- **"When I close Pyggy"** backs up and hands over as Pyggy closes, and doesn't open Pyggy
+  again (the design note). The Windows installer runs with `/VERYSILENT /CURRENTUSER` into
+  the same folder. The last two downloaded installers are kept, so the previous version can
+  be installed again by hand.
+- **macOS** gets `Pyggy-<version>-macos.zip` (made with `ditto`) as a release asset beside
+  the `.dmg`. It's unpacked with `ditto` and swapped with a rename in the same folder.
+  There's no paid Apple signing.
+- **Card states beyond the design:** "There isn’t room for the update" (full disk) and
+  "Pyggy didn’t install this update … couldn’t back up your data first". Both use the
+  design's wording pattern and say that nothing has changed.
+- **Tests** use fakes only: a fake GitHub (offline, cut-off and tampered downloads), fake
+  Windows, macOS and AppImage installs in temporary folders, a fake new version, and a
+  made-up household database. Every failure test checks that the old version is in place,
+  opens with the same rows and note, and that the password-store entries are unchanged.
+  A test-wide guard makes every update check in the test suite fail with "no internet".

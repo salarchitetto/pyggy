@@ -1,6 +1,7 @@
 [project]
 name = "pyggy"
-version = "0.5.1"
+# The version lives in one place, src/pyggy/__init__.py (__version__); see docs/releasing.md.
+dynamic = ["version"]
 description = "Local-first, open-source personal finance desktop app"
 readme = "README.md"
 license = "MIT"
@@ -14,6 +15,8 @@ dependencies = [
     "platformdirs>=4",
     "openpyxl>=3.1",
     "httpx>=0.27",
+    # Checks the Ed25519 signature on app updates (free, widely used, Apache-2.0/BSD).
+    "cryptography>=44",
 ]
 
 [project.optional-dependencies]
@@ -41,6 +44,9 @@ dev = [
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+path = "src/pyggy/__init__.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/finance_core", "src/pyggy"]
@@ -119,6 +125,6 @@ allow_indirect_imports = true
 [[tool.importlinter.contracts]]
 name = "storage and services never import the UI"
 type = "forbidden"
-source_modules = ["pyggy.storage", "pyggy.services", "pyggy.connectors", "pyggy.importers", "pyggy.demo", "pyggy.exporting"]
+source_modules = ["pyggy.storage", "pyggy.services", "pyggy.connectors", "pyggy.importers", "pyggy.demo", "pyggy.exporting", "pyggy.updates"]
 forbidden_modules = ["PySide6", "pyqtgraph", "pyggy.ui", "pyggy.viewmodels"]
 allow_indirect_imports = true

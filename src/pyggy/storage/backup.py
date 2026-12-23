@@ -23,7 +23,7 @@ import sqlcipher3
 
 from pyggy import __version__
 from pyggy.storage.codec import to_ts, ts
-from pyggy.storage.db import Database, connect, utcnow
+from pyggy.storage.db import Database, _raw_key_pragma, connect, utcnow
 from pyggy.storage.migrations import LATEST_VERSION, apply_migrations, current_version
 from pyggy.storage.secrets import TOKEN_PREFIX, SecretStore
 
@@ -176,3 +176,59 @@ def restore_backup(
     finally:
         db.close()
     return info
+
+
+# -- the backup taken just before an app update ---------------------------------------------
+def snapshot_database(db: Database, destination: Path, key_hex: str) -> None:
+    """Copy the whole database to ``destination``, encrypted with the same key.
+
+    Used before an app update. Unlike a passphrase backup it can be put back by a plain file
+    copy, so a failed update can restore it without asking for anything, and no new secret is
+    written anywhere. The key stays where it is (keychain or password).
+    """
+    _raw_key_pragma(key_hex)  # validates: 64 hex characters only
+    tmp = destination.with_name(destination.name + ".partial")
+    tmp.unlink(missing_ok=True)
+    db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    db.execute("ATTACH DATABASE ? AS snap KEY ?", (str(tmp), f"x'{key_hex}'"))
+    try:
+        db.execute("SELECT sqlcipher_export('snap')")
+    finally:
+        db.execute("DETACH DATABASE snap")
+    os.replace(tmp, destination)
+    from pyggy.paths import make_private
+
+    make_private(destination)
+
+
+def verify_snapshot(snapshot: Path, key_hex: str, expected: dict[str, int]) -> None:
+    """Open the snapshot and check it: integrity, and the same rows in every table."""
+    from pyggy.storage.migrations import table_counts
+
+    db = connect(snapshot, key_hex, migrate=False)
+    try:
+        result = db.execute("PRAGMA integrity_check").fetchone()[0]
+        if result != "ok":
+            raise RuntimeError(f"the backup failed its integrity check: {result}")
+        counts = table_counts(db.conn)
+    finally:
+        db.close()
+    if counts != expected:
+        raise RuntimeError("the backup doesn't hold the same rows as the database")
+
+
+def restore_snapshot(snapshot: Path, target: Path) -> None:
+    """Put an update snapshot back as the database. The snapshot itself is kept."""
+    if not snapshot.is_file():
+        raise FileNotFoundError(snapshot)
+    tmp = target.with_name(target.name + ".restoring")
+    tmp.unlink(missing_ok=True)
+    import shutil
+
+    shutil.copyfile(snapshot, tmp)
+    for suffix in ("-wal", "-shm"):
+        Path(f"{target}{suffix}").unlink(missing_ok=True)
+    os.replace(tmp, target)
+    from pyggy.paths import make_private
+
+    make_private(target)

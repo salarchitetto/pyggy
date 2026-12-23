@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build dist/Pyggy-<version>.dmg (drag Pyggy into Applications) from build/dist/Pyggy.app.
+# Build dist/Pyggy-<version>.dmg (drag Pyggy into Applications) from build/dist/Pyggy.app,
+# and dist/Pyggy-<version>-macos.zip, the same app for app updates.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -30,3 +31,9 @@ OUT="dist/Pyggy-$VERSION.dmg"
 rm -f "$OUT"
 hdiutil create -volname "Pyggy $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$OUT" >/dev/null
 echo "Built $OUT"
+
+# The same app as a zip, for app updates: Pyggy unpacks it with ditto and swaps Pyggy.app.
+ZIP="dist/Pyggy-$VERSION-macos.zip"
+rm -f "$ZIP"
+ditto -c -k --keepParent "$APP" "$ZIP"
+echo "Built $ZIP"

@@ -253,6 +253,12 @@ class StartWindow(QWidget):
             self.error.setText("That password didn’t open it. Check it and try again.")
             self.password.selectAll()
             return
+        except Exception as exc:  # after an update: its database changes failed
+            from pyggy.ui.updates import go_back
+
+            if go_back(self, f"{type(exc).__name__}: {exc}"):
+                return
+            raise
         if ctx is not None:
             self.password.clear()
             self.unlocked.emit(ctx)
