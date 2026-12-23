@@ -104,7 +104,8 @@ def checking_forecast(
         account = accounts.get(b.account_id)
         if b.stopped or not today < b.next_due <= end or account is None or not account.is_cash:
             continue
-        how = "you pay" if "card" in b.name.lower() else "autopay"
+        card = "card" in b.name.lower() or b.key.startswith("CARD:")
+        how = "you pay" if card else "autopay"
         events.append(Event(b.next_due, b.name, how, -b.amount))
     events += [Event(d, n, "income", a) for d, n, a in income]
     events += [Event(d, n, "investing", a) for d, n, a in investing]

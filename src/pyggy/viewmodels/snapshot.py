@@ -807,6 +807,7 @@ def _recurring_owed(
         spending=spending.get(Month.of(today)),
         pooled=pooled,
         partner_name=str((partner or {}).get("name") or ""),
+        history=spending,
     )
 
 

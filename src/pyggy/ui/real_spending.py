@@ -7,13 +7,11 @@ remembered by sender and amount, and Pyggy asks before applying it to earlier on
 
 from __future__ import annotations
 
-from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING, Any
 
 from PySide6.QtWidgets import (
     QHBoxLayout,
     QInputDialog,
-    QLineEdit,
     QMessageBox,
     QPushButton,
     QVBoxLayout,
@@ -24,7 +22,6 @@ from finance_core.ledger.real_spending import payback_candidates
 from finance_core.models import Transaction, TxnKind
 from pyggy.services.review import answer_money_in, same_sender_and_amount, undo_answer
 from pyggy.storage.db import Database
-from pyggy.storage.repos import owed as owed_repo
 from pyggy.storage.repos import planning
 from pyggy.ui.pages.common import make_table
 from pyggy.ui.pages.investing import _fit, _item
@@ -259,137 +256,3 @@ class RealSpendingCard(Card):
                 undo_answer(db, i)
 
         self.window_ref.write(work, "Cleared. Nothing counts until you choose again.")
-
-
-class RecurringOwed(QWidget):
-    """This month → Recurring and owed."""
-
-    def __init__(self, window: MainWindow) -> None:
-        super().__init__()
-        self.window_ref = window
-        self.snapshot: AppSnapshot | None = None
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(8)
-        row = QHBoxLayout()
-        row.setSpacing(8)
-        self.rec = Card("Recurring")
-        self.rec_note = label("", muted=True, wrap=True)
-        self.rec.body.addWidget(self.rec_note)
-        self.rec_table = make_table(["Charge", "How often", "Amount", "Last", "Next", "Status"])
-        self.rec.body.addWidget(self.rec_table)
-        self.rec.body.addWidget(
-            label(
-                "“Stopped” means a charge didn’t come when expected, and the one after didn’t "
-                "either.",
-                muted=True,
-                wrap=True,
-            )
-        )
-        self.owe = Card("Who owes you")
-        self.owe.add_header_widget(button("Add", self._add))
-        self.owe_rows = QVBoxLayout()
-        self.owe.body.addLayout(self.owe_rows)
-        self.owe.body.addWidget(
-            label("What people owe you is never added to net worth.", muted=True, wrap=True)
-        )
-        row.addWidget(self.rec, 3)
-        row.addWidget(self.owe, 2)
-        lay.addLayout(row)
-        self.real = RealSpendingCard(window)
-        lay.addWidget(self.real)
-
-    def show_view(self, snapshot: AppSnapshot, hide: bool) -> None:
-        self.snapshot = snapshot
-        v = snapshot.recurring_owed
-        if v is None:
-            return
-        self.rec_note.setText(
-            f"Repeats each month: {fmt.money(v.each_month, hidden=hide)}. Yearly and quarterly "
-            "charges are spread across months; stopped ones are left out."
-        )
-        self.rec_table.setRowCount(len(v.recurring))
-        accounts = {a.account.id: a.account for a in snapshot.accounts}
-        for i, r in enumerate(v.recurring):
-            paid_from = accounts.get(r.account_id)
-            cells = [
-                (snapshot.mark(paid_from) if paid_from else "") + r.name,
-                r.how_often,
-                fmt.thousands_cents(r.amount, hidden=hide),
-                f"{r.last:%b} {r.last.day}",
-                f"{r.next:%b} {r.next.day}" if r.next else "–",
-                r.status,
-            ]
-            for c, text in enumerate(cells):
-                self.rec_table.setItem(i, c, _item(text, c == 2, c in (3, 4, 5)))
-        _fit(self.rec_table, len(v.recurring))
-        _clear(self.owe_rows)
-        if not v.owed:
-            self.owe_rows.addWidget(label("Nobody owes you anything right now.", muted=True))
-        for o in v.owed:
-            self.owe_rows.addWidget(self._owe_row(o, hide))
-        self.real.show_view(snapshot, hide)
-
-    def _owe_row(self, row: Any, hide: bool) -> QWidget:
-        o = row.owed
-        w = QWidget()
-        lay = QHBoxLayout(w)
-        lay.setContentsMargins(0, 2, 0, 2)
-        paid = o.paid_at is not None
-        lay.addWidget(
-            label(
-                f"<b>{o.who}</b> · {fmt.money(o.amount, hidden=hide)}"
-                + ("  ✓ paid" if paid else "")
-                + (f"<br><span style='color:gray'>{o.note}</span>" if o.note else ""),
-                wrap=True,
-            ),
-            1,
-        )
-        if not paid and row.suggested is not None:
-            t = row.suggested
-            lay.addWidget(
-                button(
-                    f"Is {t.posted:%b} {t.posted.day} them?",
-                    self._payer(o.id, t),
-                )
-            )
-        if not paid:
-            lay.addWidget(button("Mark paid", self._payer(o.id, None)))
-        lay.addWidget(button("Remove", self._remover(o.id)))
-        return w
-
-    def _payer(self, owed_id: str, txn: Transaction | None) -> Any:
-        return lambda: self._paid(owed_id, txn)
-
-    def _remover(self, owed_id: str) -> Any:
-        return lambda: self._remove(owed_id)
-
-    def _add(self) -> None:
-        who, ok = QInputDialog.getText(self, "Who owes you", "Who?")
-        if not ok or not who.strip():
-            return
-        what, _ok = QInputDialog.getText(self, "Who owes you", "What for?")
-        amount_text, ok = QInputDialog.getText(
-            self, "Who owes you", "How much?", QLineEdit.EchoMode.Normal
-        )
-        if not ok:
-            return
-        try:
-            amount = Decimal(amount_text.replace("$", "").replace(",", "").strip())
-        except InvalidOperation:
-            QMessageBox.warning(self, "Who owes you", "Type an amount, like 42.50.")
-            return
-        self.window_ref.write(
-            lambda db: owed_repo.add(db, who, amount, what or ""), f"Added {who.strip()}."
-        )
-
-    def _paid(self, owed_id: str, txn: Transaction | None) -> None:
-        def work(db: Database) -> None:
-            owed_repo.mark_paid(db, owed_id, txn.id if txn else None)
-            if txn is not None:  # and mark it "Paying me back" in Real spending
-                answer_money_in(db, txn, TxnKind.FRIEND_REPAYMENT)
-
-        self.window_ref.write(work, "Crossed off.")
-
-    def _remove(self, owed_id: str) -> None:
-        self.window_ref.write(lambda db: owed_repo.remove(db, owed_id), "Removed.")

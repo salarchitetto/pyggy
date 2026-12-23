@@ -45,6 +45,7 @@ class Bill:
     account_id: str
     last_paid: date
     stopped: bool  # a regular bill that has missed its usual date by a wide margin
+    key: str = ""  # the payee it was grouped by (payee_key, or CARD:{id} for a card payment)
 
 
 def _display_name(txn: Transaction, accounts: Mapping[str, Account]) -> str:
@@ -145,7 +146,9 @@ def find_bills(
         while next_due <= today and not stopped:  # late or paid another way: roll forward
             next_due = _advance(next_due, cadence, round(typical))
         name = names.get(key) or _display_name(last, accounts)
-        bills.append(Bill(name, next_due, amount, cadence, last.account_id, last.posted, stopped))
+        bills.append(
+            Bill(name, next_due, amount, cadence, last.account_id, last.posted, stopped, key)
+        )
     return sorted(bills, key=lambda b: b.next_due)
 
 

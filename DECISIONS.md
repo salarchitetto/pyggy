@@ -690,3 +690,41 @@ household's complete data. Fixes:
   a place paid only once). When history starts after January 1 of last year, the
   comparison starts a year after the first full month, so both stretches are complete;
   with less than that it says so.
+
+## This month, redesigned (canvas "This month", "ThisMonthRecurring")
+
+- **Budget view:**
+  - Three tiles: "{Month} spending so far" (through today, and what's left of the budget),
+    "On pace to finish {Month} at" with a thin bar against the budget, and "Lowest checking
+    balance ahead" with the day it's reached. Until a full month of history is in, the tiles
+    say the budget comes later and the bar is hidden.
+  - "Cash-flow calendar · next 30 days": checking as a step line, a green dot for money in
+    and a red one for money out, and the list of what's expected underneath.
+  - "How the pace is worked out": spent so far, rent already paid, bills already paid, the
+    everyday spending rate a day, bills still to come, everyday spending for the days left,
+    and the projected total. Rent and bills count once, so rent early in the month doesn't
+    inflate the daily rate. Spending is after money paid back, as everywhere else.
+  - Spending through the month and By category stay underneath; the category "Pace, est."
+    column went, since the projected total is now worked out this way.
+- **The pace on this tab** is spent + bills still due this month + the everyday rate × days
+  left (`finance_core/month_ahead.py`). It works from the first week of real data, where the
+  older "typical rest of month from past months" needs months of history. The Finances tab
+  still uses the older figure; the two should be brought together.
+- **The forecast** (shared with Finances and Today):
+  - paychecks come from how often you're paid once two are seen, when there aren't enough
+    for a regular series ("Paycheck (est. date)");
+  - a card paid from checking is expected a month after its last payment, for what's on the
+    card now ("balance now, est.");
+  - the lowest point counts today's balance, so it's never above what's in checking now.
+- **Recurring and owed:**
+  - "Recurring charges audit": each repeating charge with a plain type (Phone, Gym, Music,
+    from Plaid's category, else Pyggy's), Active / Yearly / Stopped, last charge, next
+    (est.), this year's total × times, and about how much a month. The badge totals active
+    charges a month and a year. Two or more active charges of a type where one is usual
+    (phone, internet, gym, music, streaming, insurance, utilities) get a note.
+  - "Friend IOU tracker": who, for what and how much, typed in place, stored in the existing
+    `owed` table; money in for the same amount is offered as "Is {date} them?".
+  - "Paid back by friends": paybacks by month from the real-spending figures, from the first
+    month with one (six months at least).
+- **Colours:** money in and out use a green and a red tuned for each mode, kept in
+  `ui/charts_month.py`; the palette has neither.
