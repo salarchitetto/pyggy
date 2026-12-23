@@ -77,6 +77,9 @@ def _t(tid, acct, day, amount, name, cat, merchant=""):
         "FOOD_AND_DRINK",
         "RENT_AND_UTILITIES",
         "GENERAL_MERCHANDISE",
+        "GENERAL_SERVICES",
+        "HOME_IMPROVEMENT",
+        "PERSONAL_CARE",
         "LOAN_PAYMENTS",
         "TRANSFER_IN",
         "TRANSFER_OUT",
@@ -96,7 +99,125 @@ def _t(tid, acct, day, amount, name, cat, merchant=""):
     )
 
 
-def load(db, today: date, *, card: bool = False, history_done: bool = False) -> None:
+def year_of_spending(today: date) -> dict[str, list[Transaction]]:
+    """Two years of made-up everyday spending on the card and in checking, as if the full
+    history had arrived: groceries, eating out, coffee, an online store with returns, rides
+    and transit, trips, a one-off furniture buy, bills and Venmo paybacks. This year eats
+    out and travels a little more than last year. Every merchant here is invented."""
+    import random
+
+    rng = random.Random(7)  # noqa: S311 - made-up data, not security
+    card: list[Transaction] = []
+    chk: list[Transaction] = []
+    start = date(today.year - 2, today.month, 1) + timedelta(days=40)
+    end = today - timedelta(days=31)  # the last month is already in the base fixture
+    n = 0
+
+    def add(rows, acct, day, amount, cat, merchant):
+        nonlocal n
+        n += 1
+        sign = "" if amount > 0 else "-"
+        rows.append(
+            _t(f"yr{n}", acct, day, f"{sign}{abs(amount):.2f}", merchant.upper(), cat, merchant)
+        )
+
+    weekly = [
+        ("FOOD_AND_DRINK_GROCERIES", ("Fresh Market Co", "Valley Foods"), 1.0, (45, 140)),
+        (
+            "FOOD_AND_DRINK_RESTAURANT",
+            ("Noodle House", "Harbor Tavern", "Garden Taqueria", "Sunset Diner"),
+            1.6,
+            (22, 85),
+        ),
+        ("FOOD_AND_DRINK_COFFEE", ("Bean Street Coffee",), 2.0, (4, 7)),
+        ("GENERAL_MERCHANDISE_ONLINE_MARKETPLACES", ("Parcel Hub",), 0.8, (12, 110)),
+        ("TRANSPORTATION_PUBLIC_TRANSIT", ("City Transit",), 2.2, (2.9, 2.9)),
+        ("TRANSPORTATION_TAXIS_AND_RIDE_SHARES", ("QuickRide",), 0.4, (14, 38)),
+        ("ENTERTAINMENT_SPORTING_EVENTS", ("Ticket Booth", "Cinema Ten"), 0.25, (15, 90)),
+    ]
+    day = start
+    while day <= end:
+        this_year = day.year == today.year
+        for cat, places, per_week, (lo, hi) in weekly:
+            rate = per_week * (1.25 if this_year and "RESTAURANT" in cat else 1.0)
+            if rng.random() < rate / 7:
+                add(card, "card", day, -rng.uniform(lo, hi), cat, rng.choice(places))
+        if rng.random() < 0.03:
+            add(card, "card", day, rng.uniform(15, 60), weekly[3][0], "Parcel Hub")  # a return
+        if day.day == 2:
+            add(card, "card", day, -65.00, "PERSONAL_CARE_GYMS_AND_FITNESS_CENTERS", "Peak Fitness")
+            add(card, "card", day, -10.99, "ENTERTAINMENT_MUSIC_AND_AUDIO", "TuneBox")
+            add(card, "card", day, -45.00, "RENT_AND_UTILITIES_TELEPHONE", "Signal Mobile")
+        if day.day == 5 and day.month in (1, 7):
+            add(card, "card", day, -412.00, "GENERAL_SERVICES_INSURANCE", "SafeDrive Insurance")
+        if day.day == 9 and day.month % 3 == 0:
+            add(
+                card,
+                "card",
+                day,
+                -rng.uniform(40, 160),
+                "GENERAL_MERCHANDISE_CLOTHING_AND_ACCESSORIES",
+                "Threadworks",
+            )
+        if day.day == 12 and rng.random() < 0.4:
+            add(
+                card,
+                "card",
+                day,
+                -rng.uniform(9, 40),
+                "MEDICAL_PHARMACIES_AND_SUPPLEMENTS",
+                "Corner Pharmacy",
+            )
+        if day.day == 1:
+            add(chk, "chk", day, -2150.00, "RENT_AND_UTILITIES_RENT", "Oakwood Apartments")
+        if day.day == 16:
+            add(
+                chk,
+                "chk",
+                day,
+                -rng.uniform(60, 120),
+                "RENT_AND_UTILITIES_GAS_AND_ELECTRICITY",
+                "City Power",
+            )
+        if day.day == 20 and rng.random() < 0.5:
+            add(chk, "chk", day, rng.uniform(20, 80), "TRANSFER_IN_DEPOSIT", "Venmo")
+        trip_months = (6, 10) if this_year else (8,)
+        if day.month in trip_months and day.day == 10:
+            add(
+                card,
+                "card",
+                day - timedelta(days=30),
+                -rng.uniform(320, 640),
+                "TRAVEL_FLIGHTS",
+                "Skyway Air",
+            )
+            for k in range(4):
+                add(
+                    card,
+                    "card",
+                    day + timedelta(days=k),
+                    -rng.uniform(150, 260),
+                    "TRAVEL_LODGING",
+                    "Lakeside Lodge" if day.month != 10 else "Mountain Inn",
+                )
+        if this_year and day.month == 9 and day.day == 14:
+            add(card, "card", day, -1850.00, "HOME_IMPROVEMENT_FURNITURE", "Oakline Furniture")
+            add(
+                card,
+                "card",
+                day + timedelta(days=3),
+                -86.40,
+                "HOME_IMPROVEMENT_HARDWARE",
+                "Hardware Barn",
+            )
+        day += timedelta(days=1)
+    return {"card": card, "chk": chk}
+
+
+def load(
+    db, today: date, *, card: bool = False, history_done: bool = False, two_years: bool = False
+) -> None:
+    """``two_years`` adds two years of everyday spending (see ``year_of_spending``)."""
     now = min(
         datetime.combine(today, datetime.min.time(), tzinfo=UTC) + timedelta(hours=12),
         datetime.now(UTC) - timedelta(minutes=5),
@@ -293,6 +414,11 @@ def load(db, today: date, *, card: bool = False, history_done: bool = False) -> 
                 for j, (cat, amt, merch) in enumerate(cats):
                     d = today - timedelta(days=30 * m + 3 * j + 1)
                     txns.append(_t(f"cc{m}-{j}", "card", d, amt, merch.upper(), cat, merch))
+        if two_years:
+            extra = year_of_spending(today)
+            txns += [t for t in extra["card"] if cid == "c2"] + [
+                t for t in extra["chk"] if cid == "c4"
+            ]
         store_result(
             db,
             ConnectorResult(

@@ -640,3 +640,32 @@ household's complete data. Fixes:
   this week.
 - **Testing:** `tests/fixtures/sparse_household.py` is a made-up household shaped like a
   first real sync. Screens are checked on it as well as on the sample household.
+
+## Where it went, rebuilt around the year
+
+- **Views:** This year, Against last year, Real spending, This month. This month keeps the
+  category table, every transaction, search and the review flow; its two cards stack when
+  the window is narrow so the list keeps its columns.
+- **This year:**
+  - "Where your money went": one bar of categories with a legend and shares. It covers
+    cards and cash accounts, after merchant refunds and **before** friends paid you back
+    (a payback rarely says what it was for); the note gives the amount paid back. Clicking
+    a category scrolls to its card.
+  - Categories are gathered into broad groups (Groceries, Dining, Coffee and Alcohol are
+    Food & drink; Rent, Utilities and Phone are Rent & utilities, and so on). A category
+    Pyggy doesn't know stays its own group.
+  - Fun facts come only from the person's own purchases and show only when the data holds
+    them: most-visited place (6 or more visits, not bills or transit), orders at the top
+    shop, rides and transit, biggest purchase, coffee runs, meals out, fitness,
+    subscriptions. Six at most.
+  - A card per group: total, share, purchases, a month's pace, January to December (the
+    month in progress dimmer), one computed insight (the split inside the group, one place
+    over half of it, the biggest single item, the months it came in, refunds), the top
+    eight places with counts and "Everything else". Clicking a place opens its purchases.
+  - Groups wear eight fixed colours, stepped for light and dark; later ones are grey.
+- **Against last year:** the same days in both years, before repayments, as paired bars
+  with the change on the right, and three totals: before repayments, after friends paid
+  you back, and everyday spending (no travel, and no one-off purchase of $500 or more at
+  a place paid only once). When history starts after January 1 of last year, the
+  comparison starts a year after the first full month, so both stretches are complete;
+  with less than that it says so.

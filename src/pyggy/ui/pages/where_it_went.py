@@ -1,4 +1,8 @@
-"""Where it went (canvas "Where it went" 1 and 2). Also home of the review queue."""
+"""Where it went. Also home of the review queue.
+
+Views: This year (where the money went, fun facts, a card per category), Against last year
+(paired bars per category and three totals), Real spending, and This month (by category and
+every transaction, with search and the review flow)."""
 
 from __future__ import annotations
 
@@ -6,10 +10,13 @@ import calendar
 from decimal import Decimal
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtWidgets import (
+    QBoxLayout,
+    QGridLayout,
     QHBoxLayout,
     QLineEdit,
+    QScrollArea,
     QStackedWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -19,6 +26,15 @@ from PySide6.QtWidgets import (
 from finance_core.dates import Month
 from pyggy.services.review import apply_answer
 from pyggy.ui.charts import BarStrip
+from pyggy.ui.charts_spending import (
+    CategoryCard,
+    FactBox,
+    MerchantRow,
+    PairedBars,
+    PairRow,
+    Segment,
+    StackedBar,
+)
 from pyggy.ui.dialogs import AnswerDialog
 from pyggy.ui.pages.common import METER_ROLE, MeterDelegate, make_table, selected_key
 from pyggy.ui.pages.investing import _fit, _item
@@ -32,15 +48,20 @@ from pyggy.ui.widgets import (
     ToggleSwitch,
     button,
     label,
+    tag,
 )
 from pyggy.viewmodels import format as fmt
 from pyggy.viewmodels.snapshot import AppSnapshot
-from pyggy.viewmodels.where_it_went import (
-    WhereView,
-    build_where,
-    last_year_summary,
-    where_summary,
+from pyggy.viewmodels.spending_year import (
+    YearView,
+    basis_note,
+    build_year,
+    compare_summary,
+    short_money,
+    signed_share,
+    year_summary,
 )
+from pyggy.viewmodels.where_it_went import WhereView, build_where, where_summary
 
 if TYPE_CHECKING:
     from pyggy.ui.main_window import MainWindow
@@ -56,16 +77,30 @@ class WhereItWentPage(TabPage):
         self.summary = Summary()
         lay.addWidget(self.summary)
         self.stack = QStackedWidget()
-        self.switch = SegmentedSwitch(["This month", "Against last year", "Real spending"])
+        self.switch = SegmentedSwitch(
+            ["This year", "Against last year", "Real spending", "This month"]
+        )
         self.switch.changed.connect(self._switch)
-        self.stack.addWidget(self._month_view())
+        self.cards: dict[str, CategoryCard] = {}
+        self._cards_key: object = None
+        self.stack.addWidget(self._this_year_view())
         self.stack.addWidget(self._year_view())
         from pyggy.ui.real_spending import RealSpendingCard
 
         self.real = RealSpendingCard(window)
         self.stack.addWidget(self.real)
+        self.stack.addWidget(self._month_view())
         lay.addWidget(self.stack)
         lay.addStretch()
+
+    def resizeEvent(self, event: Any) -> None:  # noqa: N802 - Qt API
+        """This month's two cards sit side by side when there's room, else one above the
+        other, so the transaction list keeps all its columns."""
+        super().resizeEvent(event)
+        wide = self.width() >= 1100
+        self.month_row.setDirection(
+            QBoxLayout.Direction.LeftToRight if wide else QBoxLayout.Direction.TopToBottom
+        )
 
     def header_widget(self) -> QWidget | None:
         return self.switch
@@ -73,6 +108,41 @@ class WhereItWentPage(TabPage):
     def _switch(self, index: int) -> None:
         self.stack.setCurrentIndex(index)
         self._render()
+
+    def _this_year_view(self) -> QWidget:
+        page = QWidget()
+        lay = QVBoxLayout(page)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(8)
+        self.mix_card = Card("Where your money went")
+        self.mix_total = tag("")
+        self.mix_card.header.insertWidget(1, self.mix_total)
+        self.mix_card.header.setStretch(0, 0)
+        self.mix_card.header.addStretch(1)
+        self.mix_bar = StackedBar()
+        self.mix_bar.picked.connect(self._jump_to)
+        self.mix_card.body.addWidget(self.mix_bar)
+        self.mix_note = label("", "label", wrap=True)
+        self.mix_card.body.addWidget(self.mix_note)
+        lay.addWidget(self.mix_card)
+        self.facts_card = Card("Fun facts from your spending")
+        grid = QGridLayout()
+        grid.setSpacing(8)
+        self.fact_boxes = [FactBox() for _ in range(6)]
+        for i, box in enumerate(self.fact_boxes):
+            grid.addWidget(box, i // 3, i % 3)
+        for col in range(3):
+            grid.setColumnStretch(col, 1)
+        self.facts_card.body.addLayout(grid)
+        lay.addWidget(self.facts_card)
+        self.cards_host = QWidget()
+        self.cards_grid = QGridLayout(self.cards_host)
+        self.cards_grid.setContentsMargins(0, 0, 0, 0)
+        self.cards_grid.setSpacing(8)
+        self.cards_grid.setColumnStretch(0, 1)
+        self.cards_grid.setColumnStretch(1, 1)
+        lay.addWidget(self.cards_host)
+        return page
 
     def _month_view(self) -> QWidget:
         page = QWidget()
@@ -93,7 +163,8 @@ class WhereItWentPage(TabPage):
         ):
             tiles.addWidget(t, stretch)
         lay.addLayout(tiles)
-        row = QHBoxLayout()
+        row = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self.month_row = row
         row.setSpacing(8)
         self.cat_card = Card("By category")
         self.cat_note = label("", muted=True)
@@ -142,35 +213,20 @@ class WhereItWentPage(TabPage):
         lay = QVBoxLayout(page)
         lay.setContentsMargins(0, 0, 0, 0)
         lay.setSpacing(8)
-        controls = QHBoxLayout()
-        controls.addWidget(label("Compare in", muted=True))
-        self.measure = SegmentedSwitch(["Dollars", "Share of pay"])
-        self.measure.changed.connect(lambda _i: self._render())
-        controls.addWidget(self.measure)
-        controls.addWidget(label("Group", muted=True))
-        self.group = SegmentedSwitch(["Broad", "Detailed"])
-        self.group.changed.connect(lambda _i: self._render())
-        controls.addWidget(self.group)
-        controls.addWidget(label("Period", muted=True))
-        self.period = SegmentedSwitch(["Year so far", "3 months", "This month"])
-        self.period.changed.connect(lambda _i: self._render())
-        controls.addWidget(self.period)
-        controls.addStretch()
-        lay.addLayout(controls)
-        self.cmp_card = Card("")
-        self.cmp = make_table(
-            [
-                "Spent on",
-                "Last year",
-                "This year",
-                "Up or down",
-                "Mostly because",
-                "Purchases",
-                "Average each",
-            ]
-        )
-        self.cmp_card.body.addWidget(self.cmp)
-        self.pay_note = label("", muted=True, wrap=True)
+        self.cmp_card = Card("Against last year")
+        self.cmp_period = tag("")
+        self.cmp_card.header.insertWidget(1, self.cmp_period)
+        self.cmp_card.header.setStretch(0, 0)
+        self.cmp_card.header.addStretch(1)
+        self.pairs = PairedBars()
+        self.cmp_card.body.addWidget(self.pairs)
+        boxes = QHBoxLayout()
+        boxes.setSpacing(8)
+        self.box_before, self.box_after, self.box_everyday = FactBox(), FactBox(), FactBox()
+        for box in (self.box_before, self.box_after, self.box_everyday):
+            boxes.addWidget(box, 1)
+        self.cmp_card.body.addLayout(boxes)
+        self.pay_note = label("", "label", wrap=True)
         self.cmp_card.body.addWidget(self.pay_note)
         lay.addWidget(self.cmp_card)
         self.large_card = Card("Large for your pay")
@@ -197,10 +253,19 @@ class WhereItWentPage(TabPage):
             posted=posted,
             accounts=accounts,
             review_count=len(snap.review),
-            period=self.period.current(),
-            by_merchant=self.group.current() == 1,
             large_share=Decimal(str((snap.assumptions or {}).get("large_share", "0.05"))),
             profile=snap.money,
+        )
+
+    def _year(self) -> YearView | None:
+        snap = self.snapshot
+        if snap is None or snap.finances is None:
+            return None
+        return build_year(
+            today=snap.finances.today,
+            posted=[r.txn for r in snap.transactions],
+            accounts={r.account.id: r.account for r in snap.accounts},
+            hidden=self.ui.hide_amounts,
         )
 
     def _render(self) -> None:
@@ -208,7 +273,8 @@ class WhereItWentPage(TabPage):
         if v is None or self.snapshot is None:
             return
         hide = self.ui.hide_amounts
-        if self.stack.currentIndex() == 2:
+        index = self.stack.currentIndex()
+        if index == 2:
             ro = self.snapshot.recurring_owed
             if ro is not None:
                 back = ro.before - ro.after
@@ -219,12 +285,153 @@ class WhereItWentPage(TabPage):
                 )
             self.real.show_view(self.snapshot, hide)
             return
-        if self.stack.currentIndex() == 0:
+        if index == 3:
             self.summary.setText(where_summary(v, hide))
             self._render_month(v, hide)
+            return
+        y = self._year()
+        if y is None:
+            return
+        if index == 0:
+            self.summary.setText(year_summary(y, hide))
+            self._render_this_year(y, hide)
         else:
-            self.summary.setText(last_year_summary(v, hide))
-            self._render_year(v, hide)
+            self.summary.setText(compare_summary(y, hide))
+            self._render_compare(y, hide)
+            self._render_large(v, hide)
+
+    def _render_this_year(self, y: YearView, hide: bool) -> None:
+        self.mix_card.title.setText(f"Where your money went, {y.year}")
+        self.mix_total.setText(fmt.money(y.total, hidden=hide, cents=True))
+        self.mix_bar.set_segments(
+            [Segment(g.name, g.total, i) for i, g in enumerate(y.groups)], hide
+        )
+        self.mix_note.setText(basis_note(y, hide))
+        facts = list(y.facts)
+        for i, box in enumerate(self.fact_boxes):
+            box.setVisible(i < len(facts))
+            if i < len(facts):
+                box.set(facts[i].title, facts[i].figure, facts[i].detail)
+        self.facts_card.setVisible(bool(facts))
+        key = (y.groups, hide)
+        if key == self._cards_key:
+            return
+        self._cards_key = key
+        for card in self.cards.values():
+            self.cards_grid.removeWidget(card)
+            card.deleteLater()
+        self.cards = {}
+        current = y.end.month - 1
+        for i, g in enumerate(y.groups):
+            card = CategoryCard(g.name, i)
+            card.picked.connect(self._show_merchant)
+            rows = [MerchantRow(m.name, m.count, m.spent) for m in g.merchants]
+            if g.rest:
+                rows.append(MerchantRow("Everything else", g.rest_count, g.rest, rest=True))
+            pace = (
+                f" · ≈{fmt.money(g.per_month, hidden=hide)}/month"
+                if g.per_month is not None
+                else ""
+            )
+            card.set_data(
+                fmt.money(g.total, hidden=hide),
+                f"{g.share:.1%} of spending · {g.purchases} purchase"
+                f"{'s' if g.purchases != 1 else ''}{pace}",
+                g.months,
+                current,
+                y.year,
+                g.insight,
+                rows,
+                hide,
+            )
+            self.cards[g.name] = card
+            self.cards_grid.addWidget(card, i // 2, i % 2)
+
+    def _jump_to(self, name: str) -> None:
+        card = self.cards.get(name)
+        scroll = self.findChild(QScrollArea, "pageScroll")
+        body = scroll.widget() if scroll is not None else None
+        if card is None or scroll is None or body is None:
+            return
+        y = card.mapTo(body, QPoint(0, 0)).y()
+        scroll.verticalScrollBar().setValue(max(0, y - 8))
+
+    def _show_merchant(self, merchant: str) -> None:
+        """Open This month's transaction list, searching for that place."""
+        self.selected_cat = None
+        self.search_box.setText(merchant)
+        self.switch.set_current(3)
+        self._switch(3)
+
+    def _render_compare(self, y: YearView, hide: bool) -> None:
+        c = y.compare
+        has = c is not None and bool(c.lines)
+        self.pairs.setVisible(has)
+        for box in (self.box_before, self.box_after, self.box_everyday):
+            box.setVisible(has)
+        if c is None or not has:
+            self.cmp_card.title.setText(f"{y.year} against {y.year - 1}")
+            self.cmp_period.setVisible(False)
+            self.pay_note.setText(y.compare_note or "Nothing to compare yet.")
+            return
+        self.cmp_card.title.setText(f"{c.year} vs {c.last_year} by category")
+        self.cmp_period.setVisible(True)
+        self.cmp_period.setText(f"{c.period}, before repayments")
+        rows = []
+        for line in c.lines:
+            share = line.change_share
+            rows.append(
+                PairRow(
+                    line.name,
+                    line.last,
+                    line.this,
+                    short_money(line.change, hide, signed=True),
+                    "new" if share is None else signed_share(share),
+                    line.change > 0,
+                )
+            )
+        self.pairs.set_rows(rows, (str(c.last_year), str(c.year)), hide)
+
+        def pair(a: Decimal, b: Decimal) -> str:
+            if hide:
+                return fmt.HIDDEN
+            change = f" ({signed_share(b / a - 1)})" if a > 0 else ""
+            return f"{fmt.money(a)} → {fmt.money(b)}{change}"
+
+        def delta(a: Decimal, b: Decimal) -> tuple[str, str]:
+            d = b - a
+            if a > 0 and abs(d / a) < Decimal("0.03"):
+                return "≈ flat", ""
+            return short_money(d, hide, signed=True), "warn" if d > 0 else ""
+
+        fig, role = delta(c.before_last, c.before_this)
+        self.box_before.set(
+            "Total, before repayments", fig, pair(c.before_last, c.before_this), role
+        )
+        fig, role = delta(c.after_last, c.after_this)
+        back = (
+            f"; paid back {fmt.money(c.paid_back_last, hidden=hide)} → "
+            f"{fmt.money(c.paid_back_this, hidden=hide)}"
+        )
+        self.box_after.set(
+            "After friends paid you back", fig, pair(c.after_last, c.after_this) + back, role
+        )
+        fig, role = delta(c.everyday_last, c.everyday_this)
+        self.box_everyday.set(
+            "Everyday spending (no travel or one-offs)",
+            fig,
+            pair(c.everyday_last, c.everyday_this),
+            role,
+        )
+        self.box_everyday.setToolTip(
+            "Leaves out travel and one-off purchases: $500 or more at a place you paid only "
+            "once in that stretch."
+        )
+        self.pay_note.setText(
+            f"The same days in both years: {c.period}, {c.last_year} and {c.year}. Purchases and "
+            "bills after merchant refunds. Transfers, investing and card payments are never "
+            "counted as spending."
+        )
 
     def _render_month(self, v: WhereView, hide: bool) -> None:
         snap = self.snapshot
@@ -367,36 +574,7 @@ class WhereItWentPage(TabPage):
                 "Saved. Rule remembered." if answer.remember else "Saved.",
             )
 
-    def _render_year(self, v: WhereView, hide: bool) -> None:
-        share = self.measure.current() == 1
-        self.cmp_card.title.setText(f"{v.last_year} against {v.today.year}, same days")
-
-        def show(value: Decimal, pay: Decimal) -> str:
-            if share:
-                return f"{value / pay:.1%}" if pay else "–"
-            return fmt.money(value, hidden=hide)
-
-        rows = list(v.compare)
-        self.cmp.setRowCount(len(rows))
-        for r, g in enumerate(rows):
-            change = g.change
-            cells = [
-                g.name,
-                show(g.last, v.pay_last),
-                show(g.this, v.pay_this),
-                "new" if change is None else f"{'▲' if change > 0 else '▼'} {abs(change):.0%}",
-                g.mostly_because(),
-                f"{g.count_last} → {g.count_this}",
-                fmt.money(g.this / g.count_this, hidden=hide) if g.count_this else "–",
-            ]
-            for col, text in enumerate(cells):
-                self.cmp.setItem(r, col, _item(text, col not in (0, 4)))
-        _fit(self.cmp, len(rows))
-        self.pay_note.setText(
-            f"Take-home: {fmt.money(v.pay_last, hidden=hide)} in {v.last_year}, "
-            f"{fmt.money(v.pay_this, hidden=hide)} in {v.today.year}, against the same days. "
-            "Transfers, investing and card payments are never counted as spending."
-        )
+    def _render_large(self, v: WhereView, hide: bool) -> None:
         self.large_note.setText(
             f"Large means at least 5% of a month’s pay, {
                 fmt.money(v.month_pay * Decimal('0.05'), hidden=hide)
