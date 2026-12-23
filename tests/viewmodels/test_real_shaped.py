@@ -122,3 +122,34 @@ def test_paycheck_settings_from_the_answer(seen):
         )
         is None
     )
+
+
+def test_this_month_pace_cash_flow_and_recurring_audit(tmp_path):
+    snap, today = _snap(tmp_path, card=True, history_done=True)
+    tm = snap.this_month
+    b = tm.breakdown
+    rent_day = today - timedelta(days=21)
+    assert b.spent == tm.finances.spent
+    assert b.rent_paid == (Decimal(2150) if rent_day.month == today.month else 0)
+    assert tm.projected == b.spent + b.bills_to_come + b.everyday_rest
+    assert b.everyday_rest == b.per_day * b.days_left
+    # Two paychecks seen: the next ones come from how often they're paid.
+    pay = [e for e in tm.events if e.how == "income"]
+    assert pay and all(e.item == "Paycheck (est. date)" for e in pay)
+    assert (pay[0].day - today).days <= 14
+    # The card paid from checking once is expected again, for what's on it now.
+    card = [e for e in tm.events if e.how == "you pay"]
+    assert len(card) == 1 and card[0].amount == Decimal("-1840.22")
+    assert len(tm.balances) == 31 and tm.balances[0] == tm.checking_balance
+    _day, low = tm.lowest
+    assert low == min([tm.checking_balance, *(e.balance_after for e in tm.events)])
+    v = snap.recurring_owed
+    by = {r.name: r for r in v.recurring}
+    assert by["Northside Mobile"].kind == "Phone" and by["Northside Mobile"].per_month
+    assert by["Peak Climbing"].status == "stopped" and by["Peak Climbing"].per_month is None
+    assert by["Roadside Club"].status == "yearly"
+    assert by["Roadside Club"].per_month == Decimal("10.75")
+    kinds = {k: set(names) for k, names, _m in v.look_alikes}
+    assert kinds == {"Phone": {"Northside Mobile", "Bluewave Wireless"}}
+    assert v.each_month == sum((r.per_month or 0 for r in v.recurring), Decimal(0))
+    assert any(amount > 0 for _m, amount in v.paid_back[-2:])  # the Venmo paybacks

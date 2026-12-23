@@ -69,6 +69,27 @@ SECURITIES = [
 ]
 
 
+# key, merchant, Plaid category, amount, days before today of the latest charge, how many
+# monthly charges (on the same day each month).
+SUBSCRIPTIONS = [
+    ("tel1", "Northside Mobile", "RENT_AND_UTILITIES_TELEPHONE", "-64.99", 9, 6),
+    ("tel2", "Bluewave Wireless", "RENT_AND_UTILITIES_TELEPHONE", "-35.00", 16, 5),
+    ("gym", "Ironworks Gym", "PERSONAL_CARE_GYMS_AND_FITNESS_CENTERS", "-49.00", 20, 6),
+    ("mus", "Tunebox", "ENTERTAINMENT_MUSIC_AND_AUDIO", "-11.99", 13, 6),
+    ("sw", "CodeShelf", "GENERAL_SERVICES_OTHER_GENERAL_SERVICES", "-9.00", 27, 6),
+    ("climb", "Peak Climbing", "PERSONAL_CARE_GYMS_AND_FITNESS_CENTERS", "-72.00", 100, 4),
+]
+
+
+def _month_back(today: date, back: int, months: int) -> date:
+    """``back`` days before today, then ``months`` calendar months earlier (same day)."""
+    d = today - timedelta(days=back)
+    y, m = d.year, d.month - months
+    while m < 1:
+        y, m = y - 1, m + 12
+    return d.replace(year=y, month=m, day=min(d.day, 28))
+
+
 def _t(tid, acct, day, amount, name, cat, merchant=""):
     from pyggy.connectors.plaid.mapping import category_name
 
@@ -293,6 +314,25 @@ def load(db, today: date, *, card: bool = False, history_done: bool = False) -> 
                 for j, (cat, amt, merch) in enumerate(cats):
                     d = today - timedelta(days=30 * m + 3 * j + 1)
                     txns.append(_t(f"cc{m}-{j}", "card", d, amt, merch.upper(), cat, merch))
+            # Repeating charges for the recurring audit: two phone plans at once, a gym, music,
+            # software, a yearly membership and a gym that stopped. All made up.
+            for key, merch, cat, amt, back, months in SUBSCRIPTIONS:
+                for m in range(months):
+                    d = _month_back(today, back, m)
+                    txns.append(_t(f"{key}{m}", "card", d, amt, merch.upper(), cat, merch))
+            for i, back in enumerate((200, 565)):
+                d = today - timedelta(days=back)
+                txns.append(
+                    _t(
+                        f"club{i}",
+                        "card",
+                        d,
+                        "-129.00",
+                        "ROADSIDE CLUB",
+                        "GENERAL_SERVICES_AUTOMOTIVE",
+                        "Roadside Club",
+                    )
+                )
         store_result(
             db,
             ConnectorResult(

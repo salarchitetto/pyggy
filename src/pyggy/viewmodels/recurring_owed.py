@@ -11,7 +11,8 @@ from decimal import Decimal
 from finance_core.dates import Month
 from finance_core.ledger.real_spending import MonthlySpending, payback_candidates
 from finance_core.models import Account, Transaction, TxnKind
-from finance_core.recurring import Bill, find_bills, monthly_equivalent
+from finance_core.month_ahead import look_alikes, per_month, year_totals
+from finance_core.recurring import Bill, find_bills
 from pyggy.storage.repos.owed import Owed
 
 ZERO = Decimal(0)
@@ -28,6 +29,10 @@ class RecurringRow:
     next: date | None
     status: str  # active, yearly, stopped
     account_id: str = ""  # the account it's paid from, for whose-it-is marks
+    kind: str = ""  # Phone, Gym, Music, ... or its category
+    year_total: Decimal = ZERO  # charged this calendar year
+    year_count: int = 0
+    per_month: Decimal | None = None  # yearly and quarterly spread across months; None: stopped
 
 
 @dataclass(frozen=True)
@@ -64,6 +69,12 @@ class RecurringOwedView:
     after: Decimal
     by_category: tuple[tuple[str, Decimal, Decimal, Decimal], ...]  # name, before, back, after
     ask_partner: bool  # pooled money: never ask about the partner
+    look_alikes: tuple[tuple[str, tuple[str, ...], Decimal], ...] = ()  # type, names, a month
+    paid_back: tuple[tuple[Month, Decimal], ...] = ()  # friends paying you back, by month
+
+    @property
+    def each_year(self) -> Decimal:
+        return self.each_month * 12
 
 
 HOW_OFTEN = {"monthly": "Every month", "quarterly": "Every 3 months", "yearly": "Every year"}
@@ -79,24 +90,52 @@ def build_recurring_owed(
     spending: MonthlySpending | None,
     pooled: bool,
     partner_name: str = "",
+    history: Mapping[Month, MonthlySpending] | None = None,
 ) -> RecurringOwedView:
     bills: list[Bill] = [
         b
         for b in find_bills(posted, accounts, today, min_count=2)
         if not b.name.endswith("Card") and b.name != "Card payment"
     ]
+    totals = year_totals(posted, accounts, today.year)
+    order = {"active": 0, "yearly": 1, "stopped": 2}
     rows = tuple(
-        RecurringRow(
-            b.name,
-            HOW_OFTEN.get(b.cadence, b.cadence),
-            b.amount,
-            b.last_paid,
-            None if b.stopped else b.next_due,
-            "stopped" if b.stopped else ("yearly" if b.cadence == "yearly" else "active"),
-            b.account_id,
+        sorted(
+            (
+                RecurringRow(
+                    b.name,
+                    HOW_OFTEN.get(b.cadence, b.cadence),
+                    b.amount,
+                    b.last_paid,
+                    None if b.stopped else b.next_due,
+                    "stopped" if b.stopped else ("yearly" if b.cadence == "yearly" else "active"),
+                    b.account_id,
+                    totals[b.key].kind if b.key in totals else "",
+                    totals[b.key].total if b.key in totals else ZERO,
+                    totals[b.key].count if b.key in totals else 0,
+                    per_month(b),
+                )
+                for b in bills
+            ),
+            key=lambda r: (order[r.status], -(r.per_month or ZERO), -r.year_total),
         )
-        for b in sorted(bills, key=lambda b: (b.stopped, -b.amount))
     )
+    each_month = sum((r.per_month or ZERO for r in rows), ZERO)
+    by_name = {r.name: r for r in rows}
+    alikes = tuple(
+        (kind, tuple(names), sum((by_name[n].per_month or ZERO for n in names), ZERO))
+        for kind, names in look_alikes([(r.name, r.kind, r.per_month) for r in rows])
+    )
+    paid_back: tuple[tuple[Month, Decimal], ...] = ()
+    if history:
+        now = Month.of(today)
+        months = [
+            (m, history[m].friend_repayments if m in history else ZERO)
+            for m in (now.shift(-i) for i in range(11, -1, -1))
+        ]
+        while len(months) > 6 and not months[0][1]:  # from the first payback, 6 months at least
+            months.pop(0)
+        paid_back = tuple(months)
     since = today - timedelta(days=LOOKBACK_DAYS)
     money_in = []
     for t in posted:
@@ -164,7 +203,7 @@ def build_recurring_owed(
         owed_rows.append(OwedRow(o, match))
     return RecurringOwedView(
         rows,
-        monthly_equivalent(bills),
+        each_month,
         tuple(owed_rows),
         tuple(sorted(money_in, key=lambda r: r.txn.posted, reverse=True)),
         checks,
@@ -172,6 +211,8 @@ def build_recurring_owed(
         after,
         tuple(cats),
         not pooled,
+        alikes,
+        paid_back,
     )
 
 

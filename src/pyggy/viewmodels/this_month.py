@@ -11,6 +11,13 @@ from decimal import Decimal
 from finance_core.budget import category_pace
 from finance_core.forecast import Event, checking_forecast, daily_spending, recurring_flows
 from finance_core.models import Account, AccountType, BalanceSnapshot, Transaction, TxnKind
+from finance_core.month_ahead import (
+    PaceBreakdown,
+    balance_by_day,
+    card_payment_bills,
+    pace_breakdown,
+    paycheck_flows,
+)
 from finance_core.networth import latest_snapshots
 from pyggy.viewmodels import format as fmt
 from pyggy.viewmodels.finances import FinancesView
@@ -26,6 +33,29 @@ class ThisMonthView:
     category_pace: Mapping[str, Decimal]
     checking_balance: Decimal
     events: tuple[Event, ...]
+    breakdown: PaceBreakdown | None = None
+    balances: tuple[Decimal, ...] = ()  # checking at the end of each day, today first
+    checking_names: tuple[str, ...] = ()
+
+    @property
+    def projected(self) -> Decimal:
+        """The month's projected total, as "How the pace is worked out" shows it."""
+        return self.breakdown.projected if self.breakdown else self.finances.pace.projected
+
+    @property
+    def over_by(self) -> Decimal:
+        """Positive: projected over budget by this much."""
+        return self.projected - self.finances.budget
+
+    @property
+    def lowest(self) -> tuple[date, Decimal]:
+        """The lowest checking balance ahead and the day it's reached (today if nothing
+        takes it lower)."""
+        low = (self.today, self.checking_balance)
+        for e in self.events:
+            if e.balance_after < low[1]:
+                low = (e.day, e.balance_after)
+        return low
 
     @property
     def days_left(self) -> int:
@@ -52,8 +82,16 @@ def build_this_month(
     start = sum((latest[a.id].current for a in checking if a.id in latest), ZERO)
     horizon = today + timedelta(days=30)
     income = recurring_flows(posted, by_id, TxnKind.INCOME, today, horizon)
+    income = income or paycheck_flows(posted, by_id, today, horizon)
     investing = recurring_flows(posted, by_id, TxnKind.INVESTMENT_CONTRIBUTION, today, horizon)
-    events = checking_forecast(start, finances.bills, income, investing, by_id, today)
+    owed = {
+        a.id: latest[a.id].current
+        for a in accounts
+        if a.type is AccountType.CREDIT_CARD and not a.archived and a.id in latest
+    }
+    cards = card_payment_bills(posted, by_id, owed, finances.bills, today)
+    bills = [b for b in finances.bills if not b.key.startswith("CARD:")] + cards
+    events = checking_forecast(start, bills, income, investing, by_id, today)
     current = {c.category: c.spent for c in finances.categories}
     pace = category_pace(today, posted, current)
     if "Everything else" in current:
@@ -68,6 +106,9 @@ def build_this_month(
         pace,
         start,
         tuple(events),
+        pace_breakdown(today, finances.spent, posted, by_id, finances.bills),
+        tuple(balance_by_day(start, [(e.day, e.amount) for e in events], today)),
+        tuple(a.name for a in checking),
     )
 
 
@@ -90,7 +131,7 @@ def this_month_summary(view: ThisMonthView, hidden: bool) -> str:
             "appears once Pyggy has a full month of your spending"
         )
     if f.pace.reliable and f.budget_ready:
-        diff = f.pace.difference
+        diff = -view.over_by
         first += (
             f", and are on pace to finish {fmt.money(abs(diff), hidden=hidden)} "
             f"{'under' if diff >= 0 else 'over'} budget, est."
