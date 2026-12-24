@@ -70,7 +70,7 @@ def pid_alive(pid: int | None) -> bool:
         import ctypes
 
         synchronize, wait_timeout = 0x00100000, 0x00000102
-        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined,unused-ignore]
         handle = kernel32.OpenProcess(synchronize, False, pid)
         if not handle:
             return False
