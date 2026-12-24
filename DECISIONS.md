@@ -1160,3 +1160,18 @@ requests past 50.
   the free 50.
 - **What the cap can't cover:** the same key used from another computer, or outside
   Pyggy. Each copy of Pyggy counts only its own requests.
+
+## Buy a home: rent paid by check, town limits, and keeping every home seen (2026-12-24)
+
+- **Rent paid by check** isn't in the Rent category, so with no usual month of Rent
+  purchases, Buy a home's rent was the median of mostly empty months: $0, and so a $0
+  limit. Now the order is: the Rent usual month, then the housing cost given in setup, then
+  the median of Rent purchases. With rent still unknown, the default limit is 28% of the
+  household's gross monthly income, never $0.
+- **Each town's "Your limit"** (the most you could pay there) only needs the limit, down
+  payment, rate and the town's tax rate. It was worked out only when the town had a
+  typical price, so towns without Zillow prices showed "–".
+- **Every sighting of a home is kept:** `listing_history` (migration 8, append-only, in the
+  encrypted database) gets one row per home per search: price, status, days on the market,
+  HOA. `listings` still holds each home as last seen. The migration copies in the homes
+  already saved, as they were last seen. Nothing here leaves the computer.

@@ -152,8 +152,15 @@ class HomeData:
         return HomeInputs(price, down_pct, rate, tax_rate, hoa, self.user_share, self.assumptions)
 
     def monthly_limit(self) -> Decimal:
+        """What a home may cost a month: the limit you set; else 1.4 x today's rent; else,
+        with rent unknown, the lenders' usual 28% of gross monthly income. Never a silent $0
+        while income is known."""
         saved = self.settings.get("monthly_limit")
-        return Decimal(str(saved)) if saved else (self.rent * Decimal("1.4")).quantize(Decimal(100))
+        if saved:
+            return Decimal(str(saved))
+        if self.rent > 0:
+            return (self.rent * Decimal("1.4")).quantize(Decimal(100))
+        return (self.gross_household / 12 * Decimal("0.28")).quantize(Decimal(100))
 
 
 def _emergency_months(profile: Mapping[str, Any]) -> int:
@@ -304,6 +311,7 @@ def build_home(
             monthly = monthly_cost(
                 data.inputs(offer_price(price, over), down, chosen_rate, tax)
             ).total
+        if limit > 0:  # needs no typical price: only the limit, down payment, rate and tax
             limit_price = max_price(limit, down, chosen_rate, tax, assumptions=data.assumptions)
         towns.append(
             TownRow(

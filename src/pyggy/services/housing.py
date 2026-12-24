@@ -101,7 +101,10 @@ def _last_search(db: Database, key: str) -> tuple[datetime, int | None] | None:
 def upsert_listings(
     db: Database, records: Iterable[conn.ListingRecord], source: str, seen_at: datetime
 ) -> None:
+    """Store homes from a search: ``listings`` holds each one as last seen, and
+    ``listing_history`` gains a row per home, so price changes are never lost."""
     now = ts(seen_at)
+    rows = list(records)
     db.executemany(
         "INSERT INTO listings (id, source, address, city, state, zip, price, bedrooms, "
         "bathrooms, square_feet, lot_size, year_built, property_type, hoa_monthly, status, "
@@ -132,7 +135,23 @@ def upsert_listings(
                 now,
                 now,
             )
-            for r in records
+            for r in rows
+        ],
+    )
+    # the history: one row per home per sighting, never changed afterwards
+    db.executemany(
+        "INSERT INTO listing_history (listing_id, seen_at, price, status, days_on_market, "
+        "hoa_monthly) VALUES (?, ?, ?, ?, ?, ?)",
+        [
+            (
+                f"{source}-{r.provider_id}",
+                now,
+                dec(r.price),
+                r.status,
+                r.days_on_market,
+                dec(r.hoa_monthly),
+            )
+            for r in rows
         ],
     )
 

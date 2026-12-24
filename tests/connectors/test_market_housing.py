@@ -343,3 +343,22 @@ def test_the_rentcast_limit_never_goes_past_the_free_50(db):
 
     planning.set_setting(db, "rentcast_cap", 1000)  # saved by an older version
     assert quota.rentcast_cap(db) == 50
+
+
+def test_every_sighting_is_kept_and_cant_be_changed(db, secrets):
+    prices = iter([650000, 625000])
+    transport, _ = recorder(
+        lambda r: httpx.Response(200, json=[{**LISTING, "price": next(prices)}])
+    )
+    clock = Clock()
+    housing.search_town(db, secrets, "Exampletown", "NJ", transport=transport, now=clock)
+    clock.t = NOW + timedelta(days=8)
+    housing.search_town(db, secrets, "Exampletown", "NJ", transport=transport, now=clock)
+    [latest] = housing.list_listings(db, "Exampletown", "NJ")
+    assert latest.record.price == Decimal(625000)  # listings: as last seen
+    seen = db.execute("SELECT price, seen_at FROM listing_history ORDER BY seen_at").fetchall()
+    assert [Decimal(p) for p, _ in seen] == [Decimal(650000), Decimal(625000)]  # the price cut
+    with pytest.raises(Exception, match="append-only"):
+        db.execute("UPDATE listing_history SET price = '1'")
+    with pytest.raises(Exception, match="append-only"):
+        db.execute("DELETE FROM listing_history")

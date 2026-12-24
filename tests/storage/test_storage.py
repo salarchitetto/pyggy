@@ -178,3 +178,24 @@ def test_settings_payroll_and_networth_history(db):
     planning.save_networth_import(db, "old.csv", pts[:1])
     planning.save_networth_import(db, "new.csv", pts)
     assert planning.current_networth_history(db) == pts
+
+
+def test_listing_history_starts_with_the_homes_already_saved(tmp_path, key):
+    """Migration 8 on a database from 0.6.0: each saved home gets its first history row."""
+    from pyggy.storage import migrations as m
+
+    path = tmp_path / "old.db"
+    old = connect(path, key)
+    old.conn.execute("DROP TABLE listing_history")
+    old.conn.execute("DELETE FROM schema_version WHERE version >= 8")
+    old.conn.execute(
+        "INSERT INTO listings (id, source, address, price, status, first_seen_at, last_seen_at) "
+        "VALUES ('rentcast-1', 'rentcast', '1 Example Rd', '500000', 'Active', "
+        "'2026-12-20T00:00:00+00:00', '2026-12-24T00:00:00+00:00')"
+    )
+    old.close()
+    again = connect(path, key)
+    assert current_version(again.conn) == m.LATEST_VERSION
+    rows = again.conn.execute("SELECT listing_id, price, seen_at FROM listing_history").fetchall()
+    assert rows == [("rentcast-1", "500000", "2026-12-24T00:00:00+00:00")]
+    again.close()

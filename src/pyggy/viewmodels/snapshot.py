@@ -413,10 +413,15 @@ def build_app_snapshot(
     # Rent in a usual month, from the same months as Finances' Rent budget; the whole rent
     # when a partner pays part (Finances shows the part you pay). Before Pyggy is sure of
     # Rent, the middle of the last 12 months.
+    # Without a usual month of Rent purchases (rent paid by check isn't in Rent), the
+    # housing cost given in setup comes next, then what Rent purchases there are.
     rents = sorted(m.by_category.get("Rent", Decimal(0)) for m in history[-12:])
     rent = money.household_rent()
     rent_shared = rent is not None and rent != money.normal("Rent")
-    if rent is None:
+    stated = _setup_housing(planning.get_setting(db, "profile", {}) or {})
+    if rent is None and stated:
+        rent, rent_shared = stated, False
+    elif rent is None:
         rent = rents[len(rents) // 2] if rents else Decimal(0)
         rent_shared = any(m.partner_rent_share_applied for m in history[-12:])
     taxable = [
@@ -984,6 +989,15 @@ def _market_status(db: Database, now: datetime) -> MarketStatus:
         home_value_towns=int(row[1] or 0) if row else 0,
         prices_last_date=date.fromisoformat(prices[0]) if prices and prices[0] else None,
     )
+
+
+def _setup_housing(profile: dict[str, Any]) -> Decimal | None:
+    """The monthly housing cost given in setup, if any."""
+    try:
+        value = Decimal(str(profile.get("housing_month") or 0))
+    except ArithmeticError:
+        return None
+    return value if value > 0 else None
 
 
 def _connection_row(db: Database, conn: Connection) -> ConnectionRow:

@@ -457,6 +457,32 @@ UPDATE accounts SET answered_at = created_at WHERE kind IS NOT NULL;
     ),
 )
 
+MIGRATIONS += (
+    Migration(
+        8,
+        "every sighting of a home for sale",
+        """
+-- One row each time a search sees a home: its price, status and days on the market then.
+-- listings keeps the latest; this keeps the history (price cuts, time on the market, when a
+-- home stopped showing up) for later analysis. Append-only, like balances.
+CREATE TABLE listing_history (
+    id INTEGER PRIMARY KEY,
+    listing_id TEXT NOT NULL REFERENCES listings(id),
+    seen_at TEXT NOT NULL,
+    price TEXT,
+    status TEXT NOT NULL DEFAULT '',
+    days_on_market INTEGER,
+    hoa_monthly TEXT
+);
+CREATE INDEX listing_history_listing ON listing_history (listing_id, seen_at);
+-- What was known before this table existed: each home as it was last seen.
+INSERT INTO listing_history (listing_id, seen_at, price, status, days_on_market, hoa_monthly)
+SELECT id, last_seen_at, price, status, days_on_market, hoa_monthly FROM listings;
+"""
+        + _append_only("listing_history"),
+    ),
+)
+
 LATEST_VERSION = MIGRATIONS[-1].version
 
 
