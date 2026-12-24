@@ -428,7 +428,8 @@ QUESTIONS: tuple[Question, ...] = (
         "list_addresses",
         "What are the addresses?",
         "Optional. Add as many as you own. Each is sent to RentCast to estimate its value "
-        "only after you add it.",
+        "only after you add it. RentCast asks for a card even for its free plan; Pyggy stays "
+        "under its free 50 requests a month, so you’re never charged.",
         parent="own",
         when=lambda a: bool(set(a.get("own") or []) & {OWN_HOME, RENTAL}),
     ),
@@ -905,16 +906,14 @@ def hint(qid: str, a: Answers, today: Any) -> str:
         n = len(a.get("towns") or [])
         if not n:
             return "Add at least one, or skip and choose later."
-        use = round(n * 52 / 12)
-        if use > RENTCAST_MONTHLY_CAP:
-            return (
-                f"{n} towns would need more than Pyggy’s {RENTCAST_MONTHLY_CAP} RentCast "
-                "checks a month if each were checked weekly, so Pyggy will check them less "
-                "often."
-            )
+        card = (
+            " To search for homes, RentCast asks for a card even for its free plan. Pyggy "
+            "never goes past the free 50 requests a month, so you’re never charged."
+        )
         return (
-            f"{n} {'town' if n == 1 else 'towns'}, checked once a week. That’s about {use} "
-            f"of the {RENTCAST_MONTHLY_CAP} checks Pyggy allows itself each month."
+            f"{n} {'town' if n == 1 else 'towns'}. Searching them all on Buy a home uses one "
+            f"RentCast request per town, and Pyggy allows itself {RENTCAST_MONTHLY_CAP} a "
+            "month." + card
         )
     if qid == "kids" and a.get("kids") == "Yes":
         return (

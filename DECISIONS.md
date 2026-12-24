@@ -1145,3 +1145,18 @@ Searching meant picking a town, then searching, one town at a time.
   at once, rather than failing once per town.
 - **Homes for sale** shows every town's homes with a Town column. Clicking a town still
   narrows the list to it.
+
+## RentCast never charges (2026-12-24)
+
+RentCast asks for a card even for its free plan (50 requests a month) and charges for
+requests past 50.
+
+- **50 is a hard ceiling.** Pyggy's limit (40 to start) can be set from 0 to 50 and no
+  higher. A higher number saved by an older version is read as 50. Requests are counted
+  over any 31 days, which covers every billing month, and counted before they're sent.
+  One search is one request, with no paging.
+- **Said up front:** the RentCast steps on Connections, the usage note there, and setup's
+  towns and addresses questions all say a card is asked for and that Pyggy keeps under
+  the free 50.
+- **What the cap can't cover:** the same key used from another computer, or outside
+  Pyggy. Each copy of Pyggy counts only its own requests.

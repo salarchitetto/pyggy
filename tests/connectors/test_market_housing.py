@@ -332,3 +332,14 @@ def test_a_key_without_an_active_plan_is_explained(db, secrets):
 def test_search_all_towns_needs_a_key(db):
     with pytest.raises(housing.RentCastNotConfiguredError):
         housing.search_towns(db, MemorySecretStore(), [housing.TownQuery("X", "NJ", {})])
+
+
+def test_the_rentcast_limit_never_goes_past_the_free_50(db):
+    with pytest.raises(ValueError):
+        quota.set_rentcast_cap(db, 51)
+    quota.set_rentcast_cap(db, 50)
+    assert quota.rentcast_cap(db) == 50
+    from pyggy.storage.repos import planning
+
+    planning.set_setting(db, "rentcast_cap", 1000)  # saved by an older version
+    assert quota.rentcast_cap(db) == 50

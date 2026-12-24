@@ -214,7 +214,14 @@ SERVICES = (
         (("API key", RENTCAST_KEY),),
         "Get a free RentCast key",
         "https://app.rentcast.io/app/api",
-        ("Create a RentCast account.", "Copy the key from the API page.", "Paste it here."),
+        (
+            "Create a RentCast account.",
+            "Turn on the free Developer plan. RentCast asks for a card even for the free "
+            "plan, but Pyggy never goes past its 50 requests a month: it stops at 40 in any "
+            "31 days, and the limit can’t be set above 50, so you’re never charged.",
+            "Copy the key from the API page.",
+            "Paste it here.",
+        ),
         "The towns you search, and your home types, price range and fewest bedrooms.",
         "Addresses, prices and sizes of homes for sale.",
     ),
@@ -692,8 +699,9 @@ class ConnectionsPage(TabPage):
             title = f"{u.used} of {u.cap} requests in the last 31 days"
             share = u.used / u.cap if u.cap else 1.0
             note = (
-                "RentCast’s free plan allows 50 a month and bills above that, so Pyggy "
-                "stops at your limit and counts before each request."
+                "RentCast’s free plan allows 50 a month and charges the card on file past "
+                "that. Pyggy counts before every request and stops at your limit, which can’t "
+                "go above 50, so the free plan is never charged."
             )
             if u.next_free_at:
                 note += f" Next one free after {fmt.when_short(u.next_free_at, s.generated_at)}."
@@ -1012,21 +1020,15 @@ class ConnectionsPage(TabPage):
             else quota.RENTCAST_DEFAULT_CAP
         )
         value, ok = QInputDialog.getInt(
-            self, "RentCast limit", "Most requests allowed in any 31 days:", current, 0, 1000
+            self,
+            "RentCast limit",
+            f"Most requests allowed in any 31 days (up to {quota.RENTCAST_FREE}, RentCast’s free "
+            "plan, so you’re never charged):",
+            current,
+            0,
+            quota.RENTCAST_FREE,
         )
         if not ok or value == current:
-            return
-        if (
-            value > 50
-            and QMessageBox.question(
-                self,
-                "RentCast limit",
-                f"{value} is above RentCast's free 50 requests a month. Requests past 50 are "
-                "billed by RentCast to your account. Allow up to "
-                f"{value} anyway?",
-            )
-            != QMessageBox.StandardButton.Yes
-        ):
             return
         self.window_ref.write(
             lambda db: quota.set_rentcast_cap(db, value),

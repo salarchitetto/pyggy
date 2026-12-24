@@ -22,6 +22,7 @@ FRED = "fred"
 
 RENTCAST_WINDOW = timedelta(days=31)  # any billing month fits inside 31 days
 RENTCAST_DEFAULT_CAP = 40  # free plan: 50/month; RentCast bills overage and has no hard cap
+RENTCAST_FREE = 50  # the ceiling: Pyggy never allows more, so the free plan is never billed
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,13 +48,18 @@ class QuotaExceededError(RuntimeError):
 
 
 def rentcast_cap(db: Database) -> int:
-    return int(planning.get_setting(db, "rentcast_cap", RENTCAST_DEFAULT_CAP))
+    """Pyggy's RentCast limit per 31 days. Never above the free 50, even if a higher number
+    was saved by an older version: RentCast bills every request past 50."""
+    saved = int(planning.get_setting(db, "rentcast_cap", RENTCAST_DEFAULT_CAP))
+    return max(0, min(saved, RENTCAST_FREE))
 
 
 def set_rentcast_cap(db: Database, cap: int) -> None:
     """Only ever called from an explicit user action."""
     if cap < 0:
         raise ValueError("cap must be zero or more")
+    if cap > RENTCAST_FREE:
+        raise ValueError(f"cap can't go above RentCast's free {RENTCAST_FREE} a month")
     planning.set_setting(db, "rentcast_cap", cap)
 
 
