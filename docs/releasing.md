@@ -30,9 +30,10 @@ logs "no trusted key is built in yet" and stays quiet.
    uv run python scripts/sign_release.py new-key --out ~/pyggy-keys/pyggy-signing-backup.pem
    ```
 
-   Each command asks for a passphrase to encrypt the key file (use one), writes it readable
-   only by you, and prints the public key. The script refuses to write a key inside the repo
-   folder.
+   Each command asks twice for a passphrase to encrypt the key file (use one), writes it
+   readable only by you, and prints the public key. It also writes the public half beside it
+   as a `.pub` file (`pyggy-signing.pub`), which is safe to read or share. The script refuses
+   to write a key inside the repo folder.
 
    If you'd rather not keep a file, `--keyring` stores the key in your computer's own
    password store, under `pyggy-release-signing`. That is a separate entry from the app's

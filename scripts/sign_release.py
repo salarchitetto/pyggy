@@ -75,6 +75,8 @@ def new_key(args: argparse.Namespace) -> None:
         if out.exists():
             fail(f"{out} exists; not overwriting a key")
         passphrase = getpass.getpass("Passphrase for the key file (empty for none): ")
+        if passphrase and getpass.getpass("Same passphrase again: ") != passphrase:
+            fail("the two passphrases didn't match; nothing was written")
         encryption = (
             serialization.BestAvailableEncryption(passphrase.encode())
             if passphrase
@@ -88,6 +90,10 @@ def new_key(args: argparse.Namespace) -> None:
         with os.fdopen(fd, "wb") as handle:
             handle.write(pem)
         print(f"Wrote the private key to {out} (only you can read it).")
+        pub = out.with_suffix(".pub")
+        if not pub.exists():  # the public half only: safe to read, share or commit
+            pub.write_text(mf.public_key_of(raw) + "\n")
+            print(f"Wrote the public key to {pub}.")
     print("\nPublic key (paste into src/pyggy/updates/keys.py):")
     print(mf.public_key_of(raw))
 
