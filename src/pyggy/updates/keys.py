@@ -4,10 +4,8 @@ Only the *public* halves are here. The private signing key is never in the repo,
 CI: the maintainer keeps it offline (see docs/releasing.md) and signs ``latest.json`` on
 their own computer.
 
-PLACEHOLDERS. Until the maintainer generates the real keys with
-``python scripts/sign_release.py new-key`` and pastes the public halves below, no update can
-be verified, so Pyggy never offers one: the daily check logs "not signed by a trusted key"
-and stays quiet. Tests generate their own key pair at test time.
+The maintainer's real keys, made with ``python scripts/sign_release.py new-key`` on
+2026-12-24. Tests generate their own key pair at test time.
 
 There are two so the key can be replaced later: sign with the primary; if it's ever lost or
 leaked, sign with the backup and ship a release that names a new backup.
@@ -17,8 +15,8 @@ from __future__ import annotations
 
 import base64
 
-PRIMARY_PUBLIC_KEY = "PLACEHOLDER-PRIMARY-ED25519-PUBLIC-KEY"
-BACKUP_PUBLIC_KEY = "PLACEHOLDER-BACKUP-ED25519-PUBLIC-KEY"
+PRIMARY_PUBLIC_KEY = "gPSML+MlK1RdXWf4eiFYGKpJDXZoISUfLyyaXVTG+70="
+BACKUP_PUBLIC_KEY = "2f4DvqPXykzF7MdUqSSBSrcQr3KDqEgNHuTiu5oXduU="
 KEY_BYTES = 32
 
 

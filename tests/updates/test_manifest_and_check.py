@@ -21,14 +21,17 @@ def test_versions_compare():
     assert not versions.is_valid("1.0; rm -rf")
 
 
-def test_placeholder_keys_verify_nothing():
-    """Until the maintainer pastes the real public keys, no update can be verified."""
-    assert builtin.trusted_keys() == ()
-    assert "PLACEHOLDER" in builtin.PRIMARY_PUBLIC_KEY
-    k = make_keys()
+def test_the_built_in_keys_are_real_and_a_stranger_is_refused():
+    """The maintainer's two public keys are built in; anything signed by another key, or
+    with no usable key at all, is never verified."""
+    assert len(builtin.trusted_keys()) == 2
+    assert builtin.decode_key("PLACEHOLDER-PRIMARY-ED25519-PUBLIC-KEY") is None
+    k = make_keys()  # not the maintainer's
     data, sig = signed(k)
     with pytest.raises(mf.UnverifiedError):
         mf.load_verified(data, sig, builtin.trusted_keys())
+    with pytest.raises(mf.UnverifiedError):
+        mf.load_verified(data, sig, ())
 
 
 def test_signature_must_match_a_built_in_key(keys):
@@ -42,7 +45,7 @@ def test_signature_must_match_a_built_in_key(keys):
 
 
 def test_tampered_manifest_is_refused(keys):
-    data, sig = signed(keys, files={"pyggy-0.6.0-x86_64.AppImage": b"real"})
+    data, sig = signed(keys, files={f"pyggy-{NEW}-x86_64.AppImage": b"real"})
     raw = json.loads(data)
     raw["assets"]["appimage"]["sha256"] = "0" * 64  # swap in another file's checksum
     with pytest.raises(mf.UnverifiedError):

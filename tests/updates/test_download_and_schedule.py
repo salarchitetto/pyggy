@@ -10,7 +10,7 @@ from pyggy.updates import download as dl
 from pyggy.updates import manifest as mf
 from pyggy.updates import schedule
 from pyggy.updates.install_kind import Install, can_update_itself, detect
-from tests.updates.conftest import NEW, OLD, FakeGitHub, appimage_bytes, signed
+from tests.updates.conftest import AFTER, NEW, OLD, FakeGitHub, appimage_bytes, signed
 
 NAME = f"pyggy-{NEW}-x86_64.AppImage"
 
@@ -116,7 +116,7 @@ def test_later_is_three_days_skip_is_until_the_next_version():
     assert schedule.should_ask(_m(), OLD, prefs, NOW + timedelta(days=3))
     skipped = schedule.skip(schedule.UpdatePrefs(), _m())
     assert not schedule.should_ask(_m(), OLD, skipped, NOW + timedelta(days=30))
-    assert schedule.should_ask(_m("0.7.0"), OLD, skipped, NOW)  # the next version is offered
+    assert schedule.should_ask(_m(AFTER), OLD, skipped, NOW)  # the next version is offered
 
 
 def test_security_fix_is_one_day_and_cant_be_skipped():

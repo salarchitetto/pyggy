@@ -19,9 +19,9 @@ and no signing service.
 
 ## Once: make the keys
 
-The public keys in `src/pyggy/updates/keys.py` are **placeholders**. Until they're
-replaced, no copy of Pyggy can verify an update, so it never offers one. The daily check
-logs "no trusted key is built in yet" and stays quiet.
+Done on 2026-12-24: the real public keys are in `src/pyggy/updates/keys.py`, and 0.6.0 is
+the first version that carries them. Without usable keys no copy of Pyggy can verify an
+update, so it never offers one. These steps are kept for making new keys later.
 
 1. On your own computer, make two keys: a primary and a backup.
 

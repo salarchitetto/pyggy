@@ -20,6 +20,7 @@ from cryptography.hazmat.primitives.serialization import (
     PublicFormat,
 )
 
+from pyggy import __version__
 from pyggy.storage.db import connect
 from pyggy.storage.keys import new_key
 from pyggy.storage.migrations import table_counts
@@ -28,7 +29,11 @@ from pyggy.updates import apply
 from pyggy.updates import manifest as mf
 from pyggy.updates.check import MANIFEST_URL, SIGNATURE_URL
 
-OLD, NEW = "0.5.1", "0.6.0"
+# The running version and a made-up next one, so these tests keep working after a release.
+OLD = __version__
+_MAJOR, _MINOR = (int(x) for x in OLD.split(".")[:2])
+NEW = f"{_MAJOR}.{_MINOR + 1}.0"
+AFTER = f"{_MAJOR}.{_MINOR + 2}.0"  # the one after NEW
 
 
 @dataclass

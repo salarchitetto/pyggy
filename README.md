@@ -71,7 +71,14 @@ paid Apple or Microsoft certificates, so the warning isn't specific to pyggy:
   and click **Open Anyway** next to Pyggy. You only do this once.
 
 To check a download hasn't been tampered with, compare it against `SHA256SUMS.txt` on the release
-page. Intel Macs and ARM Linux builds aren't available yet; you can
+page.
+
+**Updates.** From 0.6.0 on, Pyggy checks GitHub for a new version once a day and offers it on a
+card. Nothing installs until you click. Every update is checked against a signature made with
+the maintainer's own key (built into the app), and your data is backed up first. If anything
+goes wrong, the old version and your data are put back. Windows, Mac and AppImage installs
+update themselves; `.deb` and source installs get a link to the download page. You can turn the
+check off in **Settings**. Coming from 0.5.x? Install 0.6.0 by hand once. Intel Macs and ARM Linux builds aren't available yet; you can
 [run from source](#run-from-source) on those.
 
 ## You bring your own keys
@@ -99,7 +106,7 @@ files, and type in balances, prices and homes yourself.
 | Service | What pyggy uses it for | What you need to provide | Where to get it | Cost |
 |---|---|---|---|---|
 | **Plaid** | Bank, card and loan balances and transactions | A **client ID** and **secret** from your own Plaid developer account | [Sign up](https://dashboard.plaid.com/signup) · [Pricing and Trial plan](https://plaid.com/pricing/) · [Sandbox (test banks)](https://plaid.com/docs/sandbox/) | Sandbox is free. Real banks: the free Trial plan covers 10 bank logins for the life of your account |
-| **RentCast** | Homes for sale in the towns you watch (Home tab) | An **API key** from your own RentCast account | [RentCast API](https://www.rentcast.io/api) · [Get your key](https://app.rentcast.io/app/api) | Free plan: 50 requests a month. pyggy stops at 40 per rolling 31 days unless you raise the limit |
+| **RentCast** | Homes for sale in the towns you watch (Home tab) | An **API key** from your own RentCast account | [RentCast API](https://www.rentcast.io/api) · [Get your key](https://app.rentcast.io/app/api) | Free plan: 50 requests a month. RentCast asks for a card even for the free plan and charges past 50, so pyggy stops at 40 in any 31 days and the limit can't be set above 50. You're never charged. **Search all towns** on Buy a home uses one request per town |
 | **Tiingo** | Daily prices for the funds and stocks you hold | An **API token** from your own Tiingo account | [Get your token](https://www.tiingo.com/account/api/token) · [Pricing](https://www.tiingo.com/about/pricing) | Free plan is enough for personal use |
 | **FRED** (St. Louis Fed) | The weekly 30-year mortgage rate (Home tab) | An **API key** from your own FRED account | [About FRED API keys](https://fred.stlouisfed.org/docs/api/api_key.html) · [Request a key](https://fredaccount.stlouisfed.org/apikeys) | Free |
 | **Zillow Research** | Typical home values by town (Home tab) | **Nothing.** The public file needs no key | [Zillow Research data](https://www.zillow.com/research/data/) | Free; credited wherever it's shown |
@@ -126,6 +133,10 @@ gets their own 10 logins. Add the second person in setup (**Add another person**
 **Connections → Add another person**. Each bank sign-in is saved with the keys of the person who
 linked it.
 
+- **Linked your partner's bank with your own keys?** On **Connections → Plaid → Linked banks**,
+  the **Whose** menu on each bank sets whose it is: either person, or Joint. Every tab follows
+  it, and new accounts at that bank do too. Account by account, use the **Accounts** tab.
+
 - A **Together / name** switch beside each tab's title shows everything, or one person's
   accounts plus their share of joint ones (half unless you change it in Settings). The two
   views always add up to Together.
@@ -146,7 +157,9 @@ linked it.
 
 - **Native window.** No browser UI, no local web server, no Electron, no embedded webview.
 - **Your data stays on your computer.** Encrypted local database (SQLCipher). No telemetry, no
-  cloud, no accounts.
+  cloud, no accounts. The only request pyggy makes on its own, beyond the services you set up,
+  is the once-a-day update check to GitHub. It sends only the app version and your operating
+  system, and you can turn it off in Settings.
 - **Bring your own keys.** See above. Nothing goes through a server we run, and pyggy never
   scrapes listing sites.
 - **Not financial advice.** Every estimate is labelled "est." and every number shows when its
