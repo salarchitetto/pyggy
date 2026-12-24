@@ -74,10 +74,18 @@ jobs:
           path: dist/*.exe
 
   macos:
-    runs-on: macos-14  # Apple Silicon; pinned: "latest" sat in the queue until cancelled
+    # Apple Silicon, pinned: "latest" sat in the queue until cancelled. GitHub retires old
+    # images (macos-14 went on 2026-11-02), and a retired one fails in a second, with no log.
+    runs-on: macos-15
+    env:
+      # The oldest macOS the app runs on. Without it, llama.cpp is built for the build machine's
+      # own macOS. Keep it the same as LSMinimumSystemVersion in packaging/pyggy.spec.
+      MACOSX_DEPLOYMENT_TARGET: "14.0"
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          cache-suffix: macos-14.0  # never reuse a llama.cpp built for another macOS
       - run: uv sync --locked --extra builtin  # compiles llama.cpp for the built-in model
       - name: Tests (macOS is tested here, not on every push)
         run: uv run pytest

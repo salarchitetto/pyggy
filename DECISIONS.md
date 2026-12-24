@@ -1175,3 +1175,12 @@ requests past 50.
   encrypted database) gets one row per home per search: price, status, days on the market,
   HOA. `listings` still holds each home as last seen. The migration copies in the homes
   already saved, as they were last seen. Nothing here leaves the computer.
+
+## Mac builds: macOS 14 and newer, on a pinned builder (2026-12-24)
+
+- **macOS 14 is the oldest supported Mac.** PySide6 6.12's Mac wheels need it, so the earlier
+  "macOS 12+" was never true for these builds. The app says so itself
+  (`LSMinimumSystemVersion`), and llama.cpp is built for the same version
+  (`MACOSX_DEPLOYMENT_TARGET`), not for whatever the build machine runs.
+- **The builder is pinned to `macos-15`.** GitHub removed `macos-14` on 2026-11-02, which is
+  why 0.6.1 has no Mac download. When GitHub announces the end of `macos-15`, move the pin.

@@ -59,7 +59,7 @@ file for your computer:
 | Your computer | Download | Then |
 |---|---|---|
 | **Windows** 10 or 11 | `Pyggy-Setup-<version>.exe` | Double-click it and follow the steps. No administrator password needed. Pyggy appears in the Start menu. |
-| **Mac** with Apple silicon (M1 or newer), macOS 12+ | `Pyggy-<version>.dmg` | Double-click it, then drag **Pyggy** onto **Applications**. |
+| **Mac** with Apple silicon (M1 or newer), macOS 14+ | `Pyggy-<version>.dmg` | Double-click it, then drag **Pyggy** onto **Applications**. |
 | **Linux**: Ubuntu, Debian, Mint, Pop!_OS (22.04 or newer) | `pyggy_<version>_amd64.deb` | Double-click it and click **Install** in the Software app. |
 | **Linux**: any other distribution | `pyggy-<version>-x86_64.AppImage` | Right-click → Properties → allow running as a program, then double-click. |
 
