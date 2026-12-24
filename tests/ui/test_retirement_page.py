@@ -10,6 +10,7 @@ from PySide6.QtGui import QFontInfo, QMouseEvent
 from PySide6.QtWidgets import QAbstractButton, QApplication, QLabel, QScrollArea, QWidget
 
 from pyggy.context import open_demo_context
+from pyggy.ui import theme
 from pyggy.ui.main_window import MainWindow
 from pyggy.ui.tab_host import UiState
 
@@ -22,7 +23,10 @@ def demo_ctx():
 
 
 @pytest.fixture
-def page(qtbot, tmp_path, demo_ctx):
+def page(qtbot, qapp, tmp_path, demo_ctx):
+    # The app's own font and style, as people see it. Windows test machines have no fonts
+    # without it: every letter is a 12px box, and any page is too wide.
+    theme.manager().install(qapp)
     prefs = QSettings(str(tmp_path / "prefs.ini"), QSettings.Format.IniFormat)
     win = MainWindow(demo_ctx, settings=prefs)
     win.close = lambda: None  # keep the shared demo context alive across tests
@@ -77,6 +81,7 @@ def _widest(scroll):
 
 def test_it_fits_at_1100_without_scrolling_sideways(page):
     QApplication.processEvents()
+    assert QFontInfo(QApplication.font()).family() == "Figtree"
     scroll = page.findChild(QScrollArea, "pageScroll")
     assert scroll.horizontalScrollBar().maximum() == 0, _widest(scroll)
 
