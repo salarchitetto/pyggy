@@ -884,7 +884,7 @@ class HomePage(TabPage):
                 )
             QTimer.singleShot(0, lambda: self.window_ref.refresh(sync=False))
 
-        self.window_ref.read(work, done)
+        self.window_ref.read(work, done, error_title="RentCast didn’t search")
 
     def _add_listing(self) -> None:
         text = ask_text(

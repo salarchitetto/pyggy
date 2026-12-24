@@ -29,7 +29,9 @@ class _Task(QRunnable):
             result = self.fn()
         except Exception as exc:
             log.exception("background task failed")
-            self.signals.failed.emit(f"{type(exc).__name__}: {exc}", traceback.format_exc())
+            # errors written for people (``plain = True``) show as they are, without the type
+            short = str(exc) if getattr(exc, "plain", False) else f"{type(exc).__name__}: {exc}"
+            self.signals.failed.emit(short, traceback.format_exc())
         else:
             self.signals.done.emit(result)
 

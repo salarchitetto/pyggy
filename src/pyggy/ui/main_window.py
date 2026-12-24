@@ -782,7 +782,12 @@ class MainWindow(QMainWindow):
         last = self.snapshot.last_sync
         self.status.setText(fmt.synced_text(last, utcnow()) if last else "Nothing linked yet")
 
-    def read(self, fn: Callable[[Database], T], on_done: Callable[[T], Any]) -> None:
+    def read(
+        self,
+        fn: Callable[[Database], T],
+        on_done: Callable[[T], Any],
+        error_title: str = "Something failed",
+    ) -> None:
         """Run ``fn`` with its own database connection off the UI thread."""
         ctx = self.ctx
 
@@ -790,7 +795,7 @@ class MainWindow(QMainWindow):
             with ctx.open_db() as db:
                 return fn(db)
 
-        self.background.run(task, on_done, lambda msg, _d: self._error("Something failed", msg))
+        self.background.run(task, on_done, lambda msg, _d: self._error(error_title, msg))
 
     def write(self, fn: Callable[[Database], Any], message: str = "Saved.") -> None:
         """Change data off the UI thread, then refresh everything."""

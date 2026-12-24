@@ -80,9 +80,11 @@ def test_whose_menu_sets_a_bank_for_every_tab(qtbot, tmp_path):
     with win.ctx.open_db() as db:
         assert [o for _a, o in acc_repo.owners_at(db, "bank-b")] == [Owner.PERSON_1]
     qtbot.waitUntil(lambda: win.snapshot.two_people, timeout=10000)
+    win.background.wait()
 
 
 def test_no_whose_menu_without_a_partner(qtbot, tmp_path):
-    _win, page = _window(qtbot, tmp_path, partner=False)
+    win, page = _window(qtbot, tmp_path, partner=False)
     assert page.table.isColumnHidden(1)
     assert not page.whose_note.isVisible()
+    win.background.wait()

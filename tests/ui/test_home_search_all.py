@@ -23,8 +23,7 @@ def window(qtbot, tmp_path):
     win.refresh(sync=False)
     qtbot.waitUntil(lambda: win.snapshot is not None, timeout=20000)
     yield win
-    win.background.wait()
-    ctx.close()
+    win.close()  # waits for background work, then deletes the sample data
 
 
 def _open_home(window, qtbot):

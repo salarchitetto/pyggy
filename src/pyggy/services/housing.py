@@ -30,8 +30,35 @@ def _now() -> datetime:
     return datetime.now(UTC)
 
 
+class RentCastKeyError(RuntimeError):
+    """RentCast turned the key away (HTTP 401 or 403), in plain words. Every request would
+    fail the same way, so a search of several towns stops at the first."""
+
+    plain = True  # shown as written, without the error's type
+
+
+INACTIVE = "subscription-inactive"
+
+
+def _plain(exc: ApiError) -> ApiError | RentCastKeyError:
+    """RentCast's key refusals, said plainly; any other error as it was."""
+    if not exc.bad_key:
+        return exc
+    if INACTIVE in str(exc):
+        return RentCastKeyError(
+            "RentCast says your key isn’t on an active plan yet, so it won’t answer. In your "
+            "RentCast dashboard (app.rentcast.io), open API and turn on a plan for the key. "
+            "The free plan is enough: Pyggy stays at or under 40 requests a month. Your key "
+            "stays the same, so there’s nothing to change in Pyggy."
+        )
+    return RentCastKeyError(
+        "RentCast didn’t accept your key. Check it in Connections → RentCast, and use "
+        "Replace to paste it again if it changed."
+    )
+
+
 class RentCastNotConfiguredError(RuntimeError):
-    pass
+    plain = True  # shown as written, without the error's type
 
 
 # -- listings -------------------------------------------------------------------------
@@ -225,9 +252,7 @@ def search_towns(
         except quota.QuotaExceededError:
             skipped.append(name)
             continue
-        except (ApiError, httpx.HTTPError) as exc:
-            if isinstance(exc, ApiError) and exc.bad_key:
-                raise  # every town would fail the same way: say it once
+        except (ApiError, httpx.HTTPError) as exc:  # RentCastKeyError isn't caught: it stops
             failed.append((name, redact(str(exc)) or type(exc).__name__))
             continue
         (fresh if result.from_cache else searched).append(name)
@@ -258,6 +283,8 @@ def search_town(
     client = conn.RentCastClient(api_key, transport)
     try:
         page = client.sale_listings(city.strip(), state.strip().upper(), filters=filters)
+    except ApiError as exc:
+        raise _plain(exc) from exc
     finally:
         client.close()
     fetched = now()
@@ -285,6 +312,8 @@ def estimate_value(
     client = conn.RentCastClient(api_key, transport)
     try:
         return client.value_estimate(address)
+    except ApiError as exc:
+        raise _plain(exc) from exc
     finally:
         client.close()
 

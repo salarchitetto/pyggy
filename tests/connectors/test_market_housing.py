@@ -309,9 +309,24 @@ def test_search_all_towns_carries_on_past_one_failure(db, secrets):
 def test_search_all_towns_stops_at_once_on_a_bad_key(db, secrets):
     transport, calls = recorder(lambda r: httpx.Response(401, text="no"))
     q = [housing.TownQuery("Exampletown", "NJ", {}), housing.TownQuery("Sampleville", "NJ", {})]
-    with pytest.raises(ApiError):
+    with pytest.raises(housing.RentCastKeyError, match="didn’t accept your key"):
         housing.search_towns(db, secrets, q, transport=transport, now=Clock())
     assert len(calls) == 1  # not once per town
+
+
+def test_a_key_without_an_active_plan_is_explained(db, secrets):
+    body = {
+        "status": 403,
+        "error": "billing/subscription-inactive",
+        "message": "The provided API key is not associated with an active API subscription.",
+    }
+    transport, _ = recorder(lambda r: httpx.Response(403, json=body))
+    with pytest.raises(housing.RentCastKeyError) as err:
+        housing.search_town(db, secrets, "Exampletown", "NJ", transport=transport, now=Clock())
+    text = str(err.value)
+    assert "active plan" in text and "app.rentcast.io" in text and "HTTP" not in text
+    with pytest.raises(housing.RentCastKeyError):
+        housing.estimate_value(db, secrets, "1 Example Rd", transport=transport, now=Clock())
 
 
 def test_search_all_towns_needs_a_key(db):
