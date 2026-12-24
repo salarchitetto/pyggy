@@ -34,6 +34,7 @@ from pyggy.services import people as people_service
 from pyggy.storage.db import Database
 from pyggy.storage.repos import planning
 from pyggy.ui import theme
+from pyggy.ui.combo import enum_data
 from pyggy.ui.completers import add_state_completer, state_code
 from pyggy.ui.tab_host import TabPage, UiState
 from pyggy.viewmodels import format as fmt
@@ -125,7 +126,7 @@ class PaycheckBox(QGroupBox):
         anchor = self.anchor.date()
         return PayrollConfig(
             owner=self.owner,
-            frequency=self.frequency.currentData(),
+            frequency=enum_data(self.frequency, PayFrequency) or PayFrequency.BIWEEKLY,
             anchor_payday=date(anchor.year(), anchor.month(), anchor.day()),
             gross_per_paycheck=_money(self.gross, "Gross pay", required=True) or zero,
             employee_pretax=_money(self.pretax, "Pre-tax 401(k)") or zero,

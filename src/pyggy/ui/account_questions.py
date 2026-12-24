@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from finance_core.models import AccountKind, Owner
+from pyggy.ui.combo import enum_data
 from pyggy.ui.widgets import label, repolish
 from pyggy.viewmodels import account_types as vm
 from pyggy.viewmodels import format as fmt
@@ -188,7 +189,7 @@ class AnswerTable(QWidget):
             self.grid.addWidget(menu, i, 1)
             combo = owner_combo(rv.name, options, rv.owner)
             combo.currentIndexChanged.connect(
-                lambda _i, aid=rv.account_id, cb=combo: self._set_owner(aid, cb.currentData())
+                lambda _i, aid=rv.account_id, cb=combo: self._set_owner(aid, enum_data(cb, Owner))
             )
             self.grid.addWidget(combo, i, 2)
             bal = label("")

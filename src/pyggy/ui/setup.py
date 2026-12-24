@@ -450,7 +450,7 @@ class SetupView(ShadowSurface):
     def _show_check(self) -> None:
         _clear(self.joint_rows)
         snap = self.window_ref.snapshot
-        two = bool(snap and snap.two_people) or self._people_with_keys() >= 2
+        two = bool(snap and snap.has_partner) or self._people_with_keys() >= 2
         names = fmt.first_names(snap.profile if snap else {})
         pending = [p for p in (snap.joint_pairs if snap else ()) if p.answer is None]
         if pending and snap:

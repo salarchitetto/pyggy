@@ -1097,3 +1097,31 @@ updates. How to release and sign is in `docs/releasing.md`.
   made-up household database. Every failure test checks that the old version is in place,
   opens with the same rows and note, and that the password-store entries are unchanged.
   A test-wide guard makes every update check in the test suite fail with "no internet".
+
+## Whose each bank is (Connections, 2026-12-24)
+
+A partner's banks can be linked with person 1's keys, which made every account person 1's
+and gave Connections no way to say otherwise.
+
+- **A "Whose" menu on each linked bank:** person 1, person 2 or Joint. It shows when a
+  partner is named in setup or Household, even before they own an account. Choosing sets
+  every account at that bank sign-in, except ones marked someone else's (a parent's or a
+  child's stay out of the totals). Every tab and the person switch already go by each
+  account's owner, so nothing else needed changing. Whose keys made the link (which Plaid
+  keys and tokens it uses) is unchanged.
+- **Mixed:** when a bank's accounts belong to different people the menu says "Mixed".
+  Choosing a person then asks first, because it replaces choices made account by account.
+  The Accounts tab stays the place to set accounts one at a time. "Someone else" isn't
+  offered for a whole bank.
+- **No new database column:** whose a bank is comes from its accounts (the one owner they
+  share). New accounts at that bank get that owner on the next sync. With no shared owner
+  they fall back to whose keys linked it, as before.
+- **Two sign-ins at the same bank** (two Vanguards) show their accounts' endings after the
+  name ("Vanguard ••1111, ••2222") and list their accounts on hover.
+- **Owner menus elsewhere offer the partner** once a partner is named, not only once they
+  own an account (the Accounts questions, typed-in accounts, setup's check).
+- **Found while building it:** Qt hands a StrEnum menu item's data back as plain text, so
+  `isinstance(x, Owner)` or `x is Owner.…` on `currentData()` was always false. The owner
+  menu on Accounts, the Type menu in the review answer dialog, the manual-account owner,
+  and Household's pay frequency all lost the choice. They now read through
+  `ui/combo.enum_data`, with tests that go through the menus themselves.

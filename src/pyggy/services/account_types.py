@@ -9,7 +9,8 @@ one choice (``connectors.plaid.mapping.PLAID_KINDS``); otherwise the menu says "
 - "I'm not sure" is an answer: the account is left out of every total and listed in Needs you.
 - Until someone knows what an account is, it isn't counted, except money Plaid says is owed
   (a loan or credit), which still counts as owed while they choose which kind.
-- The owner starts as the person whose keys linked it. "Someone else" (a parent's or a
+- The owner starts as whose the bank is: the one owner its other accounts share (set on
+  Connections with "Whose"), else the person whose keys linked it. "Someone else" (a parent's or a
   child's account) isn't counted unless they turn it on.
 - The person's answer always wins: a sync never changes it. If the bank later calls the
   account something else, Pyggy asks instead of changing it.
@@ -147,6 +148,32 @@ def answer(
         db, account_id, kind, account_type, tax, owner, counted, signature(state)
     )
     return account_repo.get_account(db, account_id) or account
+
+
+BANK_OWNERS = (Owner.PERSON_1, Owner.PERSON_2, Owner.JOINT)
+
+
+def bank_owner(owners: Iterable[Owner]) -> Owner | None:
+    """Whose a bank is: the one owner its accounts share, leaving someone else's aside.
+    None when they differ ("Mixed") or there are none yet."""
+    seen = {o for o in owners if o is not Owner.SOMEONE_ELSE}
+    return seen.pop() if len(seen) == 1 else None
+
+
+def set_bank_owner(db: Database, connection_id: str, owner: Owner) -> int:
+    """Connections' "Whose": every account at one bank sign-in becomes ``owner``'s, except
+    ones marked someone else's (a parent's or a child's), which stay out of the totals.
+    New accounts there follow it (``bank_owner``). Returns how many accounts changed."""
+    if owner not in BANK_OWNERS:
+        raise ValueError("a bank belongs to person 1, person 2, or both")
+    changed = 0
+    with db.transaction():
+        for account_id, now in account_repo.owners_at(db, connection_id):
+            if now is Owner.SOMEONE_ELSE or now is owner:
+                continue
+            account_repo.set_owner(db, account_id, owner.value)
+            changed += 1
+    return changed
 
 
 def answer_all(db: Database, answers: Mapping[str, tuple[AccountKind, Owner, bool]]) -> None:

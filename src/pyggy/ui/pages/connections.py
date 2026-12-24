@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -14,6 +15,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QLineEdit,
     QListWidget,
@@ -25,19 +27,21 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from finance_core.models import Owner
 from pyggy.connectors.plaid.client import Environment
-from pyggy.services import housing, plaid, quota
+from pyggy.services import account_types, housing, plaid, quota
 from pyggy.storage.db import Database
 from pyggy.storage.repos.accounts import Connection
 from pyggy.storage.secrets import FRED_KEY, RENTCAST_KEY, TIINGO_KEY
 from pyggy.ui import theme
 from pyggy.ui.charts import Meter
+from pyggy.ui.combo import enum_data
 from pyggy.ui.pages.common import fill_table, make_table, selected_key
 from pyggy.ui.pages.investments import scroll_body
 from pyggy.ui.tab_host import TabPage, UiState
 from pyggy.ui.widgets import Card, Summary, Tile, button, label
 from pyggy.viewmodels import format as fmt
-from pyggy.viewmodels.snapshot import AppSnapshot
+from pyggy.viewmodels.snapshot import AppSnapshot, ConnectionRow
 
 if TYPE_CHECKING:
     from pyggy.ui.main_window import MainWindow
@@ -405,7 +409,17 @@ class ConnectionsPage(TabPage):
         bar.addWidget(button("Reconnect…", self.reconnect_bank))
         bar.addStretch()
         pe.addLayout(bar)
-        self.table = make_table(["Bank", "Banks", "Accounts", "Status", "Last synced"])
+        self.whose_note = label(
+            "Linked one of your partner’s banks with your keys? Choose whose it is under "
+            "Whose. Every tab and each person’s view follow it.",
+            muted=True,
+            wrap=True,
+        )
+        pe.addWidget(self.whose_note)
+        self.table = make_table(["Bank", "Whose", "Banks", "Accounts", "Status", "Last synced"])
+        self.table.verticalHeader().setDefaultSectionSize(32)  # room for the Whose menus
+        self.table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
+        self.table.setColumnWidth(1, 150)  # menus don't size their column by themselves
         pe.addWidget(self.table)
         d.addWidget(self.plaid_extra)
         self.rent_extra = QWidget()
@@ -488,9 +502,11 @@ class ConnectionsPage(TabPage):
         self.env.setCurrentIndex(max(0, self.env.findData(snapshot.plaid_environment)))
         self._syncing = False
         self.rows = {r.connection.id: r.connection for r in snapshot.connections}
+        seen = Counter(r.connection.institution for r in snapshot.connections)
         rows = [
             [
-                r.connection.institution,
+                r.bank_label(seen[r.connection.institution] > 1),
+                "",
                 (r.connection.environment or "").title(),
                 str(r.account_count),
                 STATUS_LABELS.get(r.connection.status, r.connection.status),
@@ -499,10 +515,80 @@ class ConnectionsPage(TabPage):
             for r in snapshot.connections
         ]
         fill_table(self.table, rows, keys=list(self.rows))
+        self._fill_whose(snapshot)
         self.table.setVisible(bool(rows))
         self._overview(snapshot)
         self._render_list()
         self._render_detail()
+
+    def _fill_whose(self, snapshot: AppSnapshot) -> None:
+        """A "Whose" menu on each bank, and its accounts on hover (two sign-ins at the same
+        bank look alike otherwise)."""
+        two = snapshot.has_partner
+        self.table.setColumnHidden(1, not two)
+        self.whose_note.setVisible(two and bool(snapshot.connections))
+        names = fmt.first_names(snapshot.profile)
+        for r, row in enumerate(snapshot.connections):
+            item = self.table.item(r, 0)
+            if item is not None and row.account_names:
+                item.setToolTip("\n".join(row.account_names))
+            if not two:
+                self.table.removeCellWidget(r, 1)
+                continue
+            self.table.setCellWidget(r, 1, self._whose_combo(row, names))
+
+    def _whose_combo(self, row: ConnectionRow, names: dict[int, str]) -> QComboBox:
+        combo = QComboBox()
+        institution = row.connection.institution or "this bank"
+        combo.setAccessibleName(f"Whose {institution} is")
+        current = account_types.bank_owner(row.owners)
+        if current is None and row.owners:
+            combo.addItem("Mixed", None)
+        for owner, text in (
+            (Owner.PERSON_1, names[1]),
+            (Owner.PERSON_2, names[2]),
+            (Owner.JOINT, "Joint"),
+        ):
+            combo.addItem(text, owner)
+        combo.setCurrentIndex(max(0, combo.findData(current)) if current else 0)
+        combo.setEnabled(bool(row.owners))
+        tip = "\n".join(row.account_names)
+        if current is None and row.owners:
+            tip += "\n\nThese accounts belong to different people. Set each one on Accounts."
+        combo.setToolTip(tip)
+        combo.currentIndexChanged.connect(
+            lambda _i, c=combo, rw=row: self._set_whose(rw, enum_data(c, Owner))
+        )
+        return combo
+
+    def _set_whose(self, row: ConnectionRow, owner: Owner | None) -> None:
+        if owner is None or self.snapshot is None:
+            return
+        names = fmt.first_names(self.snapshot.profile)
+        who = {Owner.PERSON_1: names[1], Owner.PERSON_2: names[2]}.get(owner)
+        institution = row.connection.institution or "This bank"
+        count = sum(1 for o in row.owners if o is not Owner.SOMEONE_ELSE)
+        if account_types.bank_owner(row.owners) is None and len(set(row.owners)) > 1:
+            box = QMessageBox(self)
+            box.setWindowTitle("Set the whole bank?")
+            box.setText(
+                f"The accounts at {institution} belong to different people now. Make all "
+                f"{count} {'joint' if who is None else who + '’s'}? To set them one at a "
+                "time, use Accounts instead."
+            )
+            box.setStandardButtons(
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel
+            )
+            if box.exec() != QMessageBox.StandardButton.Yes:
+                self._fill_whose(self.snapshot)  # back to "Mixed"
+                return
+        cid = row.connection.id
+        plural = "account" if count == 1 else "accounts"
+        whose = "joint" if who is None else f"{who}’s"
+        self.window_ref.write(
+            lambda db: account_types.set_bank_owner(db, cid, owner),
+            f"{institution} is now {whose} ({count} {plural}). Every tab follows it.",
+        )
 
     def _render_list(self) -> None:
         for i, svc in enumerate(SERVICES):
@@ -831,6 +917,13 @@ class ConnectionsPage(TabPage):
             keys = "keys saved" if plaid.has_keys(secrets, env, p) else "no keys yet"
             self.people_rows.addWidget(
                 label(f"{names[p]} · {keys} · {used} of {plaid.TRIAL_ITEM_LIMIT} free links used")
+            )
+        if not two and s.household_two:
+            self.people_rows.addWidget(
+                label(
+                    f"{names[2]} · uses {names[1]}’s keys · choose whose each bank is below",
+                    muted=True,
+                )
             )
         self.add_person_button.setVisible(not two)
         self.remove_person_button.setVisible(two)

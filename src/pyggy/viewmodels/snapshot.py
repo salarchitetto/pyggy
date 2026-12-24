@@ -15,7 +15,7 @@ from finance_core.cashflow import CashRunway, MonthlyCashFlow, cash_runway, mont
 from finance_core.dates import Month
 from finance_core.ledger.classify import classify
 from finance_core.ledger.real_spending import monthly_spending, payback_matches
-from finance_core.models import Account, KindSource, Provenance, Transaction, TxnKind
+from finance_core.models import Account, KindSource, Owner, Provenance, Transaction, TxnKind
 from finance_core.networth import (
     NetWorth,
     accounts_by_id,
@@ -79,6 +79,19 @@ class TxnRow:
 class ConnectionRow:
     connection: Connection
     account_count: int
+    owners: tuple[Owner, ...] = ()  # whose each of its accounts is (not archived)
+    account_names: tuple[str, ...] = ()  # "Brokerage ••1234": tells two sign-ins apart
+    endings: tuple[str, ...] = ()  # the accounts' last digits ("1234"), where the bank sent them
+
+    def bank_label(self, same_bank_twice: bool) -> str:
+        """The bank's name, with its accounts' endings when another sign-in has the same name
+        ("Vanguard ••1111, ••2222"), so two of them can be told apart."""
+        name = self.connection.institution
+        if not same_bank_twice or not self.endings:
+            return name
+        shown = ", ".join(f"••{e}" for e in self.endings[:3])
+        more = f" +{len(self.endings) - 3}" if len(self.endings) > 3 else ""
+        return f"{name} {shown}{more}"
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,6 +143,7 @@ class AppSnapshot:
     left_out: dict[str, str] = field(default_factory=dict)  # joint copies not counted
     moved: dict[str, int] = field(default_factory=dict)  # joint purchases moved to 1 or 2
     joint_share: Decimal = Decimal("0.5")  # this view's share of joint accounts
+    household_two: bool = False  # setup or Household names a partner (accounts or not)
     assistant: dict[str, Any] = field(default_factory=dict)  # assistant settings (on/off, model)
     history_loading: tuple[str, ...] = ()  # banks whose history Plaid is still sending
     # money in by month and kind (401(k), Employer match, IRA, Brokerage, Other): the one
@@ -162,6 +176,11 @@ class AppSnapshot:
         return any(r.account.owner.value in ("person2", "joint") for r in self.accounts) or any(
             v in ("waiting", "joint") for v in self.left_out.values()
         )
+
+    @property
+    def has_partner(self) -> bool:
+        """Offer the partner in "Whose it is" menus: a partner is named, or owns accounts."""
+        return self.two_people or self.household_two
 
     def mark(self, account: Any) -> str:
         """An owner mark to put before an account's name ("" with one person)."""
@@ -482,11 +501,7 @@ def build_app_snapshot(
         review=tuple(r for r in rows if r.needs_review),
         profile=planning.get_setting(db, "profile", {}) or {},
         last_sync=last_sync,
-        connections=tuple(
-            ConnectionRow(c, _account_count(db, c.id))
-            for c in connections
-            if c.connector == "plaid"
-        ),
+        connections=tuple(_connection_row(db, c) for c in connections if c.connector == "plaid"),
         plaid_environment=str(planning.get_setting(db, "plaid_environment", "sandbox")),
         plaid_items_used=_items_used(db),
         market=_market_status(db, now),
@@ -507,6 +522,7 @@ def build_app_snapshot(
         history_loading=tuple(_history_loading(db)),
         joint_share=scope.share if person else people_service.joint_share(db, 1),
         links_by_person=_links_by_person(db),
+        household_two=len(people_service.people(db)) == 2,
         joint_pairs=tuple(joint.pairs(db)),
         answer_rows=answers,
         properties=tuple(
@@ -970,11 +986,19 @@ def _market_status(db: Database, now: datetime) -> MarketStatus:
     )
 
 
-def _account_count(db: Database, connection_id: str) -> int:
-    row = db.execute(
-        "SELECT count(*) FROM accounts WHERE connection_id = ? AND archived = 0", (connection_id,)
-    ).fetchone()
-    return int(row[0])
+def _connection_row(db: Database, conn: Connection) -> ConnectionRow:
+    rows = db.execute(
+        "SELECT name, mask, owner FROM accounts WHERE connection_id = ? AND archived = 0 "
+        "ORDER BY name",
+        (conn.id,),
+    ).fetchall()
+    return ConnectionRow(
+        conn,
+        len(rows),
+        tuple(Owner(r[2]) for r in rows),
+        tuple(f"{r[0]} ••{r[1]}" if r[1] else str(r[0]) for r in rows),
+        tuple(str(r[1]) for r in rows if r[1]),
+    )
 
 
 def _links_by_person(db: Database) -> dict[int, int]:

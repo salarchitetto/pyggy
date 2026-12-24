@@ -18,13 +18,14 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from finance_core.models import Account, AccountType
+from finance_core.models import Account, AccountType, Owner
 from pyggy.importers.networth_sheet import SheetFormatError, parse_file
 from pyggy.services.manual import create_manual_account, record_value
 from pyggy.storage.db import Database
 from pyggy.storage.repos import accounts as account_repo
 from pyggy.storage.repos import planning
 from pyggy.ui import theme
+from pyggy.ui.combo import enum_data
 from pyggy.ui.dialogs import ManualAccountDialog, ask_text
 from pyggy.ui.pages.common import METER_ROLE, MeterDelegate, make_table, selected_key
 from pyggy.ui.pages.investing import _fit, _item
@@ -297,7 +298,7 @@ class AccountsPage(TabPage):
         return ManualAccountDialog(
             self,
             profile=snap.profile if snap else {},
-            two=bool(snap and snap.two_people),
+            two=bool(snap and snap.has_partner),
             for_import=for_import,
         )
 
@@ -305,7 +306,8 @@ class AccountsPage(TabPage):
         dialog = self._new_account_dialog()
         if not dialog.exec():
             return
-        name, kind, owner = dialog.name.text(), dialog.kind, dialog.owner.currentData()
+        name, kind = dialog.name.text(), dialog.kind
+        owner = enum_data(dialog.owner, Owner) or Owner.PERSON_1
         value, include = dialog.amount(), dialog.include.isChecked()
         if value is None or kind is None:
             return
@@ -343,7 +345,7 @@ class AccountsPage(TabPage):
                 "A bank now calls one something else. Your choice stays until you change it."
             )
         self.new_lead.setText(" ".join(parts))
-        self.new_table.set_rows(rows, snapshot.profile, snapshot.two_people, hidden=hide)
+        self.new_table.set_rows(rows, snapshot.profile, snapshot.has_partner, hidden=hide)
         self._new_changed()
 
     def _new_changed(self) -> None:
@@ -395,7 +397,7 @@ class AccountsPage(TabPage):
         table.set_rows(
             snap.answer_rows,
             snap.profile,
-            snap.two_people,
+            snap.has_partner,
             hidden=self.window_ref.ui_state.hide_amounts,
             homes=snap.properties,
             mortgage_homes=snap.mortgage_homes,
@@ -630,7 +632,7 @@ class AccountsPage(TabPage):
                         AccountType.OTHER_ASSET,
                         new.amount(),
                         kind=new.kind,
-                        owner=new.owner.currentData(),
+                        owner=enum_data(new.owner, Owner) or Owner.PERSON_1,
                         include_in_net_worth=new.include.isChecked(),
                         account_id=account_id,
                     )

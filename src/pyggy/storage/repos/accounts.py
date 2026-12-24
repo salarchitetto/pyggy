@@ -239,6 +239,15 @@ def set_owner(db: Database, account_id: str, owner: str) -> None:
     db.execute("UPDATE accounts SET owner = ? WHERE id = ?", (owner, account_id))
 
 
+def owners_at(db: Database, connection_id: str) -> list[tuple[str, Owner]]:
+    """Each account at one bank sign-in that isn't archived: (account id, whose it is)."""
+    rows = db.execute(
+        "SELECT id, owner FROM accounts WHERE connection_id = ? AND archived = 0 ORDER BY id",
+        (connection_id,),
+    ).fetchall()
+    return [(str(r[0]), Owner(r[1])) for r in rows]
+
+
 def link_details(db: Database) -> dict[str, tuple[str | None, str | None]]:
     """Each account's connection and ending (mask), for joint-account matching."""
     return {

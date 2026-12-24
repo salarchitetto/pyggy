@@ -23,6 +23,7 @@ from finance_core.models import AccountKind, Owner, Transaction, TxnKind
 from pyggy.importers.networth_sheet import parse_money
 from pyggy.services.review import Answer, suggested_match_text
 from pyggy.ui import theme
+from pyggy.ui.combo import enum_data
 from pyggy.viewmodels import format as fmt
 from pyggy.viewmodels.labels import KIND_LABELS
 
@@ -92,10 +93,9 @@ class AnswerDialog(QDialog):
         layout.addWidget(buttons)
 
     def answer(self) -> Answer:
-        kind = self.kind.currentData()
         return Answer(
             transaction_id=self.txn.id,
-            kind=kind if isinstance(kind, TxnKind) else None,
+            kind=enum_data(self.kind, TxnKind),
             category=self.category.text().strip() or None,
             remember=self.remember.isChecked(),
             match_text=self.match_text.text().strip() or None,
@@ -153,12 +153,12 @@ class ManualAccountDialog(QDialog):
         # Unvested RSUs and "I'm not sure" start uncounted; the rest count.
         self.include.setChecked(
             kind not in (AccountKind.RSU, AccountKind.UNSURE)
-            and self.owner.currentData() is not Owner.SOMEONE_ELSE
+            and enum_data(self.owner, Owner) is not Owner.SOMEONE_ELSE
         )
         self.include.setEnabled(kind is not AccountKind.UNSURE)
 
     def _owner_changed(self) -> None:
-        self.include.setChecked(self.owner.currentData() is not Owner.SOMEONE_ELSE)
+        self.include.setChecked(enum_data(self.owner, Owner) is not Owner.SOMEONE_ELSE)
 
     def _validate(self) -> None:
         try:

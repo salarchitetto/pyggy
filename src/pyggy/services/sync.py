@@ -28,10 +28,15 @@ def store_result(db: Database, result: ConnectorResult, source: str) -> SyncSumm
     with db.transaction():
         conn = replace(result.connection, last_synced_at=result.fetched_at)
         account_repo.upsert_connection(db, conn)
+        # New accounts: whose the bank is (Connections' "Whose"), else whose keys linked it.
+        # Accounts already stored keep the owner the person chose.
+        whose = account_types.bank_owner(o for _id, o in account_repo.owners_at(db, conn.id))
         for rec in result.accounts:
             account = rec.account
-            if conn.person == 2 and account.owner is Owner.PERSON_1:
-                account = replace(account, owner=Owner.PERSON_2)  # new accounts: whose keys
+            if whose is not None and account.owner is Owner.PERSON_1:
+                account = replace(account, owner=whose)
+            elif conn.person == 2 and account.owner is Owner.PERSON_1:
+                account = replace(account, owner=Owner.PERSON_2)
             account_repo.upsert_account(
                 db,
                 account,

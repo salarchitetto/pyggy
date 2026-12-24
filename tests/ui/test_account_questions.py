@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from PySide6.QtCore import QSettings
+from PySide6.QtWidgets import QComboBox
 
 from finance_core.models import AccountKind, Owner
 from pyggy.connectors.base import ConnectorResult
@@ -102,7 +103,14 @@ def test_accounts_tab_asks_about_new_accounts_and_needs_you_lists_them(window, q
     assert "Check 3 new accounts" in needs
     # the owner menu offers someone else; choosing it turns counting off
     table = page.new_table
-    table._set_owner("plaid-chk01", Owner.SOMEONE_ELSE)
+    # through the menu itself, as a person would (Qt hands its data back as plain text)
+    names = [c.accessibleName() for c in table.findChildren(QComboBox)]
+    combo = next(
+        (c for c in table.findChildren(QComboBox) if "Everyday Checking" in c.accessibleName()),
+        None,
+    )
+    assert combo is not None, names
+    combo.setCurrentIndex(combo.findData(Owner.SOMEONE_ELSE))
     assert not table.choices["plaid-chk01"].counted
     _pick(table, "plaid-card02", AccountKind.CREDIT_CARD)
     page.save_new()
