@@ -6,12 +6,13 @@ def _refuse(request: httpx.Request) -> httpx.Response:
     raise httpx.ConnectError("tests never reach the internet", request=request)
 
 
-@pytest.fixture(autouse=True)
-def _no_update_checks_reach_github(monkeypatch):
-    """The app-update check runs after a refresh; in tests it always finds no internet."""
+@pytest.fixture(scope="session", autouse=True)
+def _no_update_checks_reach_github():
+    """The app-update check runs after a refresh; in tests it always finds no internet. Set for
+    the whole run and never undone: a check's thread can outlive the test that started it."""
     from pyggy.updates import check
 
-    monkeypatch.setattr(check, "DEFAULT_TRANSPORT", httpx.MockTransport(_refuse))
+    check.DEFAULT_TRANSPORT = httpx.MockTransport(_refuse)
 
 
 @pytest.fixture(autouse=True)

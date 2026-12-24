@@ -99,7 +99,7 @@ if sys.platform == "darwin":
             "CFBundleShortVersionString": __version__,
             "CFBundleVersion": __version__,
             "NSHighResolutionCapable": True,
-            "LSMinimumSystemVersion": "12.0",
+            "LSMinimumSystemVersion": "14.0",  # what PySide6's wheels need
             "LSApplicationCategoryType": "public.app-category.finance",
             "NSHumanReadableCopyright": "MIT licensed. Not financial advice.",
         },

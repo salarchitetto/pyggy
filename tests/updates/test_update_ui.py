@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import threading
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import httpx
 import pytest
+import shiboken6
 from PySide6.QtCore import QSettings
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QPushButton
@@ -262,3 +265,26 @@ def test_settings_section(setup, qtbot):
     assert section.check_button.text() == "Update"
     section.enabled.click()
     assert not win.updates.prefs().enabled
+
+
+@pytest.mark.parametrize("answer", ["fails", "succeeds"])
+def test_a_check_that_outlives_its_window_ends_quietly(setup, monkeypatch, answer):
+    win, hub, _r, _c, _k = setup
+    asked, reply, crashed = threading.Event(), threading.Event(), []
+    monkeypatch.setattr(threading, "excepthook", crashed.append)
+
+    def slow(request: httpx.Request) -> httpx.Response:
+        asked.set()
+        assert reply.wait(5)
+        if answer == "fails":
+            raise httpx.ConnectError("offline", request=request)
+        return hub.transport.handle_request(request)
+
+    win.updates.transport = httpx.MockTransport(slow)
+    win.updates.check_now()
+    assert asked.wait(5)
+    thread = next(t for t in threading.enumerate() if t.name == "update-check")
+    shiboken6.delete(win.updates.bridge)  # what closing the window does
+    reply.set()
+    thread.join(5)
+    assert not thread.is_alive() and not crashed

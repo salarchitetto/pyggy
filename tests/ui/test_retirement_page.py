@@ -6,8 +6,8 @@ from decimal import Decimal
 
 import pytest
 from PySide6.QtCore import QPoint, QPointF, QSettings, Qt
-from PySide6.QtGui import QMouseEvent
-from PySide6.QtWidgets import QApplication, QScrollArea
+from PySide6.QtGui import QFontInfo, QMouseEvent
+from PySide6.QtWidgets import QAbstractButton, QApplication, QLabel, QScrollArea, QWidget
 
 from pyggy.context import open_demo_context
 from pyggy.ui.main_window import MainWindow
@@ -56,10 +56,29 @@ def test_outlook_shows_every_part(page):
     assert page.years_table.rowCount() >= 6  # this year and the next five, at least
 
 
+def _widest(scroll):
+    """What a failure says: the font, the room there is, and what needs more of it."""
+    font = QFontInfo(QApplication.font())
+    lines = [f"font {font.family()} {font.pixelSize()}px, room {scroll.viewport().width()}"]
+    todo = [(scroll.widget(), 0)]
+    while todo:
+        widget, depth = todo.pop()
+        text = widget.text()[:50] if isinstance(widget, QLabel | QAbstractButton) else ""
+        name = widget.objectName()
+        lines.append(
+            f"{'  ' * depth}{type(widget).__name__} {name} needs {widget.minimumSizeHint().width()}"
+            f", least {widget.minimumWidth()}, has {widget.width()} {text!r}"
+        )
+        kids = [k for k in widget.children() if isinstance(k, QWidget)]
+        kids.sort(key=lambda k: max(k.minimumSizeHint().width(), k.minimumWidth()))
+        todo += [(k, depth + 1) for k in kids[-2:]]
+    return "\n".join(lines[:60])
+
+
 def test_it_fits_at_1100_without_scrolling_sideways(page):
     QApplication.processEvents()
     scroll = page.findChild(QScrollArea, "pageScroll")
-    assert scroll.horizontalScrollBar().maximum() == 0
+    assert scroll.horizontalScrollBar().maximum() == 0, _widest(scroll)
 
 
 def test_sliders_start_at_this_years_pace_and_move_the_outlook(page):

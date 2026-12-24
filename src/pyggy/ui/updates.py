@@ -49,6 +49,15 @@ class _Bridge(QObject):
     prepare_failed = Signal(str, str)
 
 
+def _send(signal: Any, *args: object) -> None:
+    """Emit from a worker thread. The window can close while the work is still running, and
+    its bridge goes with it; then there's nobody left to tell."""
+    try:
+        signal.emit(*args)
+    except RuntimeError:  # "Signal source has been deleted"
+        log.debug("an update result came in after the window closed")
+
+
 def _when(value: object) -> datetime | None:
     if not value:
         return None
@@ -208,11 +217,11 @@ class UpdateController(QObject):
                 with checker.make_client(transport) as client:
                     result = checker.check(client, keys=keys)
             except checker.CheckError as exc:
-                bridge.check_failed.emit(f"{exc.reason}: {exc}", manual)
+                _send(bridge.check_failed, f"{exc.reason}: {exc}", manual)
             except Exception as exc:  # a check must never disturb Pyggy
-                bridge.check_failed.emit(f"{type(exc).__name__}: {exc}", manual)
+                _send(bridge.check_failed, f"{type(exc).__name__}: {exc}", manual)
             else:
-                bridge.checked.emit(result, manual)
+                _send(bridge.checked, result, manual)
 
         threading.Thread(target=work, daemon=True, name="update-check").start()
 
@@ -411,16 +420,16 @@ class UpdateController(QObject):
                         asset,
                         folder,
                         name=name,
-                        progress=lambda a, b: bridge.progress.emit(a, b),
+                        progress=lambda a, b: _send(bridge.progress, a, b),
                         cancelled=cancel.is_set,
                         space=space,
                     )
             except dl.DownloadError as exc:
-                bridge.download_failed.emit(exc.reason, str(exc))
+                _send(bridge.download_failed, exc.reason, str(exc))
             except Exception as exc:
-                bridge.download_failed.emit("offline", f"{type(exc).__name__}: {exc}")
+                _send(bridge.download_failed, "offline", f"{type(exc).__name__}: {exc}")
             else:
-                bridge.downloaded.emit(path)
+                _send(bridge.downloaded, path)
 
         threading.Thread(target=work, daemon=True, name="update-download").start()
 
@@ -487,11 +496,11 @@ class UpdateController(QObject):
             try:
                 plan = apply.prepare(**kwargs)
             except apply.PrepareError as exc:
-                bridge.prepare_failed.emit(exc.reason, str(exc))
+                _send(bridge.prepare_failed, exc.reason, str(exc))
             except Exception as exc:
-                bridge.prepare_failed.emit("backup", f"{type(exc).__name__}: {exc}")
+                _send(bridge.prepare_failed, "backup", f"{type(exc).__name__}: {exc}")
             else:
-                bridge.prepared.emit(plan)
+                _send(bridge.prepared, plan)
 
         threading.Thread(target=work, daemon=True, name="update-prepare").start()
 
