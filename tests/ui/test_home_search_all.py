@@ -70,3 +70,22 @@ def test_nothing_is_sent_when_every_town_is_fresh(window, qtbot, monkeypatch):
     _open_home(window, qtbot)._search()
     qtbot.waitUntil(lambda: "Nothing to send" in window.status.text(), timeout=10000)
     assert called == []
+
+
+def test_the_limit_can_be_set_from_by_town_and_cleared(window, qtbot, monkeypatch):
+    from pyggy.ui.pages import home as home_page
+
+    page = _open_home(window, qtbot)
+    page.switch.set_current(1)  # By town
+    page._switch(1)
+    qtbot.waitUntil(lambda: page.limit_button.text().startswith("Your limit"), timeout=10000)
+    monkeypatch.setattr(home_page, "ask_text", lambda *a, **k: "$9,000")
+    page._edit_limit()
+    qtbot.waitUntil(lambda: window.snapshot.home.monthly_limit() == 9000, timeout=10000)
+    qtbot.waitUntil(lambda: page.limit_button.text().startswith("Your limit"), timeout=10000)
+    assert any(ln.within for ln in window.snapshot.home.listings)  # a high limit: homes show
+    monkeypatch.setattr(home_page, "ask_text", lambda *a, **k: "")  # empty: the suggestion
+    page._edit_limit()
+    qtbot.waitUntil(lambda: window.snapshot.home.monthly_limit() != 9000, timeout=10000)
+    assert not window.snapshot.home.settings.get("monthly_limit")
+    qtbot.waitUntil(lambda: page.limit_button.text().startswith("Suggested"), timeout=10000)

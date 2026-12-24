@@ -254,6 +254,9 @@ class HomePage(TabPage):
         self.homes = Card("Homes for sale")
         self.only_limit = ToggleSwitch(True, "Only within my limit")
         self.only_limit.toggled.connect(lambda _c: self._render())
+        self.limit_button = button("Monthly limit…", self._edit_limit)
+        self.limit_button.setToolTip("The most you want to pay for housing a month")
+        self.homes.add_header_widget(self.limit_button)
         self.homes.add_header_widget(label("Only within my limit", muted=True))
         self.homes.add_header_widget(self.only_limit)
         self.homes.add_header_widget(button("Search all towns…", self._search, kind="primary"))
@@ -571,6 +574,10 @@ class HomePage(TabPage):
         hide = self.ui.hide_amounts
         self.summary.setText(town_summary(h))
         limit = h.monthly_limit()
+        mine = bool(h.settings.get("monthly_limit"))
+        self.limit_button.setText(
+            f"{'Your' if mine else 'Suggested'} limit: {fmt.money(limit, hidden=hide)} a month…"
+        )
         fit = [ln for ln in h.listings if ln.within]
         when = "Today"
         self.t_within.set(
@@ -666,8 +673,8 @@ class HomePage(TabPage):
         )
         self.homes_note.setText(
             (
-                "No homes here fit your limit. Raise the down payment in the calculator, or "
-                "pick another town."
+                "No homes here fit your limit. Change the limit (the button above), raise the "
+                "down payment in the Calculator, or pick another town."
                 if not rows
                 else "Double-click an address to load it into the calculator. Search all towns "
                 "uses your RentCast key: one request per town, and towns searched recently "
@@ -717,12 +724,26 @@ class HomePage(TabPage):
         self._changed()
 
     def _edit_limit(self) -> None:
-        text = ask_text(self, "Monthly limit", "Most you want to pay for housing a month:")
-        if not text:
+        h = self.snapshot.home if self.snapshot else None
+        now = h.monthly_limit() if h else Decimal(0)
+        text = ask_text(
+            self,
+            "Monthly limit",
+            "Most you want to pay for housing a month (mortgage, tax, insurance and HOA). "
+            "Leave it empty to go back to Pyggy’s suggestion.",
+            initial=f"{now:.0f}" if now and h and h.settings.get("monthly_limit") else "",
+        )
+        if text is None:
+            return
+        cleaned = text.replace("$", "").replace(",", "").strip()
+        if not cleaned:  # back to the suggestion (1.4 x rent, or 28% of gross)
+            self._update_settings({"monthly_limit": None}, "Monthly limit: Pyggy’s suggestion.")
             return
         try:
-            value = Decimal(text.replace("$", "").replace(",", ""))
+            value = Decimal(cleaned)
         except ArithmeticError:
+            return
+        if value <= 0:
             return
         self._update_settings({"monthly_limit": str(value)}, "Monthly limit saved.")
 

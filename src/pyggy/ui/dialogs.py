@@ -185,6 +185,7 @@ def ask_text(
     secret: bool = False,
     confirm: bool = False,
     completer: Callable[[QWidget], QCompleter] | None = None,
+    initial: str = "",
 ) -> str | None:
     """A small text/passphrase prompt. With ``confirm`` the user types it twice. ``completer``:
     a function making suggestions for the box, given the dialog (e.g. town_completer)."""
@@ -197,6 +198,9 @@ def ask_text(
     for edit in (first, second):
         if secret:
             edit.setEchoMode(QLineEdit.EchoMode.Password)
+    if initial:
+        first.setText(initial)
+        first.selectAll()
     if completer is not None:
         first.setCompleter(completer(dialog))
         first.setMinimumWidth(320)
