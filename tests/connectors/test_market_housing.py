@@ -270,3 +270,50 @@ def test_mortgage_rate_daily(db, secrets):
     clock.t = NOW + timedelta(hours=3)
     assert market_data.update_mortgage_rate(db, secrets, transport, clock).skipped
     assert len(calls) == 1
+
+
+def test_search_all_towns_keeps_fresh_ones_and_stops_at_the_limit(db, secrets):
+    transport, calls = recorder(lambda r: httpx.Response(200, json=[LISTING]))
+    clock = Clock()
+    q = [
+        housing.TownQuery("Exampletown", "NJ", {"price": "*:700000"}),
+        housing.TownQuery("Sampleville", "NJ", {"price": "*:650000"}),
+        housing.TownQuery("Testburg", "NJ", {"price": "*:600000"}),
+    ]
+    housing.search_town(
+        db, secrets, "Exampletown", "NJ", filters=q[0].filters, transport=transport, now=clock
+    )
+    assert [housing.is_fresh(db, x, clock) for x in q] == [True, False, False]
+    quota.set_rentcast_cap(db, 2)  # one used, one left
+    result = housing.search_towns(db, secrets, q, transport=transport, now=clock)
+    assert result.fresh == ("Exampletown",)  # same town and filters: no request
+    assert result.searched == ("Sampleville",)
+    assert result.skipped == ("Testburg",)  # out of requests: refused before sending
+    assert len(calls) == 2 and result.requests == 1
+    assert housing.rentcast_usage(db, clock).used == 2
+
+
+def test_search_all_towns_carries_on_past_one_failure(db, secrets):
+    def handler(request):
+        if request.url.params["city"] == "Brokentown":
+            return httpx.Response(500, text="oops")
+        return httpx.Response(200, json=[LISTING])
+
+    transport, calls = recorder(handler)
+    q = [housing.TownQuery("Brokentown", "NJ", {}), housing.TownQuery("Sampleville", "NJ", {})]
+    result = housing.search_towns(db, secrets, q, transport=transport, now=Clock())
+    assert [t for t, _why in result.failed] == ["Brokentown"]
+    assert result.searched == ("Sampleville",) and len(calls) == 2
+
+
+def test_search_all_towns_stops_at_once_on_a_bad_key(db, secrets):
+    transport, calls = recorder(lambda r: httpx.Response(401, text="no"))
+    q = [housing.TownQuery("Exampletown", "NJ", {}), housing.TownQuery("Sampleville", "NJ", {})]
+    with pytest.raises(ApiError):
+        housing.search_towns(db, secrets, q, transport=transport, now=Clock())
+    assert len(calls) == 1  # not once per town
+
+
+def test_search_all_towns_needs_a_key(db):
+    with pytest.raises(housing.RentCastNotConfiguredError):
+        housing.search_towns(db, MemorySecretStore(), [housing.TownQuery("X", "NJ", {})])

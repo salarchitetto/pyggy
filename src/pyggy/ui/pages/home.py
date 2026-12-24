@@ -226,7 +226,7 @@ class HomePage(TabPage):
         self.compare.add_header_widget(button("Remove", self._remove_town))
         self.compare.body.addWidget(
             label(
-                "Pick a town to see its homes. Double-click to try it in the calculator.",
+                "Click a town to show only its homes. Double-click to try it in the calculator.",
                 muted=True,
             )
         )
@@ -256,12 +256,13 @@ class HomePage(TabPage):
         self.only_limit.toggled.connect(lambda _c: self._render())
         self.homes.add_header_widget(label("Only within my limit", muted=True))
         self.homes.add_header_widget(self.only_limit)
-        self.homes.add_header_widget(button("Search listings…", self._search))
+        self.homes.add_header_widget(button("Search all towns…", self._search, kind="primary"))
         self.homes.add_header_widget(button("Add a listing…", self._add_listing))
         self.homes.add_header_widget(button("Import a file…", self._import_listings))
         self.homes_table = make_table(
             [
                 "Address",
+                "Town",
                 "Price",
                 "Against typical",
                 "Bed",
@@ -637,9 +638,11 @@ class HomePage(TabPage):
         self.homes_rows = rows
         self.homes.title.setText(f"Homes for sale{', ' + town if town else ''}")
         self.homes_table.setRowCount(len(rows))
+        self.homes_table.setColumnHidden(1, town is not None)  # every town: say which
         for r, ln in enumerate(rows):
             cells = [
                 ln.address,
+                ln.town,
                 fmt.thousands(ln.price, hidden=hide),
                 f"{ln.against_typical:+.0%}" if ln.against_typical is not None else "–",
                 f"{ln.beds:g}" if ln.beds is not None else "–",
@@ -650,8 +653,8 @@ class HomePage(TabPage):
                 "within" if ln.within else "over",
             ]
             for c, text in enumerate(cells):
-                item = _item(text, c > 0)
-                if c == 1 and ln.likely and ln.price and ln.likely != ln.price:
+                item = _item(text, c > 1)
+                if c == 2 and ln.likely and ln.price and ln.likely != ln.price:
                     item.setToolTip(_offer_tip(ln.likely, hide))
                 self.homes_table.setItem(r, c, item)
         _fit(self.homes_table, len(rows))
@@ -666,8 +669,9 @@ class HomePage(TabPage):
                 "No homes here fit your limit. Raise the down payment in the calculator, or "
                 "pick another town."
                 if not rows
-                else "Double-click an address to load it into the calculator. Search uses your "
-                "RentCast key and counts against your monthly limit."
+                else "Double-click an address to load it into the calculator. Search all towns "
+                "uses your RentCast key: one request per town, and towns searched recently "
+                "with the same settings don’t use one."
             )
             + hidden_note
         )
@@ -805,37 +809,82 @@ class HomePage(TabPage):
 
         self.window_ref.write(work, f"Removed {name}.")
 
+    def _town_queries(self, h: HomeData) -> list[Any]:
+        """One search per watched town, each with its own price range (what you can afford
+        there, after its typical % over asking)."""
+        from pyggy.services import housing
+
+        return [
+            housing.TownQuery(t.name, t.state, h.search.search_params(t.limit_price, t.over_asking))
+            for t in h.towns
+        ]
+
     def _search(self) -> None:
-        town = self.picked_town
+        """Search every watched town in one go. Towns searched recently with the same
+        filters are kept as they are, so only the rest use RentCast requests."""
         h = self.snapshot.home if self.snapshot else None
-        if not town or h is None:
-            self.window_ref.notify("Pick a town in the table first.")
+        if h is None or not h.towns:
+            self.window_ref.notify("Add a town first.")
             return
-        row = next((t for t in h.towns if t.name == town), None)
-        state = row.state if row else ""
-        filters = h.search.search_params(
-            row.limit_price if row else None, row.over_asking if row else Decimal(0)
-        )
-        usage = self.snapshot.market.rentcast if self.snapshot and self.snapshot.market else None
-        used = f"{usage.used} of {usage.cap}" if usage else "?"
-        if (
-            QMessageBox.question(
-                self,
-                "Search listings",
-                f"Search homes for sale in {town}, {state}: {sent_text(filters)}? This uses 1 "
-                f"RentCast request ({used} used in the last 31 days) and brings back up to 500 "
-                "homes. Results are kept for 7 days.",
+        from pyggy.services import housing
+
+        queries = self._town_queries(h)
+
+        def preview(db: Database) -> tuple[list[bool], housing.RentCastUsage]:
+            return [housing.is_fresh(db, q) for q in queries], housing.rentcast_usage(db)
+
+        self.window_ref.read(preview, lambda r: self._confirm_search(queries, *r))
+
+    def _confirm_search(self, queries: list[Any], fresh: list[bool], usage: Any) -> None:
+        from pyggy.services import housing
+
+        need = [q for q, f in zip(queries, fresh, strict=True) if not f]
+        kept = len(queries) - len(need)
+        left = max(0, usage.cap - usage.used)
+        if not need:
+            self.window_ref.notify(
+                "Every town was searched recently with these settings. Nothing to send."
             )
+            return
+        towns = ", ".join(q.city for q in need)
+        lines = [
+            f"Search homes for sale in {towns}: {sent_text(dict(need[0].filters))}, with each "
+            "town’s own top price.",
+            f"This uses {len(need)} RentCast request{'s' if len(need) != 1 else ''} "
+            f"({usage.used} of {usage.cap} used in the last 31 days). Each brings back up to "
+            "500 homes, kept for 7 days.",
+        ]
+        if kept:
+            lines.append(
+                f"{kept} town{'s were' if kept != 1 else ' was'} searched recently with the "
+                "same settings and stay as they are."
+            )
+        if len(need) > left:
+            lines.append(
+                f"Only {left} request{'s are' if left != 1 else ' is'} left this month, so "
+                f"{len(need) - left} town{'s' if len(need) - left != 1 else ''} will wait."
+            )
+        if (
+            QMessageBox.question(self, "Search all towns", "\n\n".join(lines))
             != QMessageBox.StandardButton.Yes
         ):
             return
         ctx = self.window_ref.ctx
-        from pyggy.services import housing
 
-        def work(db: Database) -> None:
-            housing.search_town(db, ctx.secrets, town, state, filters=filters)
+        def work(db: Database) -> housing.AllTowns:
+            return housing.search_towns(db, ctx.secrets, queries)
 
-        self.window_ref.write(work, f"Listings updated for {town}.")
+        def done(result: housing.AllTowns) -> None:
+            self.window_ref.notify(search_result_text(result))
+            if result.failed:
+                QMessageBox.warning(
+                    self,
+                    "Some towns weren’t searched",
+                    "\n".join(f"{town}: {why}" for town, why in result.failed),
+                )
+            QTimer.singleShot(0, lambda: self.window_ref.refresh(sync=False))
+
+        self.window_ref.read(work, done)
 
     def _add_listing(self) -> None:
         text = ask_text(
@@ -938,6 +987,21 @@ def _offer_tip(likely: Decimal, hide: bool) -> str:
         f"Likely offer {fmt.money(likely, hidden=hide)}, with the town’s typical % over "
         "asking. Monthly cost and your limit use it."
     )
+
+
+def search_result_text(result: Any) -> str:
+    """One line for the title bar after "Search all towns"."""
+    parts = []
+    if result.searched:
+        parts.append(f"Searched {', '.join(result.searched)}")
+    if result.fresh:
+        parts.append(f"kept recent results for {', '.join(result.fresh)}")
+    if result.skipped:
+        parts.append(f"out of requests this month for {', '.join(result.skipped)}")
+    if result.failed:
+        parts.append(f"{len(result.failed)} couldn’t be searched")
+    text = "; ".join(parts) or "Nothing was searched"
+    return text[:1].upper() + text[1:] + "."
 
 
 def sent_text(filters: dict[str, str]) -> str:

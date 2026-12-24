@@ -1125,3 +1125,23 @@ and gave Connections no way to say otherwise.
   menu on Accounts, the Type menu in the review answer dialog, the manual-account owner,
   and Household's pay frequency all lost the choice. They now read through
   `ui/combo.enum_data`, with tests that go through the menus themselves.
+
+## Search all towns at once (Buy a home, 2026-12-24)
+
+Searching meant picking a town, then searching, one town at a time.
+
+- **One button, "Search all towns…"**, searches every watched town. Each town gets its own
+  top price: what's affordable there after its usual % over asking, unless a price is set
+  in What you're looking for.
+- **Asks first and says the cost:** how many RentCast requests it will use, how many are
+  used in the last 31 days, and which towns were searched recently with the same settings
+  and won't use one. Every town fresh: nothing is sent and it says so.
+- **Not automatic when settings change.** Changing a filter changes the search, and each
+  town costs a request out of 40 a month, so a search on every change would use them up.
+  Settings save on their own, and the next "Search all towns" sends them.
+- **Running out part way:** towns go in the order they're listed. When the monthly limit is
+  reached, the rest are skipped, before anything is sent for them, and listed in the
+  message. One town failing (a server error) doesn't stop the others. A rejected key stops
+  at once, rather than failing once per town.
+- **Homes for sale** shows every town's homes with a Town column. Clicking a town still
+  narrows the list to it.

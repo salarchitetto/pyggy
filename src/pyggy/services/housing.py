@@ -10,6 +10,8 @@ from decimal import Decimal
 import httpx
 
 from pyggy.connectors import housing as conn
+from pyggy.connectors.http import ApiError
+from pyggy.redact import redact
 from pyggy.services import quota
 from pyggy.storage.codec import day, dec, to_ts, ts
 from pyggy.storage.db import Database
@@ -154,6 +156,84 @@ def refresh_days(towns: int, cap: int) -> int:
     return max(CACHE_DAYS, -(-31 * towns // cap))
 
 
+def query_key(city: str, state: str, filters: Mapping[str, str] | None = None) -> str:
+    """What a search is cached under: the town, plus the filters sent with it."""
+    key = _key(city, state)
+    if filters:
+        key += "|" + ";".join(f"{k}={v}" for k, v in sorted(filters.items()))
+    return key
+
+
+def _wait_days(db: Database) -> int:
+    towns = planning.get_setting(db, "towns", []) or []
+    return refresh_days(len(towns), quota.rentcast_cap(db))
+
+
+@dataclass(frozen=True, slots=True)
+class TownQuery:
+    city: str
+    state: str
+    filters: Mapping[str, str]
+
+
+def is_fresh(db: Database, query: TownQuery, now: Now = _now) -> bool:
+    """Whether a search would come from the cache (no request): same town and filters,
+    searched recently enough."""
+    last = _last_search(db, query_key(query.city, query.state, query.filters))
+    return last is not None and now() - last[0] < timedelta(days=_wait_days(db))
+
+
+@dataclass(frozen=True)
+class AllTowns:
+    """What "Search all towns" did, town by town."""
+
+    searched: tuple[str, ...]  # a RentCast request each
+    fresh: tuple[str, ...]  # kept results, no request
+    skipped: tuple[str, ...]  # the monthly limit was reached first
+    failed: tuple[tuple[str, str], ...]  # (town, why)
+
+    @property
+    def requests(self) -> int:
+        return len(self.searched)
+
+
+def search_towns(
+    db: Database,
+    secrets: SecretStore,
+    queries: Iterable[TownQuery],
+    *,
+    transport: httpx.BaseTransport | None = None,
+    now: Now = _now,
+) -> AllTowns:
+    """Every watched town in one go: fresh results are kept, the rest cost one request each,
+    in order, until the monthly limit. One town failing doesn't stop the others."""
+    if not secrets.get(RENTCAST_KEY):
+        raise RentCastNotConfiguredError("Add your RentCast API key in Connections first.")
+    searched: list[str] = []
+    fresh: list[str] = []
+    skipped: list[str] = []
+    failed: list[tuple[str, str]] = []
+    for q in queries:
+        name = q.city
+        if skipped:  # out of requests: the rest wait too
+            skipped.append(name)
+            continue
+        try:
+            result = search_town(
+                db, secrets, q.city, q.state, filters=q.filters, transport=transport, now=now
+            )
+        except quota.QuotaExceededError:
+            skipped.append(name)
+            continue
+        except (ApiError, httpx.HTTPError) as exc:
+            if isinstance(exc, ApiError) and exc.bad_key:
+                raise  # every town would fail the same way: say it once
+            failed.append((name, redact(str(exc)) or type(exc).__name__))
+            continue
+        (fresh if result.from_cache else searched).append(name)
+    return AllTowns(tuple(searched), tuple(fresh), tuple(skipped), tuple(failed))
+
+
 def search_town(
     db: Database,
     secrets: SecretStore,
@@ -167,13 +247,9 @@ def search_town(
 ) -> TownSearch:
     """Listings for a town: from the 7-day cache, or one RentCast request (quota-checked).
     ``filters`` go with the request; a search with other filters isn't served from the cache."""
-    key = _key(city, state)
-    if filters:
-        key += "|" + ";".join(f"{k}={v}" for k, v in sorted(filters.items()))
+    key = query_key(city, state, filters)
     last = _last_search(db, key)
-    towns = planning.get_setting(db, "towns", []) or []
-    wait = refresh_days(len(towns), quota.rentcast_cap(db))
-    if last is not None and not force and now() - last[0] < timedelta(days=wait):
+    if last is not None and not force and now() - last[0] < timedelta(days=_wait_days(db)):
         return TownSearch(city, state, list_listings(db, city, state), last[0], True, last[1])
     api_key = secrets.get(RENTCAST_KEY)
     if not api_key:
